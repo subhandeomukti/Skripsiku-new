@@ -168,7 +168,7 @@ private fun MissingFirebaseConfigScreen() {
                         color = com.example.ui.theme.InkMutedTeal
                     )
                     Text(
-                        text = "Cara mengaktifkan:\n1. Tambahkan secret GOOGLE_SERVICES_JSON dan DEBUG_KEYSTORE_BASE64 di GitHub Settings → Secrets → Actions lalu jalankan ulang workflow.\n2. Atau unduh APK langsung dari menu Export/Download APK di Google AI Studio.",
+                        text = "Cara mengaktifkan:\n1. Tambahkan secret GOOGLE_SERVICES_JSON dan DEBUG_KEYSTORE_BASE64 di GitHub Settings -> Secrets -> Actions lalu jalankan ulang workflow.\n2. Atau unduh APK langsung dari menu Export/Download APK di Google AI Studio.",
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                         color = com.example.ui.theme.InkDarkTeal
                     )

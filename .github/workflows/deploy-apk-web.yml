@@ -72,6 +72,11 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" | tr -d '\n\r ' | base64 -d > app/google-services.json
             fi
           fi
+          if [ -s app/google-services.json ]; then
+            echo "google-services.json terpasang ($(wc -c < app/google-services.json) bytes)"
+          else
+            echo "PERINGATAN: app/google-services.json belum tersedia di build ini."
+          fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
@@ -80,9 +85,9 @@ jobs:
         run: |
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --no-build-cache
           else
-            gradle assembleDebug --no-daemon
+            gradle assembleDebug --no-daemon --no-build-cache
           fi
 
       - name: Package APK into web/downloads and record SHA-256
@@ -91,6 +96,7 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk web/downloads/SkripsiKu-v1.0.apk
           SHA256=$(sha256sum web/downloads/SkripsiKu-v1.0.apk | awk '{print $1}')
           echo "APK SHA-256: $SHA256"
+          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/SkripsiKu-v1.0.apk?v=${{ github.run_number }}\"|" web/download-config.js
           sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
 
       - name: Publish GitHub Release with APK
