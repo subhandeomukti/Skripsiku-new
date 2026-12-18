@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3C5954"/>
+      <stop offset="52%" stop-color="#26433E"/>
+      <stop offset="100%" stop-color="#18312D"/>
+    </linearGradient>
+    <linearGradient id="capGrad" x1="128" y1="108" x2="384" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3F8F6"/>
+      <stop offset="100%" stop-color="#BFE0D6"/>
+    </linearGradient>
+    <linearGradient id="bookGrad" x1="112" y1="268" x2="400" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#D7EAE4"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <rect x="20" y="20" width="472" height="472" rx="96" stroke="#E8F0ED" stroke-opacity="0.18" stroke-width="4"/>
+
+  <!-- Soft ambient glow -->
+  <circle cx="256" cy="230" r="148" fill="#6AA89A" fill-opacity="0.16"/>
+
+  <!-- Graduation Cap -->
+  <path d="M256 106L106 176L256 246L406 176L256 106Z" fill="url(#capGrad)"/>
+  <path d="M168 205V255C168 279 207 298 256 298C305 298 344 279 344 255V205L256 246L168 205Z" fill="#7AB8A8"/>
+  <!-- Tassel -->
+  <path d="M376 190V268" stroke="#F6C973" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="376" cy="276" r="12" fill="#F6C973"/>
+
+  <!-- Open Book -->
+  <path d="M118 286C118 274 128 266 140 268C178 274 222 290 250 314V406C216 385 170 374 128 372C122 371 118 366 118 360V286Z" fill="url(#bookGrad)"/>
+  <path d="M394 286C394 274 384 266 372 268C334 274 290 290 262 314V406C296 385 342 374 384 372C390 371 394 366 394 360V286Z" fill="url(#bookGrad)"/>
+  <rect x="249" y="312" width="14" height="94" rx="7" fill="#0E2D29"/>
+
+  <!-- Book text lines -->
+  <path d="M148 304C178 309 206 318 230 330" stroke="#31504B" stroke-width="8" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M148 332C176 336 204 344 230 355" stroke="#31504B" stroke-width="8" stroke-linecap="round" stroke-opacity="0.4"/>
+  <path d="M364 304C334 309 306 318 282 330" stroke="#31504B" stroke-width="8" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M364 332C336 336 308 344 282 355" stroke="#31504B" stroke-width="8" stroke-linecap="round" stroke-opacity="0.4"/>
+</svg>
