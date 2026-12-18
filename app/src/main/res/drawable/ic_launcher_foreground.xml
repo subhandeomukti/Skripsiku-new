@@ -1,29 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Graduation Cap -->
-    <path
-        android:fillColor="#FFE8F0ED"
-        android:pathData="M54,28 L24,42 L54,56 L84,42 Z" />
-    <path
-        android:fillColor="#FF7AB8A8"
-        android:pathData="M37,48 L37,57 C37,62 44.6,66 54,66 C63.4,66 71,62 71,57 L71,48 L54,56 Z" />
-    <path
-        android:strokeColor="#FFF6C973"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:pathData="M78,45 L78,61" />
-    <path
-        android:fillColor="#FFF6C973"
-        android:pathData="M75.5,61 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0" />
-    <!-- Open Book -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M28,63 C28,60.8 29.8,59.4 32,59.8 C39,61 47,63.8 52.5,68 L52.5,82 C46,78.2 38,76.4 30,76 C28.9,75.9 28,75 28,73.9 Z" />
-    <path
-        android:fillColor="#FFD7EAE4"
-        android:pathData="M80,63 C80,60.8 78.2,59.4 76,59.8 C69,61 61,63.8 55.5,68 L55.5,82 C62,78.2 70,76.4 78,76 C79.1,75.9 80,75 80,73.9 Z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="66dp"
+        android:height="66dp"
+        android:drawable="@drawable/ic_launcher_foreground_img"
+        android:gravity="center" />
+</layer-list>

@@ -5,7 +5,7 @@ const CORE_ASSETS = [
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./assets/skripsiku-icon.svg"
+  "./assets/skripsiku-icon.png"
 ];
 
 self.addEventListener("install", (event) => {

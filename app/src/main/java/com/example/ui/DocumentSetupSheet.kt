@@ -1,9 +1,11 @@
 package com.example.ui
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,30 +15,47 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.ai.ExtractedCoverMetadata
+import com.example.data.firebase.CloudFileInfo
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentType
@@ -46,21 +65,39 @@ import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
 import com.example.ui.theme.InkDarkTeal
+import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.MintGlow
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
+import java.io.File
 
 @Composable
 fun DocumentSetupScreen(
     initialDocType: DocumentType,
     existingDoc: AcademicDocument?,
     isExtractingCover: Boolean,
-    onExtractCover: (Uri, (ExtractedCoverMetadata) -> Unit) -> Unit,
+    uploadState: FileUploadState,
+    cloudFiles: List<CloudFileInfo>,
+    isLoadingCloudFiles: Boolean,
+    onLoadCloudFiles: (String) -> Unit,
+    onDeleteCloudFile: (String, CloudFileInfo) -> Unit,
+    onClearUploadState: () -> Unit,
+    onExtractCover: (Uri, String, (ExtractedCoverMetadata) -> Unit) -> Unit,
     onImportTemplate: (Uri, String, (ImportedTemplateResult) -> Unit) -> Unit,
     onSaveLogo: (Uri, String, (String) -> Unit) -> Unit,
     onSubmit: (AcademicDocument) -> Unit,
     onCancel: () -> Unit
 ) {
     val docType = existingDoc?.parsedDocType ?: initialDocType
+    val storageKey = remember(existingDoc?.id) {
+        existingDoc?.id?.takeIf { it.isNotBlank() } ?: "draft_${System.currentTimeMillis()}"
+    }
+
+    LaunchedEffect(storageKey) {
+        onClearUploadState()
+        onLoadCloudFiles(storageKey)
+    }
+
     var title by remember { mutableStateOf(existingDoc?.title.orEmpty()) }
     var courseName by remember { mutableStateOf(existingDoc?.courseName.orEmpty()) }
     var authorName by remember { mutableStateOf(existingDoc?.authorName.orEmpty()) }
@@ -78,9 +115,16 @@ fun DocumentSetupScreen(
     var customTemplateName by remember { mutableStateOf(existingDoc?.customTemplateName.orEmpty()) }
     var journalColumns by remember { mutableLongStateOf(existingDoc?.journalColumns ?: 1L) }
 
+    val logoPreviewBitmap = remember(logoLocalPath) {
+        logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
+            val file = File(path)
+            if (file.exists()) runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() else null
+        }
+    }
+
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            onExtractCover(uri) { meta ->
+            onExtractCover(uri, storageKey) { meta ->
                 if (meta.title.isNotBlank()) title = meta.title
                 if (meta.courseName.isNotBlank()) courseName = meta.courseName
                 if (meta.authorName.isNotBlank()) authorName = meta.authorName
@@ -96,7 +140,7 @@ fun DocumentSetupScreen(
 
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            onSaveLogo(uri, existingDoc?.id ?: "new_${System.currentTimeMillis()}") { path ->
+            onSaveLogo(uri, storageKey) { path ->
                 logoLocalPath = path
             }
         }
@@ -104,7 +148,7 @@ fun DocumentSetupScreen(
 
     val templatePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            onImportTemplate(uri, existingDoc?.id ?: "tpl_${System.currentTimeMillis()}") { res ->
+            onImportTemplate(uri, storageKey) { res ->
                 customTemplateAttached = true
                 customTemplateName = res.displayName
             }
@@ -127,32 +171,134 @@ fun DocumentSetupScreen(
 
         item {
             GlassDarkCard {
-                Text("Unggah Cover / Logo / Template", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                    Text("Unggah ke Firebase Storage", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                }
+                Text(
+                    text = "Logo, cover, dan template disinkronkan aman per akun ke Firebase Storage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (docType == DocumentType.MAKALAH || docType == DocumentType.SKRIPSI) {
                         OutlinedButton(
                             onClick = { coverPicker.launch(arrayOf("image/*", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("upload_cover_button")
                         ) {
-                            if (isExtractingCover) CircularProgressIndicator(strokeWidth = 2.dp)
-                            else Text("Baca Cover")
+                            if (isExtractingCover) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MintGlow, strokeWidth = 2.dp)
+                            else Text("Baca Cover", color = TextOnDark)
                         }
                         OutlinedButton(
                             onClick = { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("upload_logo_button")
                         ) {
-                            Text(if (logoLocalPath.isNotBlank()) "Ganti Logo" else "Logo Kampus")
+                            Text(if (logoLocalPath.isNotBlank()) "Ganti Logo" else "Logo Kampus", color = TextOnDark)
                         }
+                    }
+                }
+                if (logoPreviewBitmap != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            bitmap = logoPreviewBitmap,
+                            contentDescription = "Pratinjau logo kampus",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                        Text("Logo kampus terpasang & siap ekspor", style = MaterialTheme.typography.bodySmall, color = MintGlow)
                     }
                 }
                 if (docType != DocumentType.MAKALAH) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = { templatePicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "application/pdf")) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("upload_template_button")
                     ) {
-                        Text(if (customTemplateAttached) "Template: $customTemplateName" else "Unggah Template (.docx / .pdf / .txt)")
+                        Text(if (customTemplateAttached) "Template: $customTemplateName" else "Unggah Template (.docx / .pdf / .txt)", color = TextOnDark)
+                    }
+                }
+                when (uploadState) {
+                    is FileUploadState.Idle -> Unit
+                    is FileUploadState.Uploading -> {
+                        Spacer(Modifier.height(10.dp))
+                        Text("${uploadState.label} ${(uploadState.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MintGlow)
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { uploadState.progress.coerceIn(0f, 1f) },
+                            color = MintGlow,
+                            trackColor = Color.White.copy(alpha = 0.2f),
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+                        )
+                    }
+                    is FileUploadState.Success -> {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(color = MintGlow.copy(alpha = 0.16f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                                Text(uploadState.message, style = MaterialTheme.typography.bodySmall, color = TextOnDark)
+                            }
+                        }
+                    }
+                    is FileUploadState.Error -> {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(color = Color(0xFF7F1D1D).copy(alpha = 0.7f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                Text(uploadState.message, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                            }
+                        }
+                    }
+                }
+                if (isLoadingCloudFiles || cloudFiles.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Berkas di Firebase Storage (${cloudFiles.size})", style = MaterialTheme.typography.labelMedium, color = TextMutedOnDark)
+                    if (isLoadingCloudFiles) {
+                        LinearProgressIndicator(
+                            color = MintGlow,
+                            trackColor = Color.White.copy(alpha = 0.15f),
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(CircleShape)
+                        )
+                    } else {
+                        Spacer(Modifier.height(6.dp))
+                        cloudFiles.forEach { file ->
+                            Surface(color = Color.White.copy(alpha = 0.08f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(file.name, style = MaterialTheme.typography.bodySmall, color = TextOnDark, maxLines = 1)
+                                        Text(formatFileSize(file.sizeBytes), style = MaterialTheme.typography.labelSmall, color = TextMutedOnDark)
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteCloudFile(storageKey, file) },
+                                        modifier = Modifier.testTag("delete_cloud_file_button")
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus ${file.name} dari cloud", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (docType == DocumentType.JURNAL) {
@@ -269,6 +415,12 @@ fun DocumentSetupScreen(
             }
         }
     }
+}
+
+private fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 KB"
+    val kb = bytes / 1024.0
+    return if (kb < 1024.0) "${"%.0f".format(kb)} KB" else "${"%.2f".format(kb / 1024.0)} MB"
 }
 
 @Composable

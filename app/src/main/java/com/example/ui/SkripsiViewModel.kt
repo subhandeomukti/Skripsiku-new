@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ai.ExtractedCoverMetadata
 import com.example.data.ai.GeminiAcademicRepository
 import com.example.data.ai.LayeredDiagramSpec
+import com.example.data.firebase.CloudFileInfo
 import com.example.data.firebase.SkripsiRepository
+import com.example.data.firebase.StorageManager
 import com.example.data.firebase.readableFirestoreMessage
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DiagramItem
@@ -55,12 +57,20 @@ sealed interface AiTaskState {
     data class Error(val message: String) : AiTaskState
 }
 
+sealed interface FileUploadState {
+    data object Idle : FileUploadState
+    data class Uploading(val label: String, val progress: Float) : FileUploadState
+    data class Success(val message: String, val file: CloudFileInfo) : FileUploadState
+    data class Error(val message: String) : FileUploadState
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SkripsiViewModel(
     private val repository: SkripsiRepository,
     private val aiRepository: GeminiAcademicRepository,
     private val searchRepository: AcademicSearchRepository,
-    val currentUserId: String
+    val currentUserId: String,
+    private val storageManager: StorageManager = StorageManager()
 ) : ViewModel() {
 
     private val _selectedDocId = MutableStateFlow<String?>(null)
@@ -135,6 +145,15 @@ class SkripsiViewModel(
     private val _isExtractingCover = MutableStateFlow(false)
     val isExtractingCover: StateFlow<Boolean> = _isExtractingCover.asStateFlow()
 
+    private val _uploadState = MutableStateFlow<FileUploadState>(FileUploadState.Idle)
+    val uploadState: StateFlow<FileUploadState> = _uploadState.asStateFlow()
+
+    private val _cloudFiles = MutableStateFlow<List<CloudFileInfo>>(emptyList())
+    val cloudFiles: StateFlow<List<CloudFileInfo>> = _cloudFiles.asStateFlow()
+
+    private val _isLoadingCloudFiles = MutableStateFlow(false)
+    val isLoadingCloudFiles: StateFlow<Boolean> = _isLoadingCloudFiles.asStateFlow()
+
     private val _pdfPreviewPages = MutableStateFlow<List<Bitmap>>(emptyList())
     val pdfPreviewPages: StateFlow<List<Bitmap>> = _pdfPreviewPages.asStateFlow()
 
@@ -145,9 +164,12 @@ class SkripsiViewModel(
         viewModelScope.launch {
             runCatching {
                 val u = Firebase.auth.currentUser
+                val resolvedName = u?.displayName?.takeIf { it.isNotBlank() }
+                    ?: u?.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+                    ?: "Mahasiswa Akademik"
                 repository.ensureProfileInitialized(
                     uid = currentUserId,
-                    displayName = u?.displayName.orEmpty().ifBlank { "Mahasiswa Akademik" },
+                    displayName = resolvedName,
                     email = u?.email.orEmpty()
                 )
             }
@@ -155,6 +177,34 @@ class SkripsiViewModel(
     }
 
     fun clearBanner() { _bannerMessage.value = null }
+    fun clearUploadState() { _uploadState.value = FileUploadState.Idle }
+
+    fun loadCloudFiles(docKey: String) {
+        if (docKey.isBlank()) {
+            _cloudFiles.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            _isLoadingCloudFiles.value = true
+            storageManager.listDocumentFiles(currentUserId, docKey)
+                .onSuccess { _cloudFiles.value = it }
+                .onFailure { _cloudFiles.value = emptyList() }
+            _isLoadingCloudFiles.value = false
+        }
+    }
+
+    fun deleteCloudFile(docKey: String, file: CloudFileInfo) {
+        viewModelScope.launch {
+            storageManager.deleteFile(file.storagePath)
+                .onSuccess {
+                    _cloudFiles.value = _cloudFiles.value.filterNot { it.storagePath == file.storagePath }
+                    _bannerMessage.value = "Berkas ${file.name} dihapus dari Firebase Storage."
+                }
+                .onFailure {
+                    _bannerMessage.value = it.localizedMessage ?: "Gagal menghapus berkas dari Firebase Storage."
+                }
+        }
+    }
     fun selectDocument(docId: String) {
         _selectedDocId.value = docId
         _selectedSectionId.value = null
@@ -195,6 +245,7 @@ class SkripsiViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.deleteDocument(currentUserId, docId)
+                storageManager.deleteDocumentFolder(currentUserId, docId)
                 if (_selectedDocId.value == docId) _selectedDocId.value = null
                 _bannerMessage.value = "Naskah dihapus."
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal menghapus naskah.") }
@@ -345,10 +396,27 @@ class SkripsiViewModel(
         }
     }
 
-    fun extractCoverFromUri(context: Context, uri: Uri, onDone: (ExtractedCoverMetadata) -> Unit) {
+    fun extractCoverFromUri(context: Context, uri: Uri, docKey: String, onDone: (ExtractedCoverMetadata) -> Unit) {
         viewModelScope.launch {
             _isExtractingCover.value = true
+            _uploadState.value = FileUploadState.Uploading("Mengunggah cover ke Firebase Storage...", 0f)
             runCatching {
+                val uploadResult = storageManager.uploadCoverUri(
+                    context = context,
+                    uid = currentUserId,
+                    docKey = docKey,
+                    uri = uri,
+                    onProgress = { progress ->
+                        _uploadState.value = FileUploadState.Uploading("Mengunggah cover ke Firebase Storage...", progress)
+                    }
+                )
+                uploadResult.onSuccess { info ->
+                    _uploadState.value = FileUploadState.Success("Cover terunggah ke Firebase Storage.", info)
+                    loadCloudFiles(docKey)
+                }.onFailure { err ->
+                    _uploadState.value = FileUploadState.Error(err.localizedMessage ?: "Gagal mengunggah cover.")
+                }
+
                 val bmp = withContext(Dispatchers.IO) { FileImportHelper.decodeCoverBitmap(context, uri) }
                 val meta = if (bmp != null) {
                     aiRepository.extractCoverMetadata(bmp)
@@ -357,7 +425,11 @@ class SkripsiViewModel(
                     aiRepository.extractCoverMetadataFromText(text)
                 }
                 onDone(meta)
-                _bannerMessage.value = "Metadata cover berhasil dibaca."
+                _bannerMessage.value = if (uploadResult.isSuccess) {
+                    "Cover terunggah ke cloud & metadata berhasil dibaca."
+                } else {
+                    "Metadata cover dibaca (unggah cloud gagal: ${uploadResult.exceptionOrNull()?.localizedMessage.orEmpty()})"
+                }
             }.onFailure { _bannerMessage.value = "Gagal membaca cover: ${it.localizedMessage}" }
             _isExtractingCover.value = false
         }
@@ -365,34 +437,88 @@ class SkripsiViewModel(
 
     fun importTemplateFromUri(context: Context, uri: Uri, key: String, onDone: (ImportedTemplateResult) -> Unit) {
         viewModelScope.launch {
+            _uploadState.value = FileUploadState.Uploading("Menyiapkan template...", 0f)
             val res = withContext(Dispatchers.IO) { FileImportHelper.copyTemplateAndExtractText(context, uri, key) }
-            if (res != null) {
-                onDone(res)
-                _bannerMessage.value = "Template ${res.displayName} terpasang."
-            } else {
+            if (res == null) {
+                _uploadState.value = FileUploadState.Error("Gagal membaca berkas template.")
                 _bannerMessage.value = "Gagal membaca berkas template."
+                return@launch
+            }
+            onDone(res)
+            storageManager.uploadTemplateFile(
+                uid = currentUserId,
+                docKey = key,
+                localFile = File(res.localPath),
+                displayName = res.displayName,
+                onProgress = { progress ->
+                    _uploadState.value = FileUploadState.Uploading("Mengunggah template ke Firebase Storage...", progress)
+                }
+            ).onSuccess { info ->
+                _uploadState.value = FileUploadState.Success("Template ${res.displayName} tersinkron ke Firebase Storage.", info)
+                _bannerMessage.value = "Template ${res.displayName} terunggah ke Firebase Storage."
+                loadCloudFiles(key)
+            }.onFailure { err ->
+                val msg = err.localizedMessage ?: "Gagal mengunggah template ke Firebase Storage."
+                _uploadState.value = FileUploadState.Error(msg)
+                _bannerMessage.value = msg
             }
         }
     }
 
     fun saveLogoFromUri(context: Context, uri: Uri, key: String, onDone: (String) -> Unit) {
         viewModelScope.launch {
+            _uploadState.value = FileUploadState.Uploading("Memproses logo kampus...", 0f)
             val path = withContext(Dispatchers.IO) { FileImportHelper.copyLogoToInternal(context, uri, key) }
-            if (path != null) {
-                onDone(path)
-                _bannerMessage.value = "Logo kampus tersimpan."
-            } else {
+            if (path == null) {
+                _uploadState.value = FileUploadState.Error("Gagal memuat gambar logo.")
                 _bannerMessage.value = "Gagal memuat gambar logo."
+                return@launch
+            }
+            onDone(path)
+            storageManager.uploadLogoFile(
+                uid = currentUserId,
+                docKey = key,
+                localFile = File(path),
+                onProgress = { progress ->
+                    _uploadState.value = FileUploadState.Uploading("Mengunggah logo ke Firebase Storage...", progress)
+                }
+            ).onSuccess { info ->
+                _uploadState.value = FileUploadState.Success("Logo kampus tersinkron ke Firebase Storage.", info)
+                _bannerMessage.value = "Logo kampus terunggah ke Firebase Storage."
+                loadCloudFiles(key)
+            }.onFailure { err ->
+                val msg = err.localizedMessage ?: "Gagal mengunggah logo ke Firebase Storage."
+                _uploadState.value = FileUploadState.Error(msg)
+                _bannerMessage.value = msg
             }
         }
+    }
+
+    private suspend fun hydrateDocAssets(context: Context, doc: AcademicDocument): AcademicDocument {
+        val syncedLogoPath = storageManager.downloadLogoIfMissing(
+            context = context,
+            uid = currentUserId,
+            docKey = doc.id,
+            localPath = doc.logoLocalPath
+        )
+        if (doc.customTemplateAttached && doc.customTemplateName.isNotBlank()) {
+            storageManager.downloadTemplateIfMissing(
+                context = context,
+                uid = currentUserId,
+                docKey = doc.id,
+                templateName = doc.customTemplateName
+            )
+        }
+        return if (syncedLogoPath != doc.logoLocalPath) doc.copy(logoLocalPath = syncedLogoPath) else doc
     }
 
     fun generatePdfPreview(context: Context, doc: AcademicDocument) {
         viewModelScope.launch {
             _isExporting.value = true
             runCatching {
+                val hydratedDoc = hydrateDocAssets(context, doc)
                 val pages = withContext(Dispatchers.IO) {
-                    val file = PdfExporter.export(context, doc, sectionsState.value, referencesState.value)
+                    val file = PdfExporter.export(context, hydratedDoc, sectionsState.value, referencesState.value)
                     PdfExporter.renderPreviewBitmaps(file)
                 }
                 _pdfPreviewPages.value = pages
@@ -405,8 +531,9 @@ class SkripsiViewModel(
         viewModelScope.launch {
             _isExporting.value = true
             runCatching {
+                val hydratedDoc = hydrateDocAssets(context, doc)
                 val file = withContext(Dispatchers.IO) {
-                    DocxExporter.export(context, doc, sectionsState.value, referencesState.value)
+                    DocxExporter.export(context, hydratedDoc, sectionsState.value, referencesState.value)
                 }
                 onReady(file)
             }.onFailure { _bannerMessage.value = "Gagal mengekspor DOCX: ${it.localizedMessage}" }
@@ -418,8 +545,9 @@ class SkripsiViewModel(
         viewModelScope.launch {
             _isExporting.value = true
             runCatching {
+                val hydratedDoc = hydrateDocAssets(context, doc)
                 val file = withContext(Dispatchers.IO) {
-                    PdfExporter.export(context, doc, sectionsState.value, referencesState.value)
+                    PdfExporter.export(context, hydratedDoc, sectionsState.value, referencesState.value)
                 }
                 onReady(file)
             }.onFailure { _bannerMessage.value = "Gagal mengekspor PDF: ${it.localizedMessage}" }

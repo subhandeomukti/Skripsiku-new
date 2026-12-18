@@ -163,7 +163,7 @@ private fun MissingFirebaseConfigScreen() {
                         color = InkDarkTeal
                     )
                     Text(
-                        text = "APK ini dibangun tanpa file google-services.json sehingga layanan masuk Google, Firestore, dan Gemini AI belum aktif.",
+                        text = "APK ini dibangun tanpa file google-services.json sehingga layanan masuk Email/Google, Firestore, Firebase Storage, dan Gemini AI belum aktif.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkMutedTeal
                     )
@@ -217,6 +217,9 @@ private fun AuthenticatedSkripsiApp(
     val diagramSpec by viewModel.diagramSpec.collectAsStateWithLifecycle()
     val isGeneratingDiagram by viewModel.isGeneratingDiagram.collectAsStateWithLifecycle()
     val isExtractingCover by viewModel.isExtractingCover.collectAsStateWithLifecycle()
+    val uploadState by viewModel.uploadState.collectAsStateWithLifecycle()
+    val cloudFiles by viewModel.cloudFiles.collectAsStateWithLifecycle()
+    val isLoadingCloudFiles by viewModel.isLoadingCloudFiles.collectAsStateWithLifecycle()
     val pdfPages by viewModel.pdfPreviewPages.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
@@ -308,7 +311,13 @@ private fun AuthenticatedSkripsiApp(
                                 initialDocType = setupModeDocType ?: editingSetupDoc?.parsedDocType ?: DocumentType.MAKALAH,
                                 existingDoc = editingSetupDoc,
                                 isExtractingCover = isExtractingCover,
-                                onExtractCover = { uri, cb -> viewModel.extractCoverFromUri(context, uri, cb) },
+                                uploadState = uploadState,
+                                cloudFiles = cloudFiles,
+                                isLoadingCloudFiles = isLoadingCloudFiles,
+                                onLoadCloudFiles = { key -> viewModel.loadCloudFiles(key) },
+                                onDeleteCloudFile = { key, file -> viewModel.deleteCloudFile(key, file) },
+                                onClearUploadState = { viewModel.clearUploadState() },
+                                onExtractCover = { uri, key, cb -> viewModel.extractCoverFromUri(context, uri, key, cb) },
                                 onImportTemplate = { uri, key, cb -> viewModel.importTemplateFromUri(context, uri, key, cb) },
                                 onSaveLogo = { uri, key, cb -> viewModel.saveLogoFromUri(context, uri, key, cb) },
                                 onSubmit = { doc ->

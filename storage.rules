@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Tolak semua akses secara default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isAllowedAcademicFile() {
+      return request.resource.size < 15 * 1024 * 1024 && (
+        request.resource.contentType.matches('image/.*') ||
+        request.resource.contentType == 'application/pdf' ||
+        request.resource.contentType == 'text/plain' ||
+        request.resource.contentType == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        request.resource.contentType == 'application/msword' ||
+        request.resource.contentType == 'application/octet-stream'
+      );
+    }
+
+    // Berkas terisolasi per pengguna (logo kampus, template, cover)
+    match /users/{userId}/documents/{docKey}/{allFiles=**} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isAllowedAcademicFile();
+    }
+  }
+}

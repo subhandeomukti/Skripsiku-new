@@ -9,9 +9,9 @@
   "lang": "id",
   "icons": [
     {
-      "src": "./assets/skripsiku-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "./assets/skripsiku-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
