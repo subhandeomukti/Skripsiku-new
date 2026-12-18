@@ -1,5 +1,8 @@
 package com.example.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.util.Patterns
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -39,7 +43,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,14 +54,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.data.firebase.getStoredAppCheckDebugToken
 import com.example.data.update.AdminDefaults
 import com.example.data.update.AdminSettings
 import com.example.data.update.RemoteAppVersion
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
@@ -105,9 +115,25 @@ fun AdminScreen(
 ) {
     BackHandler { onBack() }
 
+    val context = LocalContext.current
     var urlDraft by remember(adminSettings.updateUrl) { mutableStateOf(adminSettings.updateUrl) }
     var newAdminDraft by remember { mutableStateOf("") }
     var adminInputError by remember { mutableStateOf<String?>(null) }
+    var debugToken by remember { mutableStateOf<String?>(null) }
+    var copiedToken by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (BuildConfig.DEBUG) {
+            debugToken = getStoredAppCheckDebugToken(context)
+            if (debugToken.isNullOrBlank()) {
+                runCatching { FirebaseAppCheck.getInstance().getAppCheckToken(false) }
+                    .getOrNull()
+                    ?.addOnCompleteListener {
+                        debugToken = getStoredAppCheckDebugToken(context)
+                    }
+            }
+        }
+    }
 
     val latestVersion = (updateCheckState as? UpdateCheckUiState.Checked)?.version
     val hasUpdate = latestVersion?.isUpdateAvailable == true
@@ -493,6 +519,58 @@ fun AdminScreen(
                 DiagnosticRow("Firestore DB", firestoreDatabaseId)
                 DiagnosticRow("Storage Bucket", storageBucketLabel)
                 DiagnosticRow("Naskah Akun Ini", "$totalDocs dokumen · $totalWords kata")
+                if (BuildConfig.DEBUG) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        color = Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "Token Debug App Check (Perangkat Ini)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MintGlow
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = debugToken ?: "Belum tersedia — jalankan 1x fitur AI lalu buka kembali halaman ini.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = if (!debugToken.isNullOrBlank()) FontFamily.Monospace else FontFamily.Default,
+                                color = TextOnDark
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Jika AI menampilkan \"Firebase App Check token is invalid\", salin token ini ke Firebase Console → App Check → Apps → Manage debug tokens.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMutedOnDark
+                            )
+                            if (!debugToken.isNullOrBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                TextButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", debugToken))
+                                        copiedToken = true
+                                    },
+                                    modifier = Modifier.testTag("copy_appcheck_token_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Salin Token App Check",
+                                        tint = MintGlow,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.size(6.dp))
+                                    Text(
+                                        text = if (copiedToken) "Token tersalin" else "Salin Debug Token",
+                                        color = MintGlow
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

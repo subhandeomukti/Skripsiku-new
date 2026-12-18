@@ -1,17 +1,48 @@
 package com.example.data.ai
 
 import android.graphics.Bitmap
+import android.util.Log
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DiagramType
 import com.example.data.model.DocumentSection
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+
+private const val TAG = "GeminiAcademicRepo"
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "resource exhausted",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "too many requests",
+    "deadline exceeded",
+)
 
 data class ExtractedCoverMetadata(
     val title: String = "",
@@ -33,8 +64,74 @@ data class LayeredDiagramSpec(
 
 class GeminiAcademicRepository {
 
-    private val textModel by lazy {
-        Firebase.ai.generativeModel(modelName = "gemini-2.5-flash")
+    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            }
+        )
+
+    private val primaryModel by lazy {
+        createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) {
+            return true
+        }
+        if (e is ServerException) {
+            val message = e.message.orEmpty().lowercase()
+            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
+        return false
+    }
+
+    private fun mapAiException(e: Exception): Exception {
+        val raw = e.message.orEmpty()
+        if (raw.contains("app check", ignoreCase = true) || raw.contains("App Check", ignoreCase = false)) {
+            return IllegalStateException(
+                "Token App Check perangkat ini belum terdaftar di Firebase Console. Buka Menu Admin → Diagnostik Sistem untuk menyalin Debug Token, lalu tambahkan di Firebase Console → App Check → Manage debug tokens."
+            )
+        }
+        return e
+    }
+
+    private suspend fun <T> runWithFallback(
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                Log.e(TAG, "Primary model non-transient failure", e)
+                throw mapAiException(e)
+            }
+            Log.w(TAG, "Primary model transient failure; falling back", e)
+        }
+        return try {
+            withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Fallback model failed", e)
+            throw mapAiException(e)
+        }
     }
 
     fun streamSectionDraft(
@@ -64,12 +161,14 @@ class GeminiAcademicRepository {
             - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun paragraf akademik yang mendalam, seimbang, dan terstruktur." }}
         """.trimIndent()
 
-        val acc = StringBuilder()
-        textModel.generateContentStream(prompt).collect { chunk ->
-            val part = chunk.text.orEmpty()
-            if (part.isNotBlank()) {
-                acc.append(part)
-                emit(cleanMarkdown(acc.toString()))
+        runWithFallback { model ->
+            val acc = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val part = chunk.text.orEmpty()
+                if (part.isNotBlank()) {
+                    acc.append(part)
+                    emit(cleanMarkdown(acc.toString()))
+                }
             }
         }
     }
@@ -80,7 +179,9 @@ class GeminiAcademicRepository {
             Teks sumber:
             $text
         """.trimIndent()
-        return cleanMarkdown(textModel.generateContent(prompt).text.orEmpty())
+        return runWithFallback { model ->
+            cleanMarkdown(model.generateContent(prompt).text.orEmpty())
+        }
     }
 
     suspend fun auditBibliography(doc: AcademicDocument, references: List<ReferenceItem>): String {
@@ -93,7 +194,9 @@ class GeminiAcademicRepository {
             Daftar Pustaka:
             $refsText
         """.trimIndent()
-        return cleanMarkdown(textModel.generateContent(prompt).text.orEmpty())
+        return runWithFallback { model ->
+            cleanMarkdown(model.generateContent(prompt).text.orEmpty())
+        }
     }
 
     suspend fun extractCoverMetadata(bitmap: Bitmap): ExtractedCoverMetadata {
@@ -102,12 +205,14 @@ class GeminiAcademicRepository {
             {"title":"","courseName":"","authorName":"","nim":"","lecturerName":"","studyProgram":"","faculty":"","campusName":"","year":""}
             Kosongkan nilai jika tidak tertulis pada gambar. Jangan mengarang data.
         """.trimIndent()
-        val resp = textModel.generateContent(
-            content {
-                image(bitmap)
-                text(prompt)
-            }
-        )
+        val resp = runWithFallback { model ->
+            model.generateContent(
+                content {
+                    image(bitmap)
+                    text(prompt)
+                }
+            )
+        }
         return parseCoverJson(resp.text.orEmpty())
     }
 
@@ -118,7 +223,9 @@ class GeminiAcademicRepository {
             Teks:
             ${rawText.take(4000)}
         """.trimIndent()
-        return parseCoverJson(textModel.generateContent(prompt).text.orEmpty())
+        return runWithFallback { model ->
+            parseCoverJson(model.generateContent(prompt).text.orEmpty())
+        }
     }
 
     suspend fun generateLayeredDiagram(topic: String, type: DiagramType): LayeredDiagramSpec {
@@ -127,7 +234,9 @@ class GeminiAcademicRepository {
             {"title":"...","layers":[["Simpul 1","Simpul 2"],["Simpul 3"],["Simpul 4"]]}
             Maksimal 3 lapisan, masing-masing 1 sampai 3 simpul singkat (maks 28 karakter per simpul).
         """.trimIndent()
-        val raw = textModel.generateContent(prompt).text.orEmpty()
+        val raw = runWithFallback { model ->
+            model.generateContent(prompt).text.orEmpty()
+        }
         val jsonStr = raw.substringAfter("{").substringBeforeLast("}", missingDelimiterValue = "")
         val parsed = runCatching { JSONObject("{$jsonStr}") }.getOrNull()
         val title = parsed?.optString("title").orEmpty().ifBlank { "${type.label}: ${topic.take(40)}" }
