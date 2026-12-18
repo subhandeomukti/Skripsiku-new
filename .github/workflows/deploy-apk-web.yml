@@ -53,30 +53,73 @@ jobs:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_B64_OR_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -n "$DEBUG_KEYSTORE_B64" ]; then
-              echo "$DEBUG_KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > debug.keystore
-            elif [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-          fi
-          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_B64_OR_JSON" ]; then
-            if printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" | grep -q '{'; then
-              printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" > app/google-services.json
-            else
-              printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" | tr -d '\n\r ' | base64 -d > app/google-services.json
-            fi
-          fi
-          if [ -s app/google-services.json ]; then
-            echo "google-services.json terpasang ($(wc -c < app/google-services.json) bytes)"
-          else
-            echo "PERINGATAN: app/google-services.json belum tersedia di build ini."
-          fi
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+
+          def decode_b64(raw: str) -> bytes:
+              cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
+              cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
+              return base64.b64decode(cleaned)
+
+          gs_raw = os.environ.get("GOOGLE_SERVICES_B64_OR_JSON", "").strip()
+          if not os.path.exists("app/google-services.json") and gs_raw:
+              gs_text = gs_raw
+              if "{" not in gs_text:
+                  try:
+                      gs_text = decode_b64(gs_raw).decode("utf-8", errors="ignore")
+                  except Exception as exc:
+                      print(f"PERINGATAN: Gagal decode base64 GOOGLE_SERVICES_JSON: {exc}")
+              start = gs_text.find("{")
+              end = gs_text.rfind("}")
+              if start != -1 and end > start:
+                  candidate = gs_text[start:end + 1]
+                  try:
+                      json.loads(candidate)
+                      with open("app/google-services.json", "w", encoding="utf-8") as f:
+                          f.write(candidate)
+                      print(f"google-services.json terpasang ({len(candidate)} bytes)")
+                  except Exception as exc:
+                      print(f"PERINGATAN: Format JSON GOOGLE_SERVICES_JSON tidak valid: {exc}")
+              else:
+                  print("PERINGATAN: Secret GOOGLE_SERVICES_JSON tidak berisi JSON valid.")
+
+          if not os.path.exists("debug.keystore"):
+              ks_b64 = os.environ.get("DEBUG_KEYSTORE_B64", "").strip()
+              restored = False
+              if ks_b64:
+                  try:
+                      data = decode_b64(ks_b64)
+                      with open("debug.keystore", "wb") as f:
+                          f.write(data)
+                      chk = subprocess.run(
+                          ["keytool", "-list", "-keystore", "debug.keystore", "-storepass", "android"],
+                          capture_output=True
+                      )
+                      if chk.returncode == 0:
+                          print("debug.keystore dari secret berhasil diverifikasi.")
+                          restored = True
+                      else:
+                          print("PERINGATAN: Isi DEBUG_KEYSTORE_BASE64 bukan keystore valid, memakai keystore cadangan.")
+                          os.remove("debug.keystore")
+                  except Exception as exc:
+                      print(f"PERINGATAN: Gagal decode DEBUG_KEYSTORE_BASE64 ({exc}), memakai keystore cadangan.")
+                      if os.path.exists("debug.keystore"):
+                          os.remove("debug.keystore")
+              if not restored and os.path.exists("debug.keystore.base64"):
+                  with open("debug.keystore.base64", "r", encoding="utf-8") as f:
+                      data = decode_b64(f.read())
+                  with open("debug.keystore", "wb") as f:
+                      f.write(data)
+                  restored = True
+              if not restored:
+                  subprocess.run([
+                      "keytool", "-genkeypair", "-v", "-keystore", "debug.keystore",
+                      "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
+                      "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+                      "-dname", "CN=Android Debug,O=Android,C=US"
+                  ], check=True)
+                  print("debug.keystore cadangan berhasil dibuat.")
+          PY
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
