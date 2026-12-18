@@ -225,8 +225,8 @@ jobs:
               print(f"::error::{fatal_error}")
               sys.exit(1)
           PY
-          if [ ! -f .env ] && [ -f .env.example ]; then
-            cp .env.example .env
+          if [ ! -f .env ]; then
+            touch .env
           fi
 
       - name: Build Android APK
