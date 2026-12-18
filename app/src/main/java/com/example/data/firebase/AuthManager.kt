@@ -9,6 +9,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -17,10 +19,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
-import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
-import com.google.firebase.auth.FirebaseAuthInvalidUserException
-import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -58,80 +56,28 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
-fun mapFirebaseAuthError(e: Exception, fallback: String = "Terjadi kendala otentikasi."): String {
+fun mapFirebaseAuthError(e: Exception, fallback: String = "Terjadi kendala otentikasi Google."): String {
     return when (e) {
-        is FirebaseAuthWeakPasswordException -> "Kata sandi terlalu lemah. Gunakan minimal 6 karakter."
-        is FirebaseAuthUserCollisionException -> "Email ini sudah terdaftar. Silakan gunakan tab Masuk."
-        is FirebaseAuthInvalidUserException -> "Akun dengan email ini tidak ditemukan. Silakan daftar terlebih dahulu."
-        is FirebaseAuthInvalidCredentialsException -> when (e.errorCode) {
-            "ERROR_INVALID_EMAIL" -> "Format alamat email tidak valid."
-            else -> "Email atau kata sandi salah."
+        is NoCredentialException -> "Tidak ada akun Google yang tersedia di perangkat ini. Pastikan akun Google sudah masuk di Pengaturan HP."
+        is GetCredentialException -> {
+            val detail = e.errorMessage?.toString().orEmpty()
+            when {
+                detail.contains("28444") || detail.contains("Developer console", ignoreCase = true) ->
+                    "Konfigurasi SHA-1 keystore pada Firebase Console belum cocok dengan APK ini."
+                detail.contains("network", ignoreCase = true) ->
+                    "Tidak ada koneksi internet. Periksa jaringan lalu coba lagi."
+                detail.isNotBlank() -> "Gagal masuk dengan Google: $detail"
+                else -> fallback
+            }
         }
         is FirebaseNetworkException -> "Tidak ada koneksi internet. Periksa jaringan lalu coba lagi."
         is FirebaseAuthException -> when (e.errorCode) {
-            "ERROR_INVALID_EMAIL" -> "Format alamat email tidak valid."
-            "ERROR_EMAIL_ALREADY_IN_USE" -> "Email ini sudah terdaftar. Silakan gunakan tab Masuk."
-            "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Email atau kata sandi salah."
-            "ERROR_USER_NOT_FOUND" -> "Akun dengan email ini tidak ditemukan. Silakan daftar terlebih dahulu."
             "ERROR_USER_DISABLED" -> "Akun ini telah dinonaktifkan."
             "ERROR_TOO_MANY_REQUESTS" -> "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
-            "ERROR_OPERATION_NOT_ALLOWED" -> "Login Email/Kata Sandi belum diaktifkan di konsol Firebase."
+            "ERROR_OPERATION_NOT_ALLOWED" -> "Login Google belum diaktifkan di Firebase Console."
             else -> e.localizedMessage ?: fallback
         }
         else -> e.localizedMessage ?: fallback
-    }
-}
-
-fun signInWithEmail(
-    email: String,
-    password: String,
-    scope: CoroutineScope,
-    onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit
-) {
-    val cleanEmail = email.trim()
-    if (cleanEmail.isBlank()) {
-        onAuthError("Alamat email wajib diisi.")
-        return
-    }
-    if (password.isBlank()) {
-        onAuthError("Kata sandi wajib diisi.")
-        return
-    }
-    scope.launch {
-        try {
-            Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
-            onAuthSuccess()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("Auth", "Email sign-in failed", e)
-            onAuthError(mapFirebaseAuthError(e, "Gagal masuk dengan email dan kata sandi."))
-        }
-    }
-}
-
-fun sendPasswordReset(
-    email: String,
-    scope: CoroutineScope,
-    onSent: (String) -> Unit,
-    onError: (String) -> Unit
-) {
-    val cleanEmail = email.trim()
-    if (cleanEmail.isBlank()) {
-        onError("Masukkan alamat email terlebih dahulu untuk reset kata sandi.")
-        return
-    }
-    scope.launch {
-        try {
-            Firebase.auth.sendPasswordResetEmail(cleanEmail).await()
-            onSent("Tautan reset kata sandi telah dikirim ke $cleanEmail.")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("Auth", "Password reset failed", e)
-            onError(mapFirebaseAuthError(e, "Gagal mengirim email reset kata sandi."))
-        }
     }
 }
 

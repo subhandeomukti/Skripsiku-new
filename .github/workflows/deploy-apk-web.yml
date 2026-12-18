@@ -231,22 +231,53 @@ jobs:
 
       - name: Build Android APK
         run: |
+          APP_VC="${{ github.run_number }}"
+          APP_VN="1.0.${{ github.run_number }}"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon --no-build-cache
+            ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
           else
-            gradle assembleDebug --no-daemon --no-build-cache
+            gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
           fi
 
-      - name: Package APK into web/downloads and record SHA-256
+      - name: Package APK into web/downloads and generate version.json
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          REPO_FULL: ${{ github.repository }}
+          ADMIN_EMAILS_VAR: ${{ vars.ADMIN_EMAILS }}
         run: |
           mkdir -p web/downloads
           cp app/build/outputs/apk/debug/app-debug.apk web/downloads/SkripsiKu-v1.0.apk
           SHA256=$(sha256sum web/downloads/SkripsiKu-v1.0.apk | awk '{print $1}')
-          echo "APK SHA-256: $SHA256"
-          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/SkripsiKu-v1.0.apk?v=${{ github.run_number }}\"|" web/download-config.js
+          SIZE_BYTES=$(stat -c%s web/downloads/SkripsiKu-v1.0.apk)
+          echo "APK SHA-256: $SHA256 ($SIZE_BYTES bytes)"
+          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/SkripsiKu-v1.0.apk?v=$RUN_NUMBER\"|" web/download-config.js
           sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
-          sed -i "s/skripsiku-portal-v2/skripsiku-portal-b${{ github.run_number }}/" web/sw.js
+          sed -i "s/skripsiku-portal-v2/skripsiku-portal-b$RUN_NUMBER/" web/sw.js
+          SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
+          import datetime, json, os
+          run_num = int(os.environ["RUN_NUMBER"])
+          repo = os.environ["REPO_FULL"]
+          owner, name = repo.split("/", 1)
+          raw_admins = os.environ.get("ADMIN_EMAILS_VAR", "").strip()
+          admins = [e.strip().lower() for e in raw_admins.split(",") if e.strip()] if raw_admins else ["subhandeomukti@gmail.com"]
+          if "subhandeomukti@gmail.com" not in admins:
+              admins.insert(0, "subhandeomukti@gmail.com")
+          manifest = {
+              "versionCode": run_num,
+              "versionName": f"1.0.{run_num}",
+              "apkUrl": f"https://{owner}.github.io/{name}/downloads/SkripsiKu-v1.0.apk?v={run_num}",
+              "releaseUrl": f"https://github.com/{repo}/releases/download/v1.0.{run_num}/SkripsiKu-v1.0.apk",
+              "sha256": os.environ["SHA256"],
+              "sizeBytes": int(os.environ["SIZE_BYTES"]),
+              "releaseNotes": f"Pembaruan otomatis Build #{run_num} dari GitHub Actions.",
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "adminEmails": admins,
+          }
+          with open("web/version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print("version.json dibuat:", json.dumps(manifest))
+          PY
 
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2

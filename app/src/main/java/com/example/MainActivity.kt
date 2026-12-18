@@ -21,6 +21,9 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -30,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +62,11 @@ import com.example.data.firebase.signOut
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentType
 import com.example.data.network.AcademicSearchRepository
+import com.example.data.update.AdminSettings
+import com.example.data.update.AdminSettingsStore
+import com.example.data.update.AppUpdateManager
+import com.example.data.update.isAdminUser
+import com.example.ui.AdminScreen
 import com.example.ui.AuthScreen
 import com.example.ui.DashboardScreen
 import com.example.ui.DocumentSetupScreen
@@ -67,7 +76,10 @@ import com.example.ui.ResearchScreen
 import com.example.ui.SkripsiViewModel
 import com.example.ui.StudioScreen
 import com.example.ui.UiState
+import com.example.ui.UpdateCheckUiState
+import com.example.ui.UpdateDownloadUiState
 import com.example.ui.shareExportedFile
+import kotlinx.coroutines.launch
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.DockDestination
 import com.example.ui.theme.FloatingBottomDock
@@ -83,6 +95,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.storage
 import java.io.File
 
 private const val TAB_HOME = "beranda"
@@ -163,7 +176,7 @@ private fun MissingFirebaseConfigScreen() {
                         color = InkDarkTeal
                     )
                     Text(
-                        text = "APK ini dibangun tanpa file google-services.json sehingga layanan masuk Email/Google, Firestore, Firebase Storage, dan Gemini AI belum aktif.",
+                        text = "APK ini dibangun tanpa file google-services.json sehingga layanan masuk Google, Firestore, Firebase Storage, dan Gemini AI belum aktif.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkMutedTeal
                     )
@@ -235,8 +248,66 @@ private fun AuthenticatedSkripsiApp(
 
     val docs = (documentsState as? UiState.Success)?.data.orEmpty()
     val activeDoc: AcademicDocument? = docs.firstOrNull { it.id == selectedDocId } ?: docs.firstOrNull()
+    val totalWords = docs.sumOf { it.wordCount }
+
+    val authUser = Firebase.auth.currentUser
+    val userEmail = authUser?.email.orEmpty()
+    val authProviderLabel = remember(authUser) {
+        val providers = authUser?.providerData?.map { it.providerId }.orEmpty()
+        when {
+            "google.com" in providers -> "Google"
+            "password" in providers -> "Email / Kata Sandi"
+            else -> providers.firstOrNull { it != "firebase" } ?: "Firebase Auth"
+        }
+    }
+    val firestoreDbId = remember { context.getString(R.string.firestore_database_id) }
+    val storageBucketLabel = remember {
+        runCatching { Firebase.storage.reference.bucket }.getOrDefault("-")
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+    val adminStore = remember { AdminSettingsStore(context.applicationContext) }
+    val updateManager = remember { AppUpdateManager() }
+    val adminSettings by adminStore.settingsFlow.collectAsStateWithLifecycle(initialValue = AdminSettings())
+
+    var updateCheckState by remember { mutableStateOf<UpdateCheckUiState>(UpdateCheckUiState.Idle) }
+    var updateDownloadState by remember { mutableStateOf<UpdateDownloadUiState>(UpdateDownloadUiState.Idle) }
+    var showUpdatePromptDialog by remember { mutableStateOf(false) }
+
+    val latestVersion = (updateCheckState as? UpdateCheckUiState.Checked)?.version
+    val hasAppUpdate = latestVersion?.isUpdateAvailable == true
+    val isAdmin = isAdminUser(
+        email = userEmail,
+        remoteAdmins = latestVersion?.adminEmails.orEmpty(),
+        localExtraAdmins = adminSettings.extraAdminEmails
+    )
+
+    fun triggerUpdateCheck(showError: Boolean) {
+        coroutineScope.launch {
+            updateCheckState = UpdateCheckUiState.Checking
+            updateManager.fetchLatestVersion(adminSettings.updateUrl)
+                .onSuccess { remote ->
+                    updateCheckState = UpdateCheckUiState.Checked(remote)
+                    if (remote.isUpdateAvailable && isAdminUser(userEmail, remote.adminEmails, adminSettings.extraAdminEmails)) {
+                        showUpdatePromptDialog = true
+                    }
+                }
+                .onFailure { err ->
+                    if (showError) {
+                        updateCheckState = UpdateCheckUiState.Error(err.localizedMessage ?: "Gagal memeriksa pembaruan.")
+                    } else {
+                        updateCheckState = UpdateCheckUiState.Idle
+                    }
+                }
+        }
+    }
+
+    LaunchedEffect(currentUserId) {
+        triggerUpdateCheck(showError = false)
+    }
 
     var currentTab by remember { mutableStateOf(TAB_HOME) }
+    var showAdminScreen by remember { mutableStateOf(false) }
     var setupModeDocType by remember { mutableStateOf<DocumentType?>(null) }
     var editingSetupDoc by remember { mutableStateOf<AcademicDocument?>(null) }
     var localSnackTrigger by remember { mutableStateOf<String?>(null) }
@@ -247,6 +318,34 @@ private fun AuthenticatedSkripsiApp(
             snackbarHostState.showSnackbar(msg)
             localSnackTrigger = null
         }
+    }
+
+    if (showUpdatePromptDialog && latestVersion != null && isAdmin) {
+        AlertDialog(
+            onDismissRequest = { showUpdatePromptDialog = false },
+            title = { Text("Update APK Tersedia") },
+            text = {
+                Text(
+                    "Versi terbaru SkripsiKu v${latestVersion.versionName} (Build #${latestVersion.versionCode}) siap dipasang dari Menu Admin."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUpdatePromptDialog = false
+                        showAdminScreen = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White)
+                ) {
+                    Text("Buka Menu Admin")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdatePromptDialog = false }) {
+                    Text("Nanti")
+                }
+            }
+        )
     }
 
     val destinations = remember {
@@ -264,6 +363,8 @@ private fun AuthenticatedSkripsiApp(
             setupModeDocType = null
             editingSetupDoc = null
         }
+    } else if (showAdminScreen) {
+        BackHandler { showAdminScreen = false }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
     }
@@ -282,7 +383,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -336,6 +437,77 @@ private fun AuthenticatedSkripsiApp(
                                     editingSetupDoc = null
                                 }
                             )
+                        } else if (showAdminScreen && isAdmin) {
+                            AdminScreen(
+                                currentUserEmail = userEmail,
+                                currentUserId = currentUserId,
+                                authProviderLabel = authProviderLabel,
+                                firestoreDatabaseId = firestoreDbId,
+                                storageBucketLabel = storageBucketLabel,
+                                totalDocs = docs.size,
+                                totalWords = totalWords,
+                                adminSettings = adminSettings,
+                                updateCheckState = updateCheckState,
+                                updateDownloadState = updateDownloadState,
+                                onCheckUpdate = { triggerUpdateCheck(showError = true) },
+                                onDownloadAndInstall = { remote ->
+                                    coroutineScope.launch {
+                                        updateDownloadState = UpdateDownloadUiState.Downloading(0f, 0L, remote.sizeBytes)
+                                        updateManager.downloadApk(context, remote) { progress, done, total ->
+                                            updateDownloadState = UpdateDownloadUiState.Downloading(progress, done, total)
+                                        }.onSuccess { apkFile ->
+                                            if (updateManager.canInstallPackages(context)) {
+                                                updateDownloadState = UpdateDownloadUiState.ReadyToInstall(apkFile.absolutePath)
+                                                updateManager.launchApkInstaller(context, apkFile).onFailure { err ->
+                                                    updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
+                                                }
+                                            } else {
+                                                updateDownloadState = UpdateDownloadUiState.PermissionNeeded(apkFile.absolutePath)
+                                            }
+                                        }.onFailure { err ->
+                                            updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal mengunduh APK.")
+                                        }
+                                    }
+                                },
+                                onOpenInstallPermission = { updateManager.openInstallPermissionSettings(context) },
+                                onInstallDownloaded = { path ->
+                                    val file = File(path)
+                                    if (!file.exists()) {
+                                        updateDownloadState = UpdateDownloadUiState.Error("File APK tidak ditemukan. Silakan unduh ulang.")
+                                    } else if (!updateManager.canInstallPackages(context)) {
+                                        updateManager.openInstallPermissionSettings(context)
+                                    } else {
+                                        updateManager.launchApkInstaller(context, file).onFailure { err ->
+                                            updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
+                                        }
+                                    }
+                                },
+                                onSaveUpdateUrl = { newUrl ->
+                                    coroutineScope.launch {
+                                        adminStore.saveUpdateUrl(newUrl)
+                                        localSnackTrigger = "URL version.json disimpan."
+                                    }
+                                },
+                                onResetUpdateUrl = {
+                                    coroutineScope.launch {
+                                        adminStore.resetUpdateUrl()
+                                        localSnackTrigger = "URL version.json dikembalikan ke default."
+                                    }
+                                },
+                                onAddAdminEmail = { newEmail ->
+                                    coroutineScope.launch {
+                                        adminStore.addAdminEmail(newEmail)
+                                        localSnackTrigger = "$newEmail ditambahkan sebagai admin."
+                                    }
+                                },
+                                onRemoveAdminEmail = { removed ->
+                                    coroutineScope.launch {
+                                        adminStore.removeAdminEmail(removed)
+                                        localSnackTrigger = "$removed dihapus dari daftar admin."
+                                    }
+                                },
+                                onBack = { showAdminScreen = false }
+                            )
                         } else {
                             when (currentTab) {
                                 TAB_HOME -> DashboardScreen(
@@ -351,7 +523,15 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenNewDoc = { setupModeDocType = it },
                                     onDeleteDocument = { viewModel.deleteDocument(it) },
                                     onUpdateProfile = { n, u, p, nim, g -> viewModel.updateProfile(n, u, p, nim, g) },
-                                    onSignOut = onSignOut
+                                    onSignOut = onSignOut,
+                                    isAdmin = isAdmin,
+                                    hasAppUpdate = hasAppUpdate,
+                                    onOpenAdmin = {
+                                        showAdminScreen = true
+                                        if (updateCheckState is UpdateCheckUiState.Idle) {
+                                            triggerUpdateCheck(showError = true)
+                                        }
+                                    }
                                 )
                                 TAB_EDITOR -> EditorScreen(
                                     activeDoc = activeDoc,

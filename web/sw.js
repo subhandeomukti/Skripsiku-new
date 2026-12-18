@@ -33,7 +33,8 @@ self.addEventListener("fetch", (event) => {
   const isDynamic =
     event.request.mode === "navigate" ||
     url.pathname.endsWith(".html") ||
-    url.pathname.endsWith("download-config.js");
+    url.pathname.endsWith("download-config.js") ||
+    url.pathname.endsWith("version.json");
 
   if (isDynamic) {
     event.respondWith(

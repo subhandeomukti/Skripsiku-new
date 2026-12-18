@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Search
@@ -73,7 +75,10 @@ fun DashboardScreen(
     onOpenNewDoc: (DocumentType) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onUpdateProfile: (String, String, String, String, Long) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    isAdmin: Boolean = false,
+    hasAppUpdate: Boolean = false,
+    onOpenAdmin: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     val profile = (profileState as? UiState.Success)?.data
@@ -116,11 +121,32 @@ fun DashboardScreen(
                         color = TextMutedOnDark
                     )
                 }
-                IconButton(
-                    onClick = onSignOut,
-                    modifier = Modifier.testTag("sign_out_button")
-                ) {
-                    Icon(Icons.Rounded.Logout, contentDescription = "Keluar", tint = MintGlow)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isAdmin) {
+                        Box(contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = onOpenAdmin,
+                                modifier = Modifier.testTag("open_admin_menu_button")
+                            ) {
+                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = "Menu Admin", tint = MintGlow)
+                            }
+                            if (hasAppUpdate) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 10.dp, end = 10.dp)
+                                        .size(8.dp)
+                                        .background(Color(0xFFEF4444), CircleShape)
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.testTag("sign_out_button")
+                    ) {
+                        Icon(Icons.Rounded.Logout, contentDescription = "Keluar", tint = MintGlow)
+                    }
                 }
             }
         }

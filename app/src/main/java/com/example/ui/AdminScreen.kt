@@ -1,0 +1,518 @@
+package com.example.ui
+
+import android.util.Patterns
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.update.AdminDefaults
+import com.example.data.update.AdminSettings
+import com.example.data.update.RemoteAppVersion
+import com.example.ui.theme.DockActivePill
+import com.example.ui.theme.FrostedLightCard
+import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.InkDarkTeal
+import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.StatusPill
+import com.example.ui.theme.TextMutedOnDark
+import com.example.ui.theme.TextOnDark
+
+sealed interface UpdateCheckUiState {
+    data object Idle : UpdateCheckUiState
+    data object Checking : UpdateCheckUiState
+    data class Checked(val version: RemoteAppVersion) : UpdateCheckUiState
+    data class Error(val message: String) : UpdateCheckUiState
+}
+
+sealed interface UpdateDownloadUiState {
+    data object Idle : UpdateDownloadUiState
+    data class Downloading(val progress: Float, val downloadedBytes: Long, val totalBytes: Long) : UpdateDownloadUiState
+    data class ReadyToInstall(val filePath: String) : UpdateDownloadUiState
+    data class PermissionNeeded(val filePath: String) : UpdateDownloadUiState
+    data class Error(val message: String) : UpdateDownloadUiState
+}
+
+@Composable
+fun AdminScreen(
+    currentUserEmail: String,
+    currentUserId: String,
+    authProviderLabel: String,
+    firestoreDatabaseId: String,
+    storageBucketLabel: String,
+    totalDocs: Int,
+    totalWords: Long,
+    adminSettings: AdminSettings,
+    updateCheckState: UpdateCheckUiState,
+    updateDownloadState: UpdateDownloadUiState,
+    onCheckUpdate: () -> Unit,
+    onDownloadAndInstall: (RemoteAppVersion) -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onInstallDownloaded: (String) -> Unit,
+    onSaveUpdateUrl: (String) -> Unit,
+    onResetUpdateUrl: () -> Unit,
+    onAddAdminEmail: (String) -> Unit,
+    onRemoveAdminEmail: (String) -> Unit,
+    onBack: () -> Unit
+) {
+    BackHandler { onBack() }
+
+    var urlDraft by remember(adminSettings.updateUrl) { mutableStateOf(adminSettings.updateUrl) }
+    var newAdminDraft by remember { mutableStateOf("") }
+    var adminInputError by remember { mutableStateOf<String?>(null) }
+
+    val latestVersion = (updateCheckState as? UpdateCheckUiState.Checked)?.version
+    val hasUpdate = latestVersion?.isUpdateAvailable == true
+    val remoteAdmins = latestVersion?.adminEmails.orEmpty()
+
+    val darkFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = MintGlow,
+        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+        focusedLabelColor = MintGlow,
+        unfocusedLabelColor = TextMutedOnDark,
+        focusedTextColor = TextOnDark,
+        unfocusedTextColor = TextOnDark,
+        cursorColor = MintGlow
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("admin_back_button")) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = TextOnDark)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Menu Admin", style = MaterialTheme.typography.headlineMedium, color = TextOnDark)
+                    Text(
+                        text = "Kontrol pembaruan APK otomatis & diagnostik aplikasi",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMutedOnDark
+                    )
+                }
+                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = MintGlow, modifier = Modifier.size(28.dp))
+            }
+        }
+
+        item {
+            FrostedLightCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = InkDarkTeal)
+                        Text("Pembaruan APK", style = MaterialTheme.typography.titleLarge, color = InkDarkTeal)
+                    }
+                    when {
+                        hasUpdate -> StatusPill(text = "Update Tersedia", containerColor = Color(0xFFFEE2E2), contentColor = Color(0xFF991B1B))
+                        latestVersion != null -> StatusPill(text = "Sudah Terbaru", containerColor = MintGlow, contentColor = InkDarkTeal)
+                        else -> StatusPill(text = "Belum Dicek", containerColor = InkDarkTeal.copy(alpha = 0.1f), contentColor = InkDarkTeal)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        color = InkDarkTeal.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Terinstal di HP", style = MaterialTheme.typography.labelSmall, color = InkMutedTeal)
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkDarkTeal
+                            )
+                            Text("Build #${BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodySmall, color = InkMutedTeal)
+                        }
+                    }
+                    Surface(
+                        color = InkDarkTeal.copy(alpha = 0.06f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Terbaru di Server", style = MaterialTheme.typography.labelSmall, color = InkMutedTeal)
+                            Text(
+                                text = latestVersion?.let { "v${it.versionName}" } ?: "—",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkDarkTeal
+                            )
+                            Text(
+                                text = latestVersion?.let { "Build #${it.versionCode}" } ?: "Ketuk Cek Update",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkMutedTeal
+                            )
+                        }
+                    }
+                }
+
+                if (latestVersion != null) {
+                    Spacer(Modifier.height(10.dp))
+                    if (latestVersion.releaseNotes.isNotBlank()) {
+                        Text("Catatan Rilis: ${latestVersion.releaseNotes}", style = MaterialTheme.typography.bodySmall, color = InkDarkTeal)
+                    }
+                    if (latestVersion.publishedAt.isNotBlank()) {
+                        Text("Diterbitkan: ${latestVersion.publishedAt}", style = MaterialTheme.typography.labelSmall, color = InkMutedTeal)
+                    }
+                    if (latestVersion.sha256.isNotBlank()) {
+                        Text(
+                            text = "SHA-256: ${latestVersion.sha256.take(24)}…",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkMutedTeal
+                        )
+                    }
+                }
+
+                if (updateCheckState is UpdateCheckUiState.Error) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(color = Color(0xFFFEE2E2), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFF991B1B), modifier = Modifier.size(18.dp))
+                            Text(updateCheckState.message, style = MaterialTheme.typography.bodySmall, color = Color(0xFF991B1B))
+                        }
+                    }
+                }
+
+                when (updateDownloadState) {
+                    is UpdateDownloadUiState.Idle -> Unit
+                    is UpdateDownloadUiState.Downloading -> {
+                        Spacer(Modifier.height(12.dp))
+                        val mbDone = "%.1f".format(updateDownloadState.downloadedBytes / (1024.0 * 1024.0))
+                        val mbTotal = if (updateDownloadState.totalBytes > 0L) {
+                            " / ${"%.1f".format(updateDownloadState.totalBytes / (1024.0 * 1024.0))} MB"
+                        } else ""
+                        Text(
+                            text = "Mengunduh APK… ${(updateDownloadState.progress * 100).toInt()}% ($mbDone$mbTotal)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkDarkTeal
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { updateDownloadState.progress.coerceIn(0f, 1f) },
+                            color = DockActivePill,
+                            trackColor = InkDarkTeal.copy(alpha = 0.14f),
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                        )
+                    }
+                    is UpdateDownloadUiState.ReadyToInstall -> {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF166534), modifier = Modifier.size(18.dp))
+                                Text("APK terverifikasi SHA-256 dan siap dipasang.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF166534))
+                            }
+                        }
+                    }
+                    is UpdateDownloadUiState.PermissionNeeded -> {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Izinkan SkripsiKu memasang aplikasi dari sumber ini di Pengaturan Android, lalu ketuk Pasang Ulang.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF92400E)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = onOpenInstallPermission, modifier = Modifier.height(48.dp)) {
+                                        Text("Buka Izin", color = Color(0xFF92400E))
+                                    }
+                                    Button(
+                                        onClick = { onInstallDownloaded(updateDownloadState.filePath) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Pasang Ulang")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is UpdateDownloadUiState.Error -> {
+                        Spacer(Modifier.height(10.dp))
+                        Surface(color = Color(0xFFFEE2E2), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = updateDownloadState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF991B1B),
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onCheckUpdate,
+                        enabled = updateCheckState !is UpdateCheckUiState.Checking &&
+                            updateDownloadState !is UpdateDownloadUiState.Downloading,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("check_update_button")
+                    ) {
+                        if (updateCheckState is UpdateCheckUiState.Checking) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MintGlow, strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Cek Update", maxLines = 1)
+                        }
+                    }
+                    if (latestVersion != null && hasUpdate) {
+                        Button(
+                            onClick = { onDownloadAndInstall(latestVersion) },
+                            enabled = updateDownloadState !is UpdateDownloadUiState.Downloading,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534), contentColor = Color.White),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("download_install_update_button")
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Pasang", maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassDarkCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Security, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                    Text("Akses Admin", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                }
+                Text(
+                    text = "Admin lain dapat ditambahkan di sini (perangkat ini) atau di variabel GitHub ADMIN_EMAILS agar otomatis aktif di semua HP.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                )
+
+                val allAdmins = remember(remoteAdmins, adminSettings.extraAdminEmails) {
+                    (AdminDefaults.BUILTIN_ADMINS + remoteAdmins + adminSettings.extraAdminEmails).sorted()
+                }
+                allAdmins.forEach { email ->
+                    val isBuiltIn = email == AdminDefaults.PRIMARY_ADMIN_EMAIL
+                    val isFromRemote = email in remoteAdmins
+                    val canRemove = !isBuiltIn && email in adminSettings.extraAdminEmails
+                    Surface(
+                        color = Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(email, style = MaterialTheme.typography.bodySmall, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = when {
+                                        isBuiltIn -> "Owner Utama"
+                                        isFromRemote -> "Dari server version.json"
+                                        else -> "Admin lokal"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MintGlow
+                                )
+                            }
+                            if (canRemove) {
+                                IconButton(
+                                    onClick = { onRemoveAdminEmail(email) },
+                                    modifier = Modifier.testTag("remove_admin_email_button")
+                                ) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus admin $email", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = newAdminDraft,
+                    onValueChange = {
+                        newAdminDraft = it
+                        adminInputError = null
+                    },
+                    label = { Text("Email admin baru") },
+                    singleLine = true,
+                    colors = darkFieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
+                )
+                if (!adminInputError.isNullOrBlank()) {
+                    Text(adminInputError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFCA5A5), modifier = Modifier.padding(top = 4.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val clean = newAdminDraft.trim().lowercase()
+                        if (!Patterns.EMAIL_ADDRESS.matcher(clean).matches()) {
+                            adminInputError = "Format email admin tidak valid."
+                        } else {
+                            onAddAdminEmail(clean)
+                            newAdminDraft = ""
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_admin_email_button")
+                ) {
+                    Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Tambah Email Admin", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        item {
+            GlassDarkCard {
+                Text("Sumber version.json", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                Text(
+                    text = "Endpoint HTTPS yang dicek untuk versi APK terbaru.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                )
+                OutlinedTextField(
+                    value = urlDraft,
+                    onValueChange = { urlDraft = it },
+                    label = { Text("URL version.json") },
+                    singleLine = true,
+                    colors = darkFieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("admin_update_url_input")
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            urlDraft = AdminDefaults.DEFAULT_VERSION_URL
+                            onResetUpdateUrl()
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text("Default", color = TextOnDark)
+                    }
+                    Button(
+                        onClick = { onSaveUpdateUrl(urlDraft) },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("save_update_url_button")
+                    ) {
+                        Text("Simpan URL")
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassDarkCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                    Text("Diagnostik Sistem", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                }
+                Spacer(Modifier.height(8.dp))
+                DiagnosticRow("Email Admin", currentUserEmail)
+                DiagnosticRow("Provider Login", authProviderLabel)
+                DiagnosticRow("UID", currentUserId.take(16) + "…")
+                DiagnosticRow("Package ID", BuildConfig.APPLICATION_ID)
+                DiagnosticRow("Firestore DB", firestoreDatabaseId)
+                DiagnosticRow("Storage Bucket", storageBucketLabel)
+                DiagnosticRow("Naskah Akun Ini", "$totalDocs dokumen · $totalWords kata")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextOnDark,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp)
+        )
+    }
+}
