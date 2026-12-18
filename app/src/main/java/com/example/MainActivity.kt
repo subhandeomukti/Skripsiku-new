@@ -129,29 +129,34 @@ private fun AppRoot() {
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     val auth = Firebase.auth
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val authFlowUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    var immediateUser by remember { mutableStateOf(auth.currentUser) }
 
     LaunchedEffect(Unit) {
         if (auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
-                onAuthSuccess = {},
+                onAuthSuccess = { immediateUser = auth.currentUser },
                 onUnauthenticated = {},
                 scope = scope
             )
         }
     }
 
-    val user = currentUser
+    val user = authFlowUser ?: immediateUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = {})
+        AuthScreen(onAuthSuccess = { immediateUser = auth.currentUser })
     } else {
         key(user.uid) {
             AuthenticatedSkripsiApp(
                 currentUserId = user.uid,
                 onSignOut = {
-                    signOut(credentialManager = credentialManager, scope = scope)
+                    signOut(
+                        credentialManager = credentialManager,
+                        scope = scope,
+                        onSignOutComplete = { immediateUser = null }
+                    )
                 }
             )
         }
