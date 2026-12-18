@@ -1,0 +1,388 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.ai.GeminiAcademicRepository
+import com.example.data.firebase.SkripsiRepository
+import com.example.data.firebase.attemptAutoSignIn
+import com.example.data.firebase.authStateFlow
+import com.example.data.firebase.configureAppCheck
+import com.example.data.firebase.signOut
+import com.example.data.model.AcademicDocument
+import com.example.data.model.DocumentType
+import com.example.data.network.AcademicSearchRepository
+import com.example.ui.AuthScreen
+import com.example.ui.DashboardScreen
+import com.example.ui.DocumentSetupScreen
+import com.example.ui.EditorScreen
+import com.example.ui.ExportShareScreen
+import com.example.ui.ResearchScreen
+import com.example.ui.SkripsiViewModel
+import com.example.ui.StudioScreen
+import com.example.ui.UiState
+import com.example.ui.shareExportedFile
+import com.example.ui.theme.DockActivePill
+import com.example.ui.theme.DockDestination
+import com.example.ui.theme.FloatingBottomDock
+import com.example.ui.theme.GlassDarkPanel
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.MistyBackground
+import com.example.ui.theme.SkripsiKuTheme
+import com.example.ui.theme.TextMutedOnDark
+import com.example.ui.theme.TextOnDark
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import java.io.File
+
+private const val TAB_HOME = "beranda"
+private const val TAB_EDITOR = "editor"
+private const val TAB_RESEARCH = "riset"
+private const val TAB_STUDIO = "studio"
+private const val TAB_EXPORT = "ekspor"
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure App Check with launch intent BEFORE UI or ViewModels
+        configureAppCheck(this, intent)
+
+        enableEdgeToEdge()
+        setContent {
+            SkripsiKuTheme {
+                AppRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember { CredentialManager.create(context) }
+    val auth = Firebase.auth
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+
+    LaunchedEffect(Unit) {
+        if (auth.currentUser == null) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {},
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        key(user.uid) {
+            AuthenticatedSkripsiApp(
+                currentUserId = user.uid,
+                onSignOut = {
+                    signOut(credentialManager = credentialManager, scope = scope)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedSkripsiApp(
+    currentUserId: String,
+    onSignOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val viewModel: SkripsiViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                SkripsiViewModel(
+                    repository = SkripsiRepository(db),
+                    aiRepository = GeminiAcademicRepository(),
+                    searchRepository = AcademicSearchRepository(),
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+
+    val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    val documentsState by viewModel.documentsState.collectAsStateWithLifecycle()
+    val selectedDocId by viewModel.selectedDocId.collectAsStateWithLifecycle()
+    val selectedSectionId by viewModel.selectedSectionId.collectAsStateWithLifecycle()
+    val sections by viewModel.sectionsState.collectAsStateWithLifecycle()
+    val references by viewModel.referencesState.collectAsStateWithLifecycle()
+    val diagrams by viewModel.diagramsState.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+    val searchError by viewModel.searchError.collectAsStateWithLifecycle()
+    val draftAiState by viewModel.draftAiState.collectAsStateWithLifecycle()
+    val paraphraseState by viewModel.paraphraseState.collectAsStateWithLifecycle()
+    val auditState by viewModel.auditState.collectAsStateWithLifecycle()
+    val diagramSpec by viewModel.diagramSpec.collectAsStateWithLifecycle()
+    val isGeneratingDiagram by viewModel.isGeneratingDiagram.collectAsStateWithLifecycle()
+    val isExtractingCover by viewModel.isExtractingCover.collectAsStateWithLifecycle()
+    val pdfPages by viewModel.pdfPreviewPages.collectAsStateWithLifecycle()
+    val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(bannerMessage) {
+        val msg = bannerMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearBanner()
+        }
+    }
+
+    val docs = (documentsState as? UiState.Success)?.data.orEmpty()
+    val activeDoc: AcademicDocument? = docs.firstOrNull { it.id == selectedDocId } ?: docs.firstOrNull()
+
+    var currentTab by remember { mutableStateOf(TAB_HOME) }
+    var setupModeDocType by remember { mutableStateOf<DocumentType?>(null) }
+    var editingSetupDoc by remember { mutableStateOf<AcademicDocument?>(null) }
+    var localSnackTrigger by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(localSnackTrigger) {
+        val msg = localSnackTrigger
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            localSnackTrigger = null
+        }
+    }
+
+    val destinations = remember {
+        listOf(
+            DockDestination(TAB_HOME, "Beranda", Icons.Rounded.Home),
+            DockDestination(TAB_EDITOR, "Editor", Icons.Rounded.EditNote),
+            DockDestination(TAB_RESEARCH, "Riset", Icons.Rounded.MenuBook),
+            DockDestination(TAB_STUDIO, "Studio", Icons.Rounded.AccountTree),
+            DockDestination(TAB_EXPORT, "Ekspor", Icons.Rounded.PictureAsPdf)
+        )
+    }
+
+    if (setupModeDocType != null || editingSetupDoc != null) {
+        BackHandler {
+            setupModeDocType = null
+            editingSetupDoc = null
+        }
+    } else if (currentTab != TAB_HOME) {
+        BackHandler {
+            currentTab = TAB_HOME
+        }
+    }
+
+    MistyBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = 86.dp)
+                )
+            }
+        ) { innerPadding ->
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .safeDrawingPadding()
+            ) {
+                val isExpandedWidth = maxWidth >= 760.dp
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null) {
+                        NavigationRail(
+                            containerColor = GlassDarkPanel.copy(alpha = 0.85f),
+                            modifier = Modifier.fillMaxHeight()
+                        ) {
+                            destinations.forEach { dest ->
+                                val selected = currentTab == dest.route
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = { currentTab = dest.route },
+                                    icon = { Icon(dest.icon, contentDescription = dest.label) },
+                                    label = { Text(dest.label) },
+                                    colors = NavigationRailItemDefaults.colors(
+                                        selectedIconColor = MintGlow,
+                                        selectedTextColor = MintGlow,
+                                        indicatorColor = DockActivePill,
+                                        unselectedIconColor = TextMutedOnDark,
+                                        unselectedTextColor = TextMutedOnDark
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        if (setupModeDocType != null || editingSetupDoc != null) {
+                            DocumentSetupScreen(
+                                initialDocType = setupModeDocType ?: editingSetupDoc?.parsedDocType ?: DocumentType.MAKALAH,
+                                existingDoc = editingSetupDoc,
+                                isExtractingCover = isExtractingCover,
+                                onExtractCover = { uri, cb -> viewModel.extractCoverFromUri(context, uri, cb) },
+                                onImportTemplate = { uri, key, cb -> viewModel.importTemplateFromUri(context, uri, key, cb) },
+                                onSaveLogo = { uri, key, cb -> viewModel.saveLogoFromUri(context, uri, key, cb) },
+                                onSubmit = { doc ->
+                                    if (editingSetupDoc == null) {
+                                        viewModel.createNewDocument(doc) {
+                                            setupModeDocType = null
+                                            currentTab = TAB_EDITOR
+                                        }
+                                    } else {
+                                        viewModel.updateDocumentMetadata(doc)
+                                        editingSetupDoc = null
+                                    }
+                                },
+                                onCancel = {
+                                    setupModeDocType = null
+                                    editingSetupDoc = null
+                                }
+                            )
+                        } else {
+                            when (currentTab) {
+                                TAB_HOME -> DashboardScreen(
+                                    profileState = profileState,
+                                    documentsState = documentsState,
+                                    selectedDocId = activeDoc?.id,
+                                    sections = sections,
+                                    onSelectDocument = { viewModel.selectDocument(it) },
+                                    onOpenEditor = {
+                                        viewModel.selectDocument(it)
+                                        currentTab = TAB_EDITOR
+                                    },
+                                    onOpenNewDoc = { type -> setupModeDocType = type },
+                                    onDeleteDocument = { viewModel.deleteDocument(it) },
+                                    onUpdateProfile = { n, u, p, nim, g -> viewModel.updateProfile(n, u, p, nim, g) },
+                                    onSignOut = onSignOut
+                                )
+                                TAB_EDITOR -> EditorScreen(
+                                    activeDoc = activeDoc,
+                                    sections = sections,
+                                    references = references,
+                                    selectedSectionId = selectedSectionId,
+                                    draftAiState = draftAiState,
+                                    onSelectSection = { viewModel.selectSection(it) },
+                                    onSaveSection = { dId, sId, txt, done -> viewModel.saveSection(dId, sId, txt, done) },
+                                    onAssistSection = { d, s, instr -> viewModel.assistActiveSection(d, s, instr) },
+                                    onAutoDraftAll = { d, secs -> viewModel.autoDraftWholeDocument(d, secs) },
+                                    onOpenSettings = { editingSetupDoc = activeDoc },
+                                    onOpenExportPreview = { currentTab = TAB_EXPORT },
+                                    onGoDashboard = { currentTab = TAB_HOME }
+                                )
+                                TAB_RESEARCH -> ResearchScreen(
+                                    activeDoc = activeDoc,
+                                    searchResults = searchResults,
+                                    isSearching = isSearching,
+                                    searchError = searchError,
+                                    references = references,
+                                    auditState = auditState,
+                                    onSearch = { q, f -> viewModel.searchAcademicPapers(q, f) },
+                                    onSaveSearchResult = { dId, item -> viewModel.saveSearchResultToDoc(dId, item) },
+                                    onAddManualRef = { dId, t, a, y, j, doi, p, c ->
+                                        viewModel.addManualReference(dId, t, a, y, j, doi, p, c)
+                                    },
+                                    onDeleteRef = { dId, rId -> viewModel.deleteReference(dId, rId) },
+                                    onUpdateCitationPrefs = { updated -> viewModel.updateDocumentMetadata(updated) },
+                                    onAuditBibliography = { d -> viewModel.auditBibliography(d) },
+                                    onNotify = { localSnackTrigger = it }
+                                )
+                                TAB_STUDIO -> StudioScreen(
+                                    activeDoc = activeDoc,
+                                    paraphraseState = paraphraseState,
+                                    diagramSpec = diagramSpec,
+                                    savedDiagrams = diagrams,
+                                    isGeneratingDiagram = isGeneratingDiagram,
+                                    onParaphrase = { txt, mode -> viewModel.paraphraseText(txt, mode) },
+                                    onGenerateDiagram = { dId, topic, type -> viewModel.generateDiagram(dId, topic, type) },
+                                    onShareSvg = { title, svg ->
+                                        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                                        val safe = title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(30).ifBlank { "diagram" }
+                                        val svgFile = File(dir, "${safe}.svg")
+                                        svgFile.writeText(svg, Charsets.UTF_8)
+                                        shareExportedFile(context, svgFile, "image/svg+xml")
+                                    },
+                                    onNotify = { localSnackTrigger = it }
+                                )
+                                TAB_EXPORT -> ExportShareScreen(
+                                    activeDoc = activeDoc,
+                                    pdfPages = pdfPages,
+                                    isExporting = isExporting,
+                                    onGeneratePreview = { d -> viewModel.generatePdfPreview(context, d) },
+                                    onExportDocx = { d, cb -> viewModel.exportDocxFile(context, d, cb) },
+                                    onExportPdf = { d, cb -> viewModel.exportPdfFile(context, d, cb) },
+                                    onExportHtml = { d, cb -> viewModel.exportStandaloneHtmlFile(context, d, cb) },
+                                    onNotify = { localSnackTrigger = it }
+                                )
+                            }
+
+                            if (!isExpandedWidth) {
+                                FloatingBottomDock(
+                                    destinations = destinations,
+                                    currentRoute = currentTab,
+                                    onSelect = { currentTab = it },
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

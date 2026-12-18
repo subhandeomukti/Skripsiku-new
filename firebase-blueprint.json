@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil akademik pengguna SkripsiKu yang terautentikasi Google.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID Firebase Auth pemilik profil." },
+        "displayName": { "type": "string", "description": "Nama lengkap mahasiswa/penulis." },
+        "email": { "type": "string", "description": "Alamat email Google." },
+        "university": { "type": "string", "description": "Nama perguruan tinggi." },
+        "studyProgram": { "type": "string", "description": "Program studi." },
+        "nim": { "type": "string", "description": "Nomor Induk Mahasiswa." },
+        "dailyWordGoal": { "type": "integer", "description": "Target kata harian." },
+        "totalWordsWritten": { "type": "integer", "description": "Akumulasi kata yang ditulis." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "dailyWordGoal", "totalWordsWritten", "createdAt", "updatedAt"]
+    },
+    "AcademicDocument": {
+      "title": "AcademicDocument",
+      "description": "Dokumen naskah ilmiah (Makalah, Artikel Jurnal, atau Skripsi).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "docType": { "type": "string", "enum": ["MAKALAH", "JURNAL", "SKRIPSI"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "courseName": { "type": "string" },
+        "authorName": { "type": "string" },
+        "nim": { "type": "string" },
+        "lecturerName": { "type": "string" },
+        "studyProgram": { "type": "string" },
+        "faculty": { "type": "string" },
+        "campusName": { "type": "string" },
+        "year": { "type": "string" },
+        "campusTemplate": { "type": "string" },
+        "citationStyle": { "type": "string", "enum": ["APA7", "IEEE", "CHICAGO", "HARVARD"] },
+        "citationMode": { "type": "string", "enum": ["IN_TEXT", "FOOTNOTE"] },
+        "logoPosition": { "type": "string", "enum": ["ABOVE_TITLE", "BELOW_TITLE", "BELOW_AUTHOR"] },
+        "logoSizeCm": { "type": "number" },
+        "journalColumns": { "type": "integer" },
+        "fontName": { "type": "string" },
+        "fontSizePt": { "type": "integer" },
+        "lineSpacing": { "type": "number" },
+        "marginTopCm": { "type": "number" },
+        "marginLeftCm": { "type": "number" },
+        "marginRightCm": { "type": "number" },
+        "marginBottomCm": { "type": "number" },
+        "wordCount": { "type": "integer" },
+        "targetWords": { "type": "integer" },
+        "sectionCount": { "type": "integer" },
+        "completedSections": { "type": "integer" },
+        "status": { "type": "string", "enum": ["DRAFT", "REVIEW", "COMPLETED"] },
+        "customTemplateAttached": { "type": "boolean" },
+        "customTemplateName": { "type": "string" },
+        "logoLocalPath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId", "docType", "title", "subtitle", "courseName", "authorName", "nim",
+        "lecturerName", "studyProgram", "faculty", "campusName", "year", "campusTemplate",
+        "citationStyle", "citationMode", "logoPosition", "logoSizeCm", "journalColumns",
+        "fontName", "fontSizePt", "lineSpacing", "marginTopCm", "marginLeftCm",
+        "marginRightCm", "marginBottomCm", "wordCount", "targetWords", "sectionCount",
+        "completedSections", "status", "customTemplateAttached", "createdAt", "updatedAt"
+      ]
+    },
+    "DocumentSection": {
+      "title": "DocumentSection",
+      "description": "Bab atau subbab di dalam dokumen akademik.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "docId": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "chapterGroup": { "type": "string" },
+        "sectionTitle": { "type": "string" },
+        "content": { "type": "string" },
+        "wordCount": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "docId", "orderIndex", "chapterGroup", "sectionTitle", "content", "wordCount", "completed", "createdAt", "updatedAt"]
+    },
+    "ReferenceItem": {
+      "title": "ReferenceItem",
+      "description": "Referensi ilmiah terverifikasi DOI dengan kutipan langsung dan metadata publikasi.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "docId": { "type": "string" },
+        "title": { "type": "string" },
+        "authors": { "type": "string" },
+        "year": { "type": "string" },
+        "journalName": { "type": "string" },
+        "publisherCity": { "type": "string" },
+        "volume": { "type": "string" },
+        "issue": { "type": "string" },
+        "pages": { "type": "string" },
+        "doi": { "type": "string" },
+        "doiVerified": { "type": "boolean" },
+        "sourceDb": { "type": "string" },
+        "directQuote": { "type": "string" },
+        "quotePageNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId", "docId", "title", "authors", "year", "journalName", "publisherCity",
+        "volume", "issue", "pages", "doi", "doiVerified", "sourceDb", "directQuote",
+        "quotePageNote", "createdAt", "updatedAt"
+      ]
+    },
+    "DiagramItem": {
+      "title": "DiagramItem",
+      "description": "Diagram kerangka pemikiran atau alur penelitian berlapis (SVG).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "docId": { "type": "string" },
+        "title": { "type": "string" },
+        "diagramType": { "type": "string", "enum": ["KERANGKA_PEMIKIRAN", "ALUR_PENELITIAN", "ARSITEKTUR", "CUSTOM"] },
+        "svgContent": { "type": "string" },
+        "nodesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "docId", "title", "diagramType", "svgContent", "nodesCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pengguna SkripsiKu"
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/AcademicDocument" },
+      "description": "Daftar dokumen Skripsi, Makalah, dan Artikel Jurnal milik pengguna"
+    },
+    "/users/{userId}/documents/{docId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/DocumentSection" },
+      "description": "Bab dan subbab per dokumen"
+    },
+    "/users/{userId}/documents/{docId}/references/{refId}": {
+      "schema": { "$ref": "#/entities/ReferenceItem" },
+      "description": "Referensi pustaka terverifikasi DOI per dokumen"
+    },
+    "/users/{userId}/documents/{docId}/diagrams/{diagramId}": {
+      "schema": { "$ref": "#/entities/DiagramItem" },
+      "description": "Diagram kerangka pemikiran dan alur penelitian per dokumen"
+    }
+  }
+}

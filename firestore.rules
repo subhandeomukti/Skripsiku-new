@@ -1,0 +1,266 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 150)) &&
+        (!('university' in data) || (data.university is string && data.university.size() <= 150)) &&
+        (!('studyProgram' in data) || (data.studyProgram is string && data.studyProgram.size() <= 150)) &&
+        (!('nim' in data) || (data.nim is string && data.nim.size() <= 40)) &&
+        data.dailyWordGoal is int && data.dailyWordGoal >= 100 && data.dailyWordGoal <= 50000 &&
+        data.totalWordsWritten is int && data.totalWordsWritten >= 0 && data.totalWordsWritten <= 10000000;
+    }
+
+    function isValidAcademicDocument(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.docType in ['MAKALAH', 'JURNAL', 'SKRIPSI'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.subtitle is string && data.subtitle.size() <= 300 &&
+        data.courseName is string && data.courseName.size() <= 150 &&
+        data.authorName is string && data.authorName.size() <= 120 &&
+        data.nim is string && data.nim.size() <= 40 &&
+        data.lecturerName is string && data.lecturerName.size() <= 120 &&
+        data.studyProgram is string && data.studyProgram.size() <= 120 &&
+        data.faculty is string && data.faculty.size() <= 120 &&
+        data.campusName is string && data.campusName.size() <= 150 &&
+        data.year is string && data.year.size() <= 10 &&
+        data.campusTemplate is string && data.campusTemplate.size() >= 1 && data.campusTemplate.size() <= 40 &&
+        data.citationStyle in ['APA7', 'IEEE', 'CHICAGO', 'HARVARD'] &&
+        data.citationMode in ['IN_TEXT', 'FOOTNOTE'] &&
+        data.logoPosition in ['ABOVE_TITLE', 'BELOW_TITLE', 'BELOW_AUTHOR'] &&
+        data.logoSizeCm is number && data.logoSizeCm >= 1.0 && data.logoSizeCm <= 6.0 &&
+        data.journalColumns is int && data.journalColumns >= 1 && data.journalColumns <= 2 &&
+        data.fontName is string && data.fontName.size() >= 1 && data.fontName.size() <= 60 &&
+        data.fontSizePt is int && data.fontSizePt >= 10 && data.fontSizePt <= 14 &&
+        data.lineSpacing is number && data.lineSpacing >= 1.0 && data.lineSpacing <= 2.5 &&
+        data.marginTopCm is number && data.marginTopCm >= 1.0 && data.marginTopCm <= 6.0 &&
+        data.marginLeftCm is number && data.marginLeftCm >= 1.0 && data.marginLeftCm <= 6.0 &&
+        data.marginRightCm is number && data.marginRightCm >= 1.0 && data.marginRightCm <= 6.0 &&
+        data.marginBottomCm is number && data.marginBottomCm >= 1.0 && data.marginBottomCm <= 6.0 &&
+        data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 500000 &&
+        data.targetWords is int && data.targetWords >= 100 && data.targetWords <= 500000 &&
+        data.sectionCount is int && data.sectionCount >= 0 && data.sectionCount <= 100 &&
+        data.completedSections is int && data.completedSections >= 0 && data.completedSections <= 100 &&
+        data.status in ['DRAFT', 'REVIEW', 'COMPLETED'] &&
+        data.customTemplateAttached is bool &&
+        (!('customTemplateName' in data) || (data.customTemplateName is string && data.customTemplateName.size() <= 150)) &&
+        (!('logoLocalPath' in data) || (data.logoLocalPath is string && data.logoLocalPath.size() <= 300));
+    }
+
+    function isValidDocumentSection(data, docId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.docId is string && data.docId == docId &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100 &&
+        data.chapterGroup is string && data.chapterGroup.size() >= 1 && data.chapterGroup.size() <= 100 &&
+        data.sectionTitle is string && data.sectionTitle.size() >= 1 && data.sectionTitle.size() <= 150 &&
+        data.content is string && data.content.size() <= 150000 &&
+        data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 100000 &&
+        data.completed is bool;
+    }
+
+    function isValidReferenceItem(data, docId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.docId is string && data.docId == docId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 400 &&
+        data.authors is string && data.authors.size() >= 1 && data.authors.size() <= 300 &&
+        data.year is string && data.year.size() <= 10 &&
+        data.journalName is string && data.journalName.size() <= 250 &&
+        data.publisherCity is string && data.publisherCity.size() <= 120 &&
+        data.volume is string && data.volume.size() <= 30 &&
+        data.issue is string && data.issue.size() <= 30 &&
+        data.pages is string && data.pages.size() <= 60 &&
+        data.doi is string && data.doi.size() <= 150 &&
+        data.doiVerified is bool &&
+        data.sourceDb is string && data.sourceDb.size() >= 1 && data.sourceDb.size() <= 40 &&
+        data.directQuote is string && data.directQuote.size() <= 3000 &&
+        data.quotePageNote is string && data.quotePageNote.size() <= 120;
+    }
+
+    function isValidDiagramItem(data, docId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        data.docId is string && data.docId == docId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.diagramType in ['KERANGKA_PEMIKIRAN', 'ALUR_PENELITIAN', 'ARSITEKTUR', 'CUSTOM'] &&
+        data.svgContent is string && data.svgContent.size() >= 1 && data.svgContent.size() <= 100000 &&
+        data.nodesCount is int && data.nodesCount >= 1 && data.nodesCount <= 50;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'dailyWordGoal', 'totalWordsWritten', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'university', 'studyProgram', 'nim', 'dailyWordGoal', 'totalWordsWritten', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'university', 'studyProgram', 'nim', 'dailyWordGoal', 'totalWordsWritten', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /documents/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(docId) &&
+          incoming().keys().hasAll([
+            'userId', 'docType', 'title', 'subtitle', 'courseName', 'authorName', 'nim',
+            'lecturerName', 'studyProgram', 'faculty', 'campusName', 'year', 'campusTemplate',
+            'citationStyle', 'citationMode', 'logoPosition', 'logoSizeCm', 'journalColumns',
+            'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
+            'marginRightCm', 'marginBottomCm', 'wordCount', 'targetWords', 'sectionCount',
+            'completedSections', 'status', 'customTemplateAttached', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'docType', 'title', 'subtitle', 'courseName', 'authorName', 'nim',
+            'lecturerName', 'studyProgram', 'faculty', 'campusName', 'year', 'campusTemplate',
+            'citationStyle', 'citationMode', 'logoPosition', 'logoSizeCm', 'journalColumns',
+            'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
+            'marginRightCm', 'marginBottomCm', 'wordCount', 'targetWords', 'sectionCount',
+            'completedSections', 'status', 'customTemplateAttached', 'customTemplateName',
+            'logoLocalPath', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidAcademicDocument(incoming());
+
+        allow update: if isOwner(userId) && isValidId(docId) &&
+          isValidAcademicDocument(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().docType == existing().docType &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subtitle', 'courseName', 'authorName', 'nim', 'lecturerName',
+              'studyProgram', 'faculty', 'campusName', 'year', 'campusTemplate',
+              'citationStyle', 'citationMode', 'logoPosition', 'logoSizeCm', 'journalColumns',
+              'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
+              'marginRightCm', 'marginBottomCm', 'customTemplateAttached', 'customTemplateName',
+              'logoLocalPath', 'status', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'wordCount', 'targetWords', 'sectionCount', 'completedSections', 'status', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(docId);
+
+        match /sections/{sectionId} {
+          allow get: if isOwner(userId) && isValidId(docId) && isValidId(sectionId);
+          allow list: if isOwner(userId) && isValidId(docId);
+
+          allow create: if isOwner(userId) && isValidId(docId) && isValidId(sectionId) &&
+            incoming().keys().hasAll(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
+            isValidTimestamp(incoming().createdAt) &&
+            isValidTimestamp(incoming().updatedAt) &&
+            isValidDocumentSection(incoming(), docId) &&
+            existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
+
+          allow update: if isOwner(userId) && isValidId(docId) && isValidId(sectionId) &&
+            isValidDocumentSection(incoming(), docId) &&
+            incoming().userId == existing().userId &&
+            incoming().docId == existing().docId &&
+            incoming().createdAt == existing().createdAt &&
+            isValidTimestamp(incoming().updatedAt) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'updatedAt']);
+
+          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(sectionId);
+        }
+
+        match /references/{refId} {
+          allow get: if isOwner(userId) && isValidId(docId) && isValidId(refId);
+          allow list: if isOwner(userId) && isValidId(docId);
+
+          allow create: if isOwner(userId) && isValidId(docId) && isValidId(refId) &&
+            incoming().keys().hasAll([
+              'userId', 'docId', 'title', 'authors', 'year', 'journalName', 'publisherCity',
+              'volume', 'issue', 'pages', 'doi', 'doiVerified', 'sourceDb', 'directQuote',
+              'quotePageNote', 'createdAt', 'updatedAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'userId', 'docId', 'title', 'authors', 'year', 'journalName', 'publisherCity',
+              'volume', 'issue', 'pages', 'doi', 'doiVerified', 'sourceDb', 'directQuote',
+              'quotePageNote', 'createdAt', 'updatedAt'
+            ]) &&
+            isValidTimestamp(incoming().createdAt) &&
+            isValidTimestamp(incoming().updatedAt) &&
+            isValidReferenceItem(incoming(), docId) &&
+            existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
+
+          allow update: if isOwner(userId) && isValidId(docId) && isValidId(refId) &&
+            isValidReferenceItem(incoming(), docId) &&
+            incoming().userId == existing().userId &&
+            incoming().docId == existing().docId &&
+            incoming().createdAt == existing().createdAt &&
+            isValidTimestamp(incoming().updatedAt) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'authors', 'year', 'journalName', 'publisherCity', 'volume', 'issue',
+              'pages', 'doi', 'doiVerified', 'sourceDb', 'directQuote', 'quotePageNote', 'updatedAt'
+            ]);
+
+          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(refId);
+        }
+
+        match /diagrams/{diagramId} {
+          allow get: if isOwner(userId) && isValidId(docId) && isValidId(diagramId);
+          allow list: if isOwner(userId) && isValidId(docId);
+
+          allow create: if isOwner(userId) && isValidId(docId) && isValidId(diagramId) &&
+            incoming().keys().hasAll(['userId', 'docId', 'title', 'diagramType', 'svgContent', 'nodesCount', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'docId', 'title', 'diagramType', 'svgContent', 'nodesCount', 'createdAt', 'updatedAt']) &&
+            isValidTimestamp(incoming().createdAt) &&
+            isValidTimestamp(incoming().updatedAt) &&
+            isValidDiagramItem(incoming(), docId) &&
+            existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
+
+          allow update: if isOwner(userId) && isValidId(docId) && isValidId(diagramId) &&
+            isValidDiagramItem(incoming(), docId) &&
+            incoming().userId == existing().userId &&
+            incoming().docId == existing().docId &&
+            incoming().createdAt == existing().createdAt &&
+            isValidTimestamp(incoming().updatedAt) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'diagramType', 'svgContent', 'nodesCount', 'updatedAt']);
+
+          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(diagramId);
+        }
+      }
+    }
+  }
+}
