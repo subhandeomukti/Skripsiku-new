@@ -75,6 +75,7 @@ import com.example.ui.theme.SkripsiKuTheme
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import java.io.File
@@ -104,6 +105,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppRoot() {
     val context = LocalContext.current
+    val firebaseReady = remember { FirebaseApp.getApps(context).isNotEmpty() }
+    if (!firebaseReady) {
+        MissingFirebaseConfigScreen()
+        return
+    }
+
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     val auth = Firebase.auth
@@ -132,6 +139,41 @@ private fun AppRoot() {
                     signOut(credentialManager = credentialManager, scope = scope)
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun MissingFirebaseConfigScreen() {
+    MistyBackground {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            com.example.ui.theme.FrostedLightCard {
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Konfigurasi Firebase Belum Terpasang",
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                        color = com.example.ui.theme.InkDarkTeal
+                    )
+                    Text(
+                        text = "APK ini dibangun tanpa file google-services.json sehingga layanan masuk Google, Firestore, dan Gemini AI belum aktif.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        color = com.example.ui.theme.InkMutedTeal
+                    )
+                    Text(
+                        text = "Cara mengaktifkan:\n1. Tambahkan secret GOOGLE_SERVICES_JSON dan DEBUG_KEYSTORE_BASE64 di GitHub Settings → Secrets → Actions lalu jalankan ulang workflow.\n2. Atau unduh APK langsung dari menu Export/Download APK di Google AI Studio.",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = com.example.ui.theme.InkDarkTeal
+                    )
+                }
+            }
         }
     }
 }

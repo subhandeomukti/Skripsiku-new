@@ -66,7 +66,11 @@ jobs:
             fi
           fi
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_B64_OR_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" > app/google-services.json
+            if printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" | grep -q '{'; then
+              printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_B64_OR_JSON" | tr -d '\n\r ' | base64 -d > app/google-services.json
+            fi
           fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
