@@ -10,6 +10,10 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: "pages-and-apk"
+  cancel-in-progress: false
+
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
@@ -27,10 +31,17 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare signing keystore
+      - name: Prepare signing keystore and environment
         run: |
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
@@ -44,12 +55,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Package APK into web/downloads
+      - name: Package APK into web/downloads and record SHA-256
         run: |
           mkdir -p web/downloads
           cp app/build/outputs/apk/debug/app-debug.apk web/downloads/SkripsiKu-v1.0.apk
           SHA256=$(sha256sum web/downloads/SkripsiKu-v1.0.apk | awk '{print $1}')
-          echo "APK SHA-256: $SHA256"
+          echo "APK_SHA256=$SHA256" >> "$GITHUB_ENV"
+          sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
 
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
@@ -61,6 +73,8 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload web portal artifact
         uses: actions/upload-pages-artifact@v3
