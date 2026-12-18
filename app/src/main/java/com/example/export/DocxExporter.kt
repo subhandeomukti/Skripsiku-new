@@ -1,0 +1,285 @@
+package com.example.export
+
+import android.content.Context
+import com.example.data.model.AcademicDocument
+import com.example.data.model.DocumentSection
+import com.example.data.model.DocumentType
+import com.example.data.model.LogoPosition
+import com.example.data.model.ReferenceItem
+import com.example.data.network.CitationFormatter
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import kotlin.math.roundToInt
+
+object DocxExporter {
+
+    fun export(
+        context: Context,
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): File {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
+        val outFile = File(dir, "$safeName.docx")
+        val logoFile = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
+        val logoBytes = logoFile?.readBytes()
+        val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null)
+
+        val tplFile = doc.customTemplateName.takeIf { doc.customTemplateAttached && it.endsWith(".docx", ignoreCase = true) }
+            ?.let {
+                File(context.filesDir, "templates").listFiles()?.firstOrNull { f -> f.extension.equals("docx", true) }
+            }
+
+        if (tplFile != null && tplFile.exists()) {
+            injectIntoTemplate(tplFile, outFile, bodyXml)
+        } else {
+            createFreshDocx(outFile, doc, bodyXml, logoBytes)
+        }
+        return outFile
+    }
+
+    private fun injectIntoTemplate(templateFile: File, outFile: File, generatedBodyXml: String) {
+        ZipInputStream(templateFile.inputStream()).use { zis ->
+            ZipOutputStream(FileOutputStream(outFile)).use { zos ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val data = zis.readBytes()
+                    val outBytes = if (entry.name == "word/document.xml") {
+                        injectBodyXml(String(data, Charsets.UTF_8), generatedBodyXml).toByteArray(Charsets.UTF_8)
+                    } else {
+                        data
+                    }
+                    writeZipEntry(zos, entry.name, outBytes)
+                    entry = zis.nextEntry
+                }
+            }
+        }
+    }
+
+    private fun injectBodyXml(originalXml: String, generatedBodyXml: String): String {
+        val bodyStart = originalXml.indexOf("<w:body")
+        val bodyEnd = originalXml.lastIndexOf("</w:body>")
+        if (bodyStart == -1 || bodyEnd == -1) return originalXml
+        val openTagEnd = originalXml.indexOf('>', bodyStart) + 1
+        val insideBody = originalXml.substring(openTagEnd, bodyEnd)
+
+        val sectPrRegex = Regex("<w:sectPr[\\s\\S]*?</w:sectPr>")
+        val preservedSectPr = sectPrRegex.find(insideBody)?.value ?: ""
+        val tblRegex = Regex("<w:tbl[\\s\\S]*?</w:tbl>")
+        val preservedTables = tblRegex.findAll(insideBody).take(1).joinToString("\n") { it.value }
+
+        val prefix = originalXml.substring(0, openTagEnd)
+        val suffix = originalXml.substring(bodyEnd)
+        return "$prefix\n$preservedTables\n$generatedBodyXml\n$preservedSectPr\n$suffix"
+    }
+
+    private fun createFreshDocx(
+        outFile: File,
+        doc: AcademicDocument,
+        bodyXml: String,
+        logoBytes: ByteArray?
+    ) {
+        val topTwips = cmToTwips(doc.marginTopCm)
+        val leftTwips = cmToTwips(doc.marginLeftCm)
+        val rightTwips = cmToTwips(doc.marginRightCm)
+        val bottomTwips = cmToTwips(doc.marginBottomCm)
+        val colsXml = if (doc.parsedDocType == DocumentType.JURNAL && doc.journalColumns >= 2L) {
+            """<w:cols w:num="2" w:space="567"/>"""
+        } else ""
+
+        val sectPr = """
+            <w:sectPr>
+              <w:pgSz w:w="11906" w:h="16838"/>
+              <w:pgMar w:top="$topTwips" w:right="$rightTwips" w:bottom="$bottomTwips" w:left="$leftTwips" w:header="708" w:footer="708" w:gutter="0"/>
+              $colsXml
+            </w:sectPr>
+        """.trimIndent()
+
+        val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+            xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+  <w:body>
+    $bodyXml
+    $sectPr
+  </w:body>
+</w:document>"""
+
+        val halfPt: Int = (doc.fontSizePt.toInt() * 2).coerceIn(20, 28)
+        val lineVal = (doc.lineSpacing * 240).roundToInt().coerceIn(240, 600)
+        val font = escapeXml(doc.fontName.ifBlank { "Times New Roman" })
+
+        val stylesXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font" w:cs="$font"/><w:sz w:val="$halfPt"/><w:szCs w:val="$halfPt"/></w:rPr></w:rPrDefault>
+    <w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="$lineVal" w:lineRule="auto"/></w:pPr></w:pPrDefault>
+  </w:docDefaults>
+</w:styles>"""
+
+        val contentTypes = buildString {
+            appendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            appendLine("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
+            appendLine("""  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
+            appendLine("""  <Default Extension="xml" ContentType="application/xml"/>""")
+            if (logoBytes != null) appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
+            appendLine("""  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>""")
+            appendLine("""  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>""")
+            appendLine("""</Types>""")
+        }
+
+        val rootRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"""
+
+        val docRels = buildString {
+            appendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            appendLine("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+            appendLine("""  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
+            if (logoBytes != null) {
+                appendLine("""  <Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>""")
+            }
+            appendLine("""</Relationships>""")
+        }
+
+        ZipOutputStream(FileOutputStream(outFile)).use { zos ->
+            writeZipEntry(zos, "[Content_Types].xml", contentTypes.toByteArray(Charsets.UTF_8))
+            writeZipEntry(zos, "_rels/.rels", rootRels.toByteArray(Charsets.UTF_8))
+            writeZipEntry(zos, "word/_rels/document.xml.rels", docRels.toByteArray(Charsets.UTF_8))
+            writeZipEntry(zos, "word/styles.xml", stylesXml.toByteArray(Charsets.UTF_8))
+            writeZipEntry(zos, "word/document.xml", documentXml.toByteArray(Charsets.UTF_8))
+            if (logoBytes != null) writeZipEntry(zos, "word/media/logo.png", logoBytes)
+        }
+    }
+
+    private fun buildBodyParagraphsXml(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>,
+        hasLogo: Boolean
+    ): String {
+        val sb = StringBuilder()
+        val font = escapeXml(doc.fontName.ifBlank { "Times New Roman" })
+        val halfPt: Int = (doc.fontSizePt.toInt() * 2).coerceIn(20, 28)
+        val lineVal = (doc.lineSpacing * 240).roundToInt().coerceIn(240, 600)
+        val logoXml = if (hasLogo) buildLogoParagraphXml(doc) else ""
+
+        if (doc.parsedDocType != DocumentType.JURNAL) {
+            if (doc.parsedLogoPosition == LogoPosition.ABOVE_TITLE && hasLogo) sb.appendLine(logoXml)
+            val heading = if (doc.parsedDocType == DocumentType.MAKALAH) "MAKALAH" else "SKRIPSI"
+            sb.appendLine(centeredPara(heading, true, halfPt + 4, font, 160))
+            sb.appendLine(centeredPara(doc.title.uppercase(), true, halfPt + 4, font, 140))
+            if (doc.subtitle.isNotBlank()) sb.appendLine(centeredPara(doc.subtitle, false, halfPt, font, 180))
+            if (doc.parsedLogoPosition == LogoPosition.BELOW_TITLE && hasLogo) sb.appendLine(logoXml)
+            if (doc.courseName.isNotBlank()) sb.appendLine(centeredPara("Mata Kuliah: ${doc.courseName}", false, halfPt, font, 120))
+            if (doc.lecturerName.isNotBlank()) sb.appendLine(centeredPara("Dosen Pengampu: ${doc.lecturerName}", false, halfPt, font, 240))
+            if (doc.authorName.isNotBlank()) {
+                sb.appendLine(centeredPara("Disusun oleh:", false, halfPt, font, 80))
+                sb.appendLine(centeredPara(doc.authorName, true, halfPt, font, 40))
+                if (doc.nim.isNotBlank()) sb.appendLine(centeredPara("NIM: ${doc.nim}", false, halfPt, font, 220))
+            }
+            if (doc.parsedLogoPosition == LogoPosition.BELOW_AUTHOR && hasLogo) sb.appendLine(logoXml)
+            listOf(doc.studyProgram, doc.faculty, doc.campusName, doc.year).filter { it.isNotBlank() }.forEach {
+                sb.appendLine(centeredPara(it.uppercase(), true, halfPt, font, 60))
+            }
+            sb.appendLine(pageBreakPara())
+        } else {
+            sb.appendLine(centeredPara(doc.title, true, halfPt + 4, font, 120))
+            if (doc.authorName.isNotBlank()) {
+                val meta = listOf(doc.authorName, doc.campusName).filter { it.isNotBlank() }.joinToString(" — ")
+                sb.appendLine(centeredPara(meta, false, halfPt, font, 200))
+            }
+        }
+
+        if (doc.parsedDocType != DocumentType.JURNAL) {
+            sb.appendLine(centeredPara("DAFTAR ISI", true, halfPt + 2, font, 180))
+            sections.forEachIndexed { idx, s ->
+                sb.appendLine(tocLinePara("${idx + 1}. ${s.sectionTitle}", halfPt, font))
+            }
+            sb.appendLine(tocLinePara("DAFTAR PUSTAKA", halfPt, font))
+            sb.appendLine(pageBreakPara())
+        }
+
+        var lastChapter = ""
+        sections.forEach { sec ->
+            if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter && sec.chapterGroup != "AWAL") {
+                if (lastChapter.isNotBlank()) sb.appendLine(pageBreakPara())
+                sb.appendLine(centeredPara(sec.chapterGroup.uppercase(), true, halfPt + 2, font, 160))
+                lastChapter = sec.chapterGroup
+            }
+            sb.appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font))
+            AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+                when (block) {
+                    is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
+                    is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                    is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                }
+            }
+        }
+
+        if (references.isNotEmpty()) {
+            sb.appendLine(pageBreakPara())
+            sb.appendLine(centeredPara("DAFTAR PUSTAKA", true, halfPt + 2, font, 160))
+            references.forEachIndexed { idx, ref ->
+                val formatted = CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1)
+                sb.appendLine(hangingListPara(formatted, halfPt, font, lineVal))
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun buildLogoParagraphXml(doc: AcademicDocument): String {
+        val emu = (doc.logoSizeCm.coerceIn(1.5, 5.5) * 360000).roundToInt()
+        return """
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="120" w:after="160"/></w:pPr>
+            <w:r><w:drawing><wp:inline><wp:extent cx="$emu" cy="$emu"/><wp:docPr id="1" name="LogoKampus"/>
+            <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+            <pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>
+            <pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+            <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$emu" cy="$emu"/></a:xfrm>
+            <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>
+            </a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
+        """.trimIndent()
+    }
+
+    private fun centeredPara(text: String, bold: Boolean, halfPt: Int, font: String, spaceAfter: Int): String =
+        """<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="$spaceAfter"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun leftBoldHeadingPara(text: String, halfPt: Int, font: String): String =
+        """<w:p><w:pPr><w:jc w:val="left"/><w:ind w:firstLine="0"/><w:spacing w:before="160" w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun bodyPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
+        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:firstLine="720"/><w:spacing w:after="100" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun hangingListPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
+        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="720" w:hanging="360"/><w:spacing w:after="80" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun tocLinePara(text: String, halfPt: Int, font: String): String =
+        """<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun pageBreakPara(): String =
+        """<w:p><w:r><w:br w:type="page"/></w:r></w:p>"""
+
+    private fun cmToTwips(cm: Double): Int = (cm * 566.929).roundToInt().coerceIn(567, 3402)
+
+    private fun escapeXml(s: String): String = s
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+
+    private fun writeZipEntry(zos: ZipOutputStream, name: String, data: ByteArray) {
+        val entry = ZipEntry(name)
+        zos.putNextEntry(entry)
+        zos.write(data)
+        zos.closeEntry()
+    }
+}

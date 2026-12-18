@@ -1,0 +1,75 @@
+package com.example.data.model
+
+data class CampusPreset(
+    val id: String,
+    val name: String,
+    val marginTopCm: Double,
+    val marginLeftCm: Double,
+    val marginRightCm: Double,
+    val marginBottomCm: Double,
+    val fontName: String,
+    val fontSizePt: Long,
+    val lineSpacing: Double
+)
+
+data class SectionTemplate(
+    val chapterGroup: String,
+    val sectionTitle: String
+)
+
+object DefaultTemplates {
+    val campusPresets: List<CampusPreset> = listOf(
+        CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
+        CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
+        CampusPreset("UGM", "Universitas Gadjah Mada", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 2.0),
+        CampusPreset("ITB", "Institut Teknologi Bandung", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
+        CampusPreset("UB", "Universitas Brawijaya", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
+        CampusPreset("IPB", "IPB University", 3.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5)
+    )
+
+    fun sectionsFor(docType: DocumentType): List<SectionTemplate> = when (docType) {
+        DocumentType.MAKALAH -> listOf(
+            SectionTemplate("AWAL", "Kata Pengantar"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.1 Latar Belakang"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.2 Rumusan Masalah"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.3 Tujuan Penulisan"),
+            SectionTemplate("BAB II PEMBAHASAN", "2.1 Landasan Teori dan Kajian Pustaka"),
+            SectionTemplate("BAB II PEMBAHASAN", "2.2 Penelitian Terdahulu"),
+            SectionTemplate("BAB II PEMBAHASAN", "2.3 Rekomendasi Penelitian yang Relevan"),
+            SectionTemplate("BAB II PEMBAHASAN", "2.4 Analisis Pembahasan Sesuai Judul"),
+            SectionTemplate("BAB III PENUTUP", "3.1 Kesimpulan"),
+            SectionTemplate("BAB III PENUTUP", "3.2 Saran")
+        )
+        DocumentType.JURNAL -> listOf(
+            SectionTemplate("ABSTRAK", "Abstrak dan Kata Kunci"),
+            SectionTemplate("PENDAHULUAN", "Pendahuluan"),
+            SectionTemplate("METODE PENELITIAN", "Metode Penelitian"),
+            SectionTemplate("HASIL DAN PEMBAHASAN", "Hasil dan Pembahasan"),
+            SectionTemplate("KESIMPULAN DAN SARAN", "Kesimpulan dan Saran")
+        )
+        DocumentType.SKRIPSI -> listOf(
+            SectionTemplate("AWAL", "Abstrak"),
+            SectionTemplate("AWAL", "Kata Pengantar"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.1 Latar Belakang"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.2 Rumusan Masalah"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.3 Tujuan Penelitian"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.4 Manfaat Penelitian"),
+            SectionTemplate("BAB II TINJAUAN PUSTAKA", "2.1 Landasan Teori"),
+            SectionTemplate("BAB II TINJAUAN PUSTAKA", "2.2 Penelitian Terdahulu"),
+            SectionTemplate("BAB II TINJAUAN PUSTAKA", "2.3 Kerangka Pemikiran"),
+            SectionTemplate("BAB III METODOLOGI PENELITIAN", "3.1 Jenis dan Pendekatan Penelitian"),
+            SectionTemplate("BAB III METODOLOGI PENELITIAN", "3.2 Metode Pengumpulan Data"),
+            SectionTemplate("BAB III METODOLOGI PENELITIAN", "3.3 Teknik Analisis Data"),
+            SectionTemplate("BAB IV HASIL DAN PEMBAHASAN", "4.1 Hasil Penelitian"),
+            SectionTemplate("BAB IV HASIL DAN PEMBAHASAN", "4.2 Pembahasan"),
+            SectionTemplate("BAB V PENUTUP", "5.1 Kesimpulan"),
+            SectionTemplate("BAB V PENUTUP", "5.2 Saran")
+        )
+    }
+
+    fun defaultTargetWords(docType: DocumentType): Long = when (docType) {
+        DocumentType.MAKALAH -> 2500L
+        DocumentType.JURNAL -> 4000L
+        DocumentType.SKRIPSI -> 12000L
+    }
+}

@@ -1,0 +1,167 @@
+package com.example.export
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import com.example.data.model.AcademicDocument
+import com.example.data.model.DocumentSection
+import com.example.data.model.ReferenceItem
+import com.example.data.network.CitationFormatter
+import java.io.File
+import java.io.FileOutputStream
+
+object PdfExporter {
+
+    private const val PAGE_W = 595 // A4 points (72 dpi)
+    private const val PAGE_H = 842
+
+    fun export(
+        context: Context,
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): File {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
+        val outFile = File(dir, "$safeName.pdf")
+
+        val pdf = PdfDocument()
+        val marginL = (doc.marginLeftCm * 28.35).toFloat().coerceIn(48f, 120f)
+        val marginR = (doc.marginRightCm * 28.35).toFloat().coerceIn(48f, 120f)
+        val marginT = (doc.marginTopCm * 28.35).toFloat().coerceIn(48f, 120f)
+        val marginB = (doc.marginBottomCm * 28.35).toFloat().coerceIn(48f, 120f)
+        val maxW = PAGE_W - marginL - marginR
+
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 14f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val headingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = doc.fontSizePt.toFloat().coerceIn(10f, 14f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = doc.fontSizePt.toFloat().coerceIn(10f, 14f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+
+        var pageNum = 1
+        var page = pdf.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageNum).create())
+        var canvas = page.canvas
+        var y = marginT
+
+        fun newPage() {
+            pdf.finishPage(page)
+            pageNum++
+            page = pdf.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageNum).create())
+            canvas = page.canvas
+            y = marginT
+        }
+
+        fun drawWrapped(text: String, paint: Paint, indent: Float = 0f, extraAfter: Float = 8f) {
+            val lineH = paint.textSize * doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f)
+            val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (words.isEmpty()) return
+            var line = ""
+            var first = true
+            for (w in words) {
+                val avail = if (first) maxW - indent else maxW
+                val cand = if (line.isEmpty()) w else "$line $w"
+                if (paint.measureText(cand) > avail && line.isNotEmpty()) {
+                    if (y + lineH > PAGE_H - marginB) newPage()
+                    canvas.drawText(line, marginL + if (first) indent else 0f, y, paint)
+                    y += lineH
+                    line = w
+                    first = false
+                } else {
+                    line = cand
+                }
+            }
+            if (line.isNotEmpty()) {
+                if (y + lineH > PAGE_H - marginB) newPage()
+                canvas.drawText(line, marginL + if (first) indent else 0f, y, paint)
+                y += lineH
+            }
+            y += extraAfter
+        }
+
+        // Cover header
+        y += 80f
+        canvas.drawText(doc.parsedDocType.label.uppercase(), PAGE_W / 2f, y, titlePaint)
+        y += 32f
+        val coverTitle = doc.title.ifBlank { "Naskah Akademik" }
+        coverTitle.chunked(42).forEach { chunk ->
+            canvas.drawText(chunk.trim(), PAGE_W / 2f, y, titlePaint)
+            y += 22f
+        }
+        y += 36f
+        listOf(doc.authorName, if (doc.nim.isNotBlank()) "NIM: ${doc.nim}" else "", doc.courseName, doc.campusName, doc.year)
+            .filter { it.isNotBlank() }
+            .forEach {
+                canvas.drawText(it, PAGE_W / 2f, y, Paint(bodyPaint).apply { textAlign = Paint.Align.CENTER })
+                y += 20f
+            }
+
+        newPage()
+        sections.forEach { sec ->
+            drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
+            AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                when (b) {
+                    is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
+                    is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                    is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                }
+            }
+            y += 8f
+        }
+
+        if (references.isNotEmpty()) {
+            newPage()
+            canvas.drawText("DAFTAR PUSTAKA", PAGE_W / 2f, y, titlePaint)
+            y += 26f
+            references.forEachIndexed { idx, ref ->
+                drawWrapped(
+                    CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1),
+                    bodyPaint,
+                    indent = 0f,
+                    extraAfter = 8f
+                )
+            }
+        }
+
+        pdf.finishPage(page)
+        FileOutputStream(outFile).use { pdf.writeTo(it) }
+        pdf.close()
+        return outFile
+    }
+
+    fun renderPreviewBitmaps(pdfFile: File, maxPages: Int = 5): List<Bitmap> {
+        val bitmaps = mutableListOf<Bitmap>()
+        runCatching {
+            ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val count = minOf(renderer.pageCount, maxPages)
+                    for (i in 0 until count) {
+                        renderer.openPage(i).use { p ->
+                            val bmp = Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888)
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bitmaps += bmp
+                        }
+                    }
+                }
+            }
+        }
+        return bitmaps
+    }
+}

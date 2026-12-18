@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SkripsiKu</string>
+    <string name="app_tagline">Asisten Skripsi, Makalah &amp; Jurnal EYD V</string>
+    <string name="action_sign_in_google">Masuk dengan Google</string>
+    <string name="action_sign_out">Keluar</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_editor">Editor</string>
+    <string name="nav_research">Riset</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_export">Ekspor</string>
+</resources>
