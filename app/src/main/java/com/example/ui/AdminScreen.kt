@@ -358,7 +358,16 @@ fun AdminScreen(
                     }
                     if (latestVersion != null && hasUpdate) {
                         Button(
-                            onClick = { onDownloadAndInstall(latestVersion) },
+                            onClick = {
+                                when (updateDownloadState) {
+                                    is UpdateDownloadUiState.ReadyToInstall ->
+                                        onInstallDownloaded(updateDownloadState.filePath)
+                                    is UpdateDownloadUiState.PermissionNeeded ->
+                                        onInstallDownloaded(updateDownloadState.filePath)
+                                    else ->
+                                        onDownloadAndInstall(latestVersion)
+                                }
+                            },
                             enabled = updateDownloadState !is UpdateDownloadUiState.Downloading,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534), contentColor = Color.White),
@@ -366,7 +375,12 @@ fun AdminScreen(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("Pasang", maxLines = 1)
+                            val label = when (updateDownloadState) {
+                                is UpdateDownloadUiState.ReadyToInstall -> "Pasang APK"
+                                is UpdateDownloadUiState.PermissionNeeded -> "Pasang Ulang"
+                                else -> "Unduh & Pasang"
+                            }
+                            Text(label, maxLines = 1)
                         }
                     }
                 }

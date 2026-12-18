@@ -189,6 +189,11 @@ class AppUpdateManager {
         }
         try {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+            dir.listFiles()?.forEach { existing ->
+                if (existing.isFile && existing.name.endsWith(".apk") && existing.name != "SkripsiKu-v${version.versionCode}.apk") {
+                    existing.delete()
+                }
+            }
             val outFile = File(dir, "SkripsiKu-v${version.versionCode}.apk")
             val request = Request.Builder()
                 .url(targetUrl)
@@ -235,6 +240,49 @@ class AppUpdateManager {
         }
     }
 
+    @Suppress("DEPRECATION")
+    fun checkApkSignatureMatch(context: Context, apkFile: File): Pair<Boolean, String?> {
+        return try {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                android.content.pm.PackageManager.GET_SIGNATURES
+            }
+            val installedInfo = pm.getPackageInfo(context.packageName, flags)
+            val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+                ?: return Pair(false, "File APK tidak dapat dibaca oleh Android Package Manager.")
+
+            fun extractSha1(info: android.content.pm.PackageInfo): String? {
+                val bytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val s = info.signingInfo ?: return null
+                    val sig = if (s.hasMultipleSigners()) s.apkContentsSigners.firstOrNull()
+                    else s.signingCertificateHistory.firstOrNull()
+                    sig?.toByteArray()
+                } else {
+                    info.signatures?.firstOrNull()?.toByteArray()
+                } ?: return null
+                return MessageDigest.getInstance("SHA-1").digest(bytes).joinToString(":") { "%02X".format(it) }
+            }
+
+            val installedSha1 = extractSha1(installedInfo)
+            val archiveSha1 = extractSha1(archiveInfo)
+            if (installedSha1 != null && archiveSha1 != null && !installedSha1.equals(archiveSha1, ignoreCase = true)) {
+                Pair(
+                    false,
+                    "Tanda tangan keystore APK berbeda sehingga Android menolak update otomatis.\n" +
+                        "Terinstal: $installedSha1\n" +
+                        "Server: $archiveSha1\n" +
+                        "Samakan secret DEBUG_KEYSTORE_BASE64 di GitHub Actions agar build berikutnya bisa langsung menimpa tanpa uninstall."
+                )
+            } else {
+                Pair(true, null)
+            }
+        } catch (_: Exception) {
+            Pair(true, null)
+        }
+    }
+
     fun canInstallPackages(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
@@ -255,11 +303,22 @@ class AppUpdateManager {
 
     fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> {
         return try {
+            if (!apkFile.exists() || apkFile.length() <= 0L) {
+                return Result.failure(IllegalStateException("File APK belum ada atau rusak. Silakan unduh ulang."))
+            }
+            val (sigOk, sigError) = checkApkSignatureMatch(context, apkFile)
+            if (!sigOk && !sigError.isNullOrBlank()) {
+                return Result.failure(IllegalStateException(sigError))
+            }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            if (intent.resolveActivity(context.packageManager) == null) {
+                return Result.failure(IllegalStateException("Tidak ditemukan aplikasi pemasang APK di perangkat ini."))
             }
             context.startActivity(intent)
             Result.success(Unit)

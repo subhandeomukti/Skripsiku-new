@@ -313,6 +313,32 @@ private fun AuthenticatedSkripsiApp(
 
     var currentTab by remember { mutableStateOf(TAB_HOME) }
     var showAdminScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(isAdmin) {
+        if (!isAdmin) showAdminScreen = false
+    }
+
+    fun startApkDownloadAndInstall(remote: com.example.data.update.RemoteAppVersion) {
+        coroutineScope.launch {
+            updateDownloadState = UpdateDownloadUiState.Downloading(0f, 0L, remote.sizeBytes)
+            updateManager.downloadApk(context, remote) { progress, done, total ->
+                updateDownloadState = UpdateDownloadUiState.Downloading(progress, done, total)
+            }.onSuccess { apkFile ->
+                val (sigOk, sigErr) = updateManager.checkApkSignatureMatch(context, apkFile)
+                if (!sigOk && !sigErr.isNullOrBlank()) {
+                    updateDownloadState = UpdateDownloadUiState.Error(sigErr)
+                } else if (updateManager.canInstallPackages(context)) {
+                    updateDownloadState = UpdateDownloadUiState.ReadyToInstall(apkFile.absolutePath)
+                    updateManager.launchApkInstaller(context, apkFile).onFailure { err ->
+                        updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
+                    }
+                } else {
+                    updateDownloadState = UpdateDownloadUiState.PermissionNeeded(apkFile.absolutePath)
+                }
+            }.onFailure { err ->
+                updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal mengunduh APK.")
+            }
+        }
+    }
     var setupModeDocType by remember { mutableStateOf<DocumentType?>(null) }
     var editingSetupDoc by remember { mutableStateOf<AcademicDocument?>(null) }
     var localSnackTrigger by remember { mutableStateOf<String?>(null) }
@@ -339,10 +365,11 @@ private fun AuthenticatedSkripsiApp(
                     onClick = {
                         showUpdatePromptDialog = false
                         showAdminScreen = true
+                        startApkDownloadAndInstall(latestVersion)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White)
                 ) {
-                    Text("Buka Menu Admin")
+                    Text("Unduh & Pasang")
                 }
             },
             dismissButton = {
@@ -455,34 +482,19 @@ private fun AuthenticatedSkripsiApp(
                                 updateCheckState = updateCheckState,
                                 updateDownloadState = updateDownloadState,
                                 onCheckUpdate = { triggerUpdateCheck(showError = true) },
-                                onDownloadAndInstall = { remote ->
-                                    coroutineScope.launch {
-                                        updateDownloadState = UpdateDownloadUiState.Downloading(0f, 0L, remote.sizeBytes)
-                                        updateManager.downloadApk(context, remote) { progress, done, total ->
-                                            updateDownloadState = UpdateDownloadUiState.Downloading(progress, done, total)
-                                        }.onSuccess { apkFile ->
-                                            if (updateManager.canInstallPackages(context)) {
-                                                updateDownloadState = UpdateDownloadUiState.ReadyToInstall(apkFile.absolutePath)
-                                                updateManager.launchApkInstaller(context, apkFile).onFailure { err ->
-                                                    updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
-                                                }
-                                            } else {
-                                                updateDownloadState = UpdateDownloadUiState.PermissionNeeded(apkFile.absolutePath)
-                                            }
-                                        }.onFailure { err ->
-                                            updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal mengunduh APK.")
-                                        }
-                                    }
-                                },
+                                onDownloadAndInstall = { remote -> startApkDownloadAndInstall(remote) },
                                 onOpenInstallPermission = { updateManager.openInstallPermissionSettings(context) },
                                 onInstallDownloaded = { path ->
                                     val file = File(path)
                                     if (!file.exists()) {
                                         updateDownloadState = UpdateDownloadUiState.Error("File APK tidak ditemukan. Silakan unduh ulang.")
                                     } else if (!updateManager.canInstallPackages(context)) {
+                                        updateDownloadState = UpdateDownloadUiState.PermissionNeeded(path)
                                         updateManager.openInstallPermissionSettings(context)
                                     } else {
-                                        updateManager.launchApkInstaller(context, file).onFailure { err ->
+                                        updateManager.launchApkInstaller(context, file).onSuccess {
+                                            updateDownloadState = UpdateDownloadUiState.ReadyToInstall(path)
+                                        }.onFailure { err ->
                                             updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
                                         }
                                     }
