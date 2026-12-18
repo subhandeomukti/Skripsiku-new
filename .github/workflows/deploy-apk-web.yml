@@ -1,0 +1,205 @@
+name: Build Android APK & Deploy Web Portal
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-and-apk"
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -n "$SDKMANAGER" ]; then
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          else
+            mkdir -p "$SDK_DIR/licenses"
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_DIR/licenses/android-sdk-license"
+            printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_DIR/licenses/android-sdk-preview-license"
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Prepare signing keystore and environment
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_B64_OR_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+
+          def decode_b64(raw: str) -> bytes:
+              cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
+              cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
+              return base64.b64decode(cleaned)
+
+          summary_lines = []
+          gs_raw = os.environ.get("GOOGLE_SERVICES_B64_OR_JSON", "").strip()
+          if os.path.exists("app/google-services.json"):
+              summary_lines.append("- **Firebase (`google-services.json`)**: ✅ Sudah ada di repositori")
+          elif gs_raw:
+              gs_text = gs_raw
+              if "{" not in gs_text:
+                  try:
+                      gs_text = decode_b64(gs_raw).decode("utf-8", errors="ignore")
+                  except Exception as exc:
+                      msg = f"Gagal decode base64 GOOGLE_SERVICES_JSON: {exc}"
+                      print(f"PERINGATAN: {msg}")
+                      summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+              start = gs_text.find("{")
+              end = gs_text.rfind("}")
+              if start != -1 and end > start:
+                  candidate = gs_text[start:end + 1]
+                  try:
+                      json.loads(candidate)
+                  except Exception:
+                      candidate = re.sub(r'(?m)^\s*\d+[:\s]+(?=["{}\[\]])', '', candidate)
+                  try:
+                      parsed = json.loads(candidate)
+                      with open("app/google-services.json", "w", encoding="utf-8") as f:
+                          f.write(candidate)
+                      pid = parsed.get("project_info", {}).get("project_id", "-")
+                      msg = f"google-services.json terpasang ({len(candidate)} bytes, project_id: {pid})"
+                      print(msg)
+                      summary_lines.append(f"- **Firebase (`google-services.json`)**: ✅ {msg}")
+                  except Exception as exc:
+                      msg = f"Format JSON GOOGLE_SERVICES_JSON tidak valid: {exc}"
+                      print(f"PERINGATAN: {msg}")
+                      summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+              elif not any("Firebase" in line for line in summary_lines):
+                  msg = "Secret GOOGLE_SERVICES_JSON tidak berisi JSON valid."
+                  print(f"PERINGATAN: {msg}")
+                  summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+          else:
+              msg = "Secret GOOGLE_SERVICES_JSON kosong atau nama secret di GitHub tidak persis GOOGLE_SERVICES_JSON."
+              print(f"PERINGATAN: {msg}")
+              summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+
+          if os.path.exists("debug.keystore"):
+              summary_lines.append("- **Keystore (`debug.keystore`)**: ✅ Sudah ada di repositori")
+          else:
+              ks_b64 = os.environ.get("DEBUG_KEYSTORE_B64", "").strip()
+              restored = False
+              if ks_b64:
+                  try:
+                      data = decode_b64(ks_b64)
+                      with open("debug.keystore", "wb") as f:
+                          f.write(data)
+                      chk = subprocess.run(
+                          ["keytool", "-list", "-keystore", "debug.keystore", "-storepass", "android"],
+                          capture_output=True, text=True
+                      )
+                      if chk.returncode == 0:
+                          print("debug.keystore dari secret berhasil diverifikasi.")
+                          summary_lines.append("- **Keystore (`debug.keystore`)**: ✅ Dari secret `DEBUG_KEYSTORE_BASE64` (valid)")
+                          restored = True
+                      else:
+                          print("PERINGATAN: Isi DEBUG_KEYSTORE_BASE64 bukan keystore valid, memakai keystore cadangan.")
+                          os.remove("debug.keystore")
+                  except Exception as exc:
+                      print(f"PERINGATAN: Gagal decode DEBUG_KEYSTORE_BASE64 ({exc}), memakai keystore cadangan.")
+                      if os.path.exists("debug.keystore"):
+                          os.remove("debug.keystore")
+              if not restored and os.path.exists("debug.keystore.base64"):
+                  with open("debug.keystore.base64", "r", encoding="utf-8") as f:
+                      data = decode_b64(f.read())
+                  with open("debug.keystore", "wb") as f:
+                      f.write(data)
+                  summary_lines.append("- **Keystore (`debug.keystore`)**: ✅ Dari file `debug.keystore.base64`")
+                  restored = True
+              if not restored:
+                  subprocess.run([
+                      "keytool", "-genkeypair", "-v", "-keystore", "debug.keystore",
+                      "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
+                      "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+                      "-dname", "CN=Android Debug,O=Android,C=US"
+                  ], check=True)
+                  print("debug.keystore cadangan berhasil dibuat.")
+                  summary_lines.append("- **Keystore (`debug.keystore`)**: ⚠️ Memakai keystore cadangan (Login Google mungkin gagal jika SHA-1 tidak cocok)")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write("### Status Konfigurasi Build APK\n")
+                  sf.write("\n".join(summary_lines) + "\n\n")
+          PY
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Build Android APK
+        run: |
+          if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon --no-build-cache
+          else
+            gradle assembleDebug --no-daemon --no-build-cache
+          fi
+
+      - name: Package APK into web/downloads and record SHA-256
+        run: |
+          mkdir -p web/downloads
+          cp app/build/outputs/apk/debug/app-debug.apk web/downloads/SkripsiKu-v1.0.apk
+          SHA256=$(sha256sum web/downloads/SkripsiKu-v1.0.apk | awk '{print $1}')
+          echo "APK SHA-256: $SHA256"
+          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/SkripsiKu-v1.0.apk?v=${{ github.run_number }}\"|" web/download-config.js
+          sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
+          sed -i "s/skripsiku-portal-v2/skripsiku-portal-b${{ github.run_number }}/" web/sw.js
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SkripsiKu v1.0 (Build ${{ github.run_number }})
+          files: web/downloads/SkripsiKu-v1.0.apk
+          generate_release_notes: true
+
+      - name: Upload web portal artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy-pages:
+    needs: build-apk
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Deploy web portal to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

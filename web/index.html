@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#26433E" />
+  <title>SkripsiKu — Unduh APK Resmi Tanpa Play Store</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/skripsiku-icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#unduh" class="brand">
+        <img src="./assets/skripsiku-icon.svg" alt="Logo SkripsiKu" class="brand-icon" />
+        <div class="brand-text">
+          <span class="brand-name">SkripsiKu</span>
+          <span class="brand-sub">Portal Unduh APK Resmi • Gratis</span>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Navigasi Utama">
+        <a href="#unduh" class="nav-link active">Unduh APK</a>
+        <a href="#instal" class="nav-link">Cara Pasang</a>
+        <a href="#fitur" class="nav-link">Fitur</a>
+        <a href="#hosting" class="nav-link">Hosting Web</a>
+      </nav>
+      <button type="button" id="openLinkModalBtn" class="btn-ghost">Atur Link APK</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="unduh" class="hero">
+      <div class="hero-grid">
+        <article class="frosted-card">
+          <span class="badge-pill"><span class="dot"></span>Distribusi Langsung • Tanpa Google Play Console</span>
+          <h1 class="hero-title">Unduh SkripsiKu APK Langsung ke HP Android</h1>
+          <p class="hero-desc">
+            Asisten penulisan akademik EYD V untuk menyusun <strong>Makalah</strong>, <strong>Artikel Jurnal Ilmiah</strong>, dan <strong>Skripsi Lengkap</strong>.
+          </p>
+          <div id="apkStatusBanner" class="status-banner"><span id="apkStatusText">Memeriksa tautan file APK...</span></div>
+          <div class="cta-row">
+            <a id="downloadApkBtn" href="./downloads/SkripsiKu-v1.0.apk" download="SkripsiKu-v1.0.apk" class="btn-primary">Unduh SkripsiKu APK</a>
+            <button type="button" id="copyLinkBtn" class="btn-secondary">Salin Link APK</button>
+            <button type="button" id="sharePortalBtn" class="btn-secondary">Bagikan Web</button>
+          </div>
+          <div class="meta-grid">
+            <div class="meta-chip"><span class="meta-label">Versi</span><span class="meta-value">v1.0 (Build 1)</span></div>
+            <div class="meta-chip"><span class="meta-label">Ukuran</span><span id="apkSizeValue" class="meta-value">Mengecek...</span></div>
+            <div class="meta-chip"><span class="meta-label">Kompatibilitas</span><span class="meta-value">Android 7.0+ (API 24)</span></div>
+            <div class="meta-chip"><span class="meta-label">ID Paket</span><span class="meta-value mono">com.aistudio.skripsiku.mqzwrk</span></div>
+          </div>
+        </article>
+        <aside class="dark-glass-card qr-panel">
+          <div class="qr-header">
+            <img src="./assets/skripsiku-icon.svg" alt="Ikon SkripsiKu" />
+            <div><strong>Tautan Langsung APK</strong><div style="font-size:0.82rem;color:var(--ink-light-muted)">Buka atau salin link ini di browser HP Android Anda.</div></div>
+          </div>
+          <div id="directLinkText" class="direct-link-box mono">./downloads/SkripsiKu-v1.0.apk</div>
+          <div id="qrCaption" class="qr-caption" style="color:var(--ink-light-muted)"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="instal" class="section">
+      <div class="section-header">
+        <span class="section-kicker">Panduan Instalasi</span>
+        <h2 class="section-title">Cara Pasang APK Tanpa Google Play Store</h2>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card"><span class="step-num">1</span><div><h3>Unduh APK</h3><p>Ketuk tombol Unduh SkripsiKu APK di atas.</p></div></article>
+        <article class="step-card"><span class="step-num">2</span><div><h3>Buka Berkas</h3><p>Buka SkripsiKu-v1.0.apk dari folder Downloads.</p></div></article>
+        <article class="step-card"><span class="step-num">3</span><div><h3>Izinkan Sumber</h3><p>Aktifkan Izinkan dari sumber ini saat diminta.</p></div></article>
+        <article class="step-card"><span class="step-num">4</span><div><h3>Instal &amp; Masuk</h3><p>Instal aplikasi lalu masuk dengan akun Google.</p></div></article>
+      </div>
+    </section>
+
+    <section id="fitur" class="section">
+      <div class="section-header">
+        <span class="section-kicker">Standar Penulisan EYD V</span>
+        <h2 class="section-title">Tiga Alur Dokumen Akademik Terpisah</h2>
+      </div>
+      <div class="tabs-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-doc-tab="makalah">Makalah (Tanpa Abstrak)</button>
+        <button type="button" class="tab-btn" data-doc-tab="jurnal">Artikel Jurnal Ilmiah</button>
+        <button type="button" class="tab-btn" data-doc-tab="skripsi">Skripsi Lengkap</button>
+      </div>
+      <div class="frosted-card">
+        <span id="docTabBadge" class="badge-pill"></span>
+        <h3 id="docTabTitle" style="margin:12px 0 6px;font-size:1.25rem"></h3>
+        <p id="docTabSummary" style="margin:0;color:var(--ink-muted);font-size:0.92rem"></p>
+        <ul id="docTabOutline" class="outline-list"></ul>
+      </div>
+    </section>
+
+    <section id="hosting" class="section">
+      <div class="section-header">
+        <span class="section-kicker">Publikasi Gratis</span>
+        <h2 class="section-title">GitHub Pages + GitHub Releases</h2>
+      </div>
+      <div class="hosting-grid">
+        <article class="hosting-card">
+          <h3>Otomatis via GitHub Actions</h3>
+          <p>Workflow <span class="code-inline">.github/workflows/deploy-apk-web.yml</span> membangun APK, mencatat status secret pada Ringkasan Actions, dan menerbitkan halaman web ini gratis.</p>
+        </article>
+        <article class="hosting-card">
+          <h3>Konfigurasi Firebase</h3>
+          <p>Tambahkan secret <span class="code-inline">GOOGLE_SERVICES_JSON</span> dan <span class="code-inline">DEBUG_KEYSTORE_BASE64</span> di Settings &rarr; Secrets &rarr; Actions agar Login Google dan Gemini AI aktif di APK.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer><div class="container">SkripsiKu • Distribusi APK Mandiri</div></footer>
+
+  <nav id="bottomDock" class="bottom-dock" aria-label="Navigasi Cepat Seluler">
+    <a href="#unduh" class="dock-item active">Unduh</a>
+    <a href="#instal" class="dock-item">Pasang</a>
+    <a href="#fitur" class="dock-item">Fitur</a>
+    <a href="#hosting" class="dock-item">Hosting</a>
+  </nav>
+
+  <div id="linkModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Atur Tautan Unduhan APK</h3>
+      <input id="customApkUrlInput" type="url" class="modal-input" placeholder="https://contoh.com/SkripsiKu-v1.0.apk" />
+      <div class="modal-actions">
+        <button type="button" id="resetCustomUrlBtn" class="btn-secondary">Reset</button>
+        <button type="button" id="closeLinkModalBtn" class="btn-secondary">Tutup</button>
+        <button type="button" id="saveCustomUrlBtn" class="btn-primary">Simpan</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./download-config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
