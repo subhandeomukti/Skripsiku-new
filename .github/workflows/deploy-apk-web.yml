@@ -215,6 +215,17 @@ jobs:
                   print("debug.keystore cadangan berhasil dibuat.")
                   summary_lines.append(f"- **Keystore (`debug.keystore`)**: ⚠️ Memakai keystore cadangan ({ks_note} Login Google mungkin gagal jika SHA-1 tidak cocok)")
 
+          if os.path.exists("debug.keystore"):
+              sha_proc = subprocess.run(
+                  ["keytool", "-list", "-v", "-keystore", "debug.keystore", "-storepass", "android", "-alias", "androiddebugkey"],
+                  capture_output=True, text=True
+              )
+              sha_match = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", sha_proc.stdout or "")
+              if sha_match:
+                  ci_sha1 = sha_match.group(1).upper()
+                  print(f"SHA-1 APK (debug.keystore): {ci_sha1}")
+                  summary_lines.append(f"- **SHA-1 APK Build Ini**: `{ci_sha1}` *(tambahkan ke Firebase Console → Project Settings → Android App bila Login Google gagal)*")
+
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as sf:

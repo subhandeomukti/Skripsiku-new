@@ -50,12 +50,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.firebase.getAppSigningSha1
+import com.example.data.firebase.isSha1MatchingExpected
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
@@ -73,11 +75,19 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
     val appSha1 = remember { getAppSigningSha1(context) }
+    val sha1Mismatch = remember(appSha1) { !isSha1MatchingExpected(appSha1) }
 
     var isGoogleBusy by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-    var copiedSha1 by remember { mutableStateOf(false) }
     var infoMsg by remember { mutableStateOf<String?>(null) }
+    var copiedSha1 by remember { mutableStateOf(false) }
+
+    fun copySha1() {
+        val value = appSha1 ?: return
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("SHA-1 SkripsiKu", value))
+        copiedSha1 = true
+    }
 
     MistyBackground {
         Column(
@@ -128,7 +138,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(168.dp)
+                        .height(160.dp)
                         .clip(RoundedCornerShape(14.dp))
                 )
             }
@@ -146,7 +156,56 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 AuthFeatureRow(Icons.Rounded.AutoAwesome, "Asisten Bab AI EYD V, Parafrase & Studio Diagram SVG")
                 AuthFeatureRow(Icons.Rounded.CloudDone, "Firestore & Firebase Storage terisolasi per akun")
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+
+                if (sha1Mismatch && !appSha1.isNullOrBlank()) {
+                    Surface(
+                        color = Color(0xFFFEF3C7),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "SHA-1 APK ini belum cocok dengan google-services.json",
+                                color = Color(0xFF92400E),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Tambahkan fingerprint SHA-1 berikut di Firebase Console → Project Settings → Android App agar Login Google aktif:",
+                                color = Color(0xFF92400E),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = appSha1,
+                                color = Color(0xFF78350F),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            TextButton(
+                                onClick = { copySha1() },
+                                modifier = Modifier.testTag("copy_sha1_mismatch_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Salin SHA-1",
+                                    tint = Color(0xFF92400E),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Text(
+                                    text = if (copiedSha1) "SHA-1 tersalin" else "Salin SHA-1 APK",
+                                    color = Color(0xFF92400E),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+                }
 
                 if (!errorMsg.isNullOrBlank()) {
                     Surface(
@@ -162,13 +221,9 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 color = Color(0xFF991B1B),
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            if (!appSha1.isNullOrBlank() && errorMsg.orEmpty().contains("SHA-1")) {
+                            if (!appSha1.isNullOrBlank() && !sha1Mismatch && errorMsg.orEmpty().contains("SHA-1")) {
                                 TextButton(
-                                    onClick = {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("SHA-1 SkripsiKu", appSha1))
-                                        copiedSha1 = true
-                                    },
+                                    onClick = { copySha1() },
                                     modifier = Modifier.testTag("copy_sha1_button")
                                 ) {
                                     Icon(
@@ -197,12 +252,22 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             .fillMaxWidth()
                             .padding(bottom = 12.dp)
                     ) {
-                        Text(
-                            text = infoMsg.orEmpty(),
-                            color = Color(0xFF075985),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = infoMsg.orEmpty(),
+                                color = Color(0xFF075985),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (!appSha1.isNullOrBlank() && !sha1Mismatch) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "SHA-1 APK: $appSha1",
+                                    color = Color(0xFF0C4A6E),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -223,9 +288,17 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 isGoogleBusy = false
                                 errorMsg = msg
                             },
-                            onAuthCancelled = {
+                            onAuthCancelled = { detail ->
                                 isGoogleBusy = false
-                                infoMsg = "Pemilihan akun Google ditutup. Silakan ketuk tombol lagi dan pilih akun Google."
+                                infoMsg = buildString {
+                                    append("Pemilihan akun Google ditutup atau ditolak sistem.")
+                                    if (!detail.isNullOrBlank()) {
+                                        append("\nDetail: $detail")
+                                    }
+                                    if (sha1Mismatch) {
+                                        append("\nKemungkinan besar karena SHA-1 APK di atas belum didaftarkan di Firebase Console.")
+                                    }
+                                }
                             },
                             scope = scope
                         )

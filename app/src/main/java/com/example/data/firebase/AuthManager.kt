@@ -26,6 +26,7 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
+
+const val EXPECTED_FIREBASE_SHA1 = "21:8A:CD:A4:42:94:93:F0:A0:6A:A3:79:AA:CA:EE:F6:96:31:BC:EC"
+
+@Volatile
+private var activeAutoSignInJob: Job? = null
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -77,6 +83,11 @@ fun getAppSigningSha1(context: Context): String? {
         Log.w("Auth", "Failed to read app signing SHA-1", e)
         null
     }
+}
+
+fun isSha1MatchingExpected(sha1: String?): Boolean {
+    if (sha1.isNullOrBlank()) return true
+    return sha1.equals(EXPECTED_FIREBASE_SHA1, ignoreCase = true)
 }
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
@@ -151,7 +162,8 @@ fun attemptAutoSignIn(
         .addCredentialOption(googleIdOption)
         .build()
 
-    scope.launch {
+    activeAutoSignInJob?.cancel()
+    activeAutoSignInJob = scope.launch {
         try {
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -175,8 +187,11 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String?) -> Unit = {}
 ) {
+    activeAutoSignInJob?.cancel()
+    activeAutoSignInJob = null
+
     val activity = context.findActivity() ?: run {
         onAuthError("Konteks Activity tidak tersedia untuk Google Sign-In.")
         return
@@ -223,8 +238,9 @@ fun onGoogleSignInClicked(
                 onAuthError("Tipe kredensial Google tidak dikenali (${cred.type}).")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In cancelled: ${e.errorMessage}", e)
-            onAuthCancelled()
+            val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+            Log.w("Auth", "Google Sign-In cancelled: $detail (sha1=$sha1)", e)
+            onAuthCancelled(detail)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -239,6 +255,8 @@ fun signOut(
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
+    activeAutoSignInJob?.cancel()
+    activeAutoSignInJob = null
     scope.launch {
         withContext(NonCancellable) {
             try {
