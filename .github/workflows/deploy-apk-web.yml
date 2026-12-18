@@ -54,17 +54,59 @@ jobs:
           GOOGLE_SERVICES_B64_OR_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, re, subprocess
+          import base64, json, os, re, subprocess, sys
 
           def decode_b64(raw: str) -> bytes:
               cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
               cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
               return base64.b64decode(cleaned)
 
+          def validate_google_services(parsed: dict) -> list[str]:
+              missing = []
+              pi = parsed.get("project_info")
+              if not isinstance(pi, dict):
+                  return ["project_info"]
+              if not str(pi.get("project_number", "")).strip():
+                  missing.append("project_info.project_number")
+              if not str(pi.get("project_id", "")).strip():
+                  missing.append("project_info.project_id")
+              clients = parsed.get("client")
+              if not isinstance(clients, list) or not clients or not isinstance(clients[0], dict):
+                  missing.append("client[0]")
+                  return missing
+              c0 = clients[0]
+              ci = c0.get("client_info")
+              if not isinstance(ci, dict):
+                  missing.append("client[0].client_info")
+              else:
+                  if not str(ci.get("mobilesdk_app_id", "")).strip():
+                      missing.append("client[0].client_info.mobilesdk_app_id")
+                  aci = ci.get("android_client_info")
+                  if not isinstance(aci, dict) or not str(aci.get("package_name", "")).strip():
+                      missing.append("client[0].client_info.android_client_info.package_name")
+              api_keys = c0.get("api_key")
+              if not isinstance(api_keys, list) or not api_keys or not str(api_keys[0].get("current_key", "")).strip():
+                  missing.append("client[0].api_key[0].current_key")
+              return missing
+
           summary_lines = []
+          fatal_error = None
           gs_raw = os.environ.get("GOOGLE_SERVICES_B64_OR_JSON", "").strip()
           if os.path.exists("app/google-services.json"):
-              summary_lines.append("- **Firebase (`google-services.json`)**: ✅ Sudah ada di repositori")
+              try:
+                  with open("app/google-services.json", "r", encoding="utf-8") as f:
+                      existing = json.load(f)
+                  missing = validate_google_services(existing)
+                  if missing:
+                      msg = f"File app/google-services.json di repositori tidak lengkap. Field hilang: {', '.join(missing)}"
+                      summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+                      fatal_error = msg
+                  else:
+                      summary_lines.append("- **Firebase (`google-services.json`)**: ✅ Sudah ada & valid di repositori")
+              except Exception as exc:
+                  msg = f"File app/google-services.json di repositori rusak: {exc}"
+                  summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+                  fatal_error = msg
           elif gs_raw:
               gs_text = gs_raw
               if "{" not in gs_text:
@@ -74,9 +116,10 @@ jobs:
                       msg = f"Gagal decode base64 GOOGLE_SERVICES_JSON: {exc}"
                       print(f"PERINGATAN: {msg}")
                       summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+                      fatal_error = msg
               start = gs_text.find("{")
               end = gs_text.rfind("}")
-              if start != -1 and end > start:
+              if start != -1 and end > start and not fatal_error:
                   candidate = gs_text[start:end + 1]
                   try:
                       json.loads(candidate)
@@ -84,20 +127,40 @@ jobs:
                       candidate = re.sub(r'(?m)^\s*\d+[:\s]+(?=["{}\[\]])', '', candidate)
                   try:
                       parsed = json.loads(candidate)
-                      with open("app/google-services.json", "w", encoding="utf-8") as f:
-                          f.write(candidate)
-                      pid = parsed.get("project_info", {}).get("project_id", "-")
-                      msg = f"google-services.json terpasang ({len(candidate)} bytes, project_id: {pid})"
-                      print(msg)
-                      summary_lines.append(f"- **Firebase (`google-services.json`)**: ✅ {msg}")
+                      missing = validate_google_services(parsed)
+                      if missing:
+                          pi = parsed.get("project_info") if isinstance(parsed.get("project_info"), dict) else {}
+                          pi_keys = ", ".join(pi.keys()) if pi else "(kosong)"
+                          c0 = (parsed.get("client") or [{}])[0] if isinstance(parsed.get("client"), list) and parsed.get("client") else {}
+                          ci = c0.get("client_info") if isinstance(c0, dict) and isinstance(c0.get("client_info"), dict) else {}
+                          ci_keys = ", ".join(ci.keys()) if ci else "(kosong)"
+                          msg = (
+                              f"GOOGLE_SERVICES_JSON tidak lengkap ({len(candidate)} byte). "
+                              f"Field hilang: {', '.join(missing)}. "
+                              f"Key project_info ditemukan: [{pi_keys}]. "
+                              f"Key client_info ditemukan: [{ci_keys}]. "
+                              "Pastikan terjemahan otomatis Chrome dimatikan ('Tampilkan asli') saat menyalin!"
+                          )
+                          print(f"ERROR: {msg}")
+                          summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+                          fatal_error = msg
+                      else:
+                          with open("app/google-services.json", "w", encoding="utf-8") as f:
+                              f.write(candidate)
+                          pid = parsed.get("project_info", {}).get("project_id", "-")
+                          msg = f"google-services.json terpasang & valid ({len(candidate)} byte, project_id: {pid})"
+                          print(msg)
+                          summary_lines.append(f"- **Firebase (`google-services.json`)**: ✅ {msg}")
                   except Exception as exc:
                       msg = f"Format JSON GOOGLE_SERVICES_JSON tidak valid: {exc}"
-                      print(f"PERINGATAN: {msg}")
+                      print(f"ERROR: {msg}")
                       summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
-              elif not any("Firebase" in line for line in summary_lines):
+                      fatal_error = msg
+              elif not fatal_error:
                   msg = "Secret GOOGLE_SERVICES_JSON tidak berisi JSON valid."
-                  print(f"PERINGATAN: {msg}")
+                  print(f"ERROR: {msg}")
                   summary_lines.append(f"- **Firebase (`google-services.json`)**: ❌ {msg}")
+                  fatal_error = msg
           else:
               msg = "Secret GOOGLE_SERVICES_JSON kosong atau nama secret di GitHub tidak persis GOOGLE_SERVICES_JSON."
               print(f"PERINGATAN: {msg}")
@@ -108,6 +171,7 @@ jobs:
           else:
               ks_b64 = os.environ.get("DEBUG_KEYSTORE_B64", "").strip()
               restored = False
+              ks_note = ""
               if ks_b64:
                   try:
                       data = decode_b64(ks_b64)
@@ -118,16 +182,22 @@ jobs:
                           capture_output=True, text=True
                       )
                       if chk.returncode == 0:
-                          print("debug.keystore dari secret berhasil diverifikasi.")
-                          summary_lines.append("- **Keystore (`debug.keystore`)**: ✅ Dari secret `DEBUG_KEYSTORE_BASE64` (valid)")
+                          print(f"debug.keystore dari secret berhasil diverifikasi ({len(data)} byte).")
+                          summary_lines.append(f"- **Keystore (`debug.keystore`)**: ✅ Dari secret `DEBUG_KEYSTORE_BASE64` ({len(data)} byte, valid)")
                           restored = True
                       else:
-                          print("PERINGATAN: Isi DEBUG_KEYSTORE_BASE64 bukan keystore valid, memakai keystore cadangan.")
+                          err_line = (chk.stderr or chk.stdout or "").strip().splitlines()
+                          reason = err_line[0] if err_line else "format keystore tidak valid"
+                          ks_note = f"Secret terdecode {len(data)} byte tapi ditolak keytool: {reason}."
+                          print(f"PERINGATAN: {ks_note} Memakai keystore cadangan.")
                           os.remove("debug.keystore")
                   except Exception as exc:
-                      print(f"PERINGATAN: Gagal decode DEBUG_KEYSTORE_BASE64 ({exc}), memakai keystore cadangan.")
+                      ks_note = f"Gagal decode DEBUG_KEYSTORE_BASE64: {exc}."
+                      print(f"PERINGATAN: {ks_note} Memakai keystore cadangan.")
                       if os.path.exists("debug.keystore"):
                           os.remove("debug.keystore")
+              else:
+                  ks_note = "Secret DEBUG_KEYSTORE_BASE64 kosong atau belum disetel."
               if not restored and os.path.exists("debug.keystore.base64"):
                   with open("debug.keystore.base64", "r", encoding="utf-8") as f:
                       data = decode_b64(f.read())
@@ -143,13 +213,17 @@ jobs:
                       "-dname", "CN=Android Debug,O=Android,C=US"
                   ], check=True)
                   print("debug.keystore cadangan berhasil dibuat.")
-                  summary_lines.append("- **Keystore (`debug.keystore`)**: ⚠️ Memakai keystore cadangan (Login Google mungkin gagal jika SHA-1 tidak cocok)")
+                  summary_lines.append(f"- **Keystore (`debug.keystore`)**: ⚠️ Memakai keystore cadangan ({ks_note} Login Google mungkin gagal jika SHA-1 tidak cocok)")
 
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as sf:
                   sf.write("### Status Konfigurasi Build APK\n")
                   sf.write("\n".join(summary_lines) + "\n\n")
+
+          if fatal_error:
+              print(f"::error::{fatal_error}")
+              sys.exit(1)
           PY
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
