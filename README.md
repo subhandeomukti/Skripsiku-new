@@ -1,0 +1,14 @@
+# SkripsiKu
+
+Aplikasi Android asisten penulisan akademik standar **EYD V** untuk menyusun **Makalah**, **Artikel Jurnal Ilmiah** (template wajib **Jurnal Baitul Hikmah — Institut KH Abu Zairi**), dan **Skripsi Lengkap**.
+
+Dikembangkan oleh **Subhan Deo Mukti**.
+
+## Unduh APK Resmi
+https://subhandeomukti.github.io/Skripsiku-new/
+
+## Fitur Utama
+- **Subhan Deo Mukti AI** untuk riset dan penyusunan naskah bersitasi
+- Format **Makalah**, **Jurnal Baitul Hikmah**, dan **Skripsi Lengkap**
+- Ekspor langsung ke **PDF** dan **Word (.docx)**
+- Pengingat sholat harian dengan suara **Adzan Makkah** otomatis
