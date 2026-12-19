@@ -31,7 +31,7 @@ data class DailyPrayerSchedule(
 }
 
 data class PrayerSettings(
-    val remindersEnabled: Boolean = false,
+    val remindersEnabled: Boolean = true,
     val adzanEnabled: Boolean = true,
     val adzanCustomName: String = "",
     val adzanCustomPath: String = "",

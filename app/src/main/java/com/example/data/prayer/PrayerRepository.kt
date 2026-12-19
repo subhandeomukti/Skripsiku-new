@@ -63,7 +63,7 @@ class PrayerRepository(private val context: Context) {
 
     val settingsFlow: Flow<PrayerSettings> = context.prayerDataStore.data.map { prefs ->
         PrayerSettings(
-            remindersEnabled = prefs[keyEnabled] ?: false,
+            remindersEnabled = prefs[keyEnabled] ?: true,
             adzanEnabled = prefs[keyAdzanEnabled] ?: true,
             adzanCustomName = prefs[keyAdzanCustomName].orEmpty(),
             adzanCustomPath = prefs[keyAdzanCustomPath].orEmpty(),

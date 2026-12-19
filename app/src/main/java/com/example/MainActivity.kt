@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -314,8 +318,30 @@ private fun AuthenticatedSkripsiApp(
         }
     }
 
+    var didPromptNotifPermission by remember { mutableStateOf(false) }
+    val autoNotifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val activeSchedule = livePrayerSchedule ?: cachedPrayerSchedule
+            if (activeSchedule != null && prayerSettings.remindersEnabled) {
+                PrayerScheduler.scheduleAll(context.applicationContext, activeSchedule, prayerSettings)
+            }
+        }
+    }
+
     LaunchedEffect(currentUserId) {
         val initialSettings = prayerRepo.getSettingsOnce()
+        PrayerScheduler.ensureNotificationChannel(context.applicationContext)
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            initialSettings.remindersEnabled &&
+            !PrayerScheduler.hasNotificationPermission(context.applicationContext) &&
+            !didPromptNotifPermission
+        ) {
+            didPromptNotifPermission = true
+            autoNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         val cached = prayerRepo.getCachedScheduleOnce()
         if (cached != null) {
             livePrayerSchedule = cached
