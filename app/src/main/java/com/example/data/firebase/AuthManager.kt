@@ -115,12 +115,12 @@ fun mapFirebaseAuthError(
                     detail.contains("Developer console", ignoreCase = true) ||
                     detail.contains("10:", ignoreCase = false) ||
                     detail.contains("DEVELOPER_ERROR", ignoreCase = true) ->
-                    "SHA-1 keystore APK ini belum cocok dengan Firebase Console. Tambahkan SHA-1 berikut ke Firebase Console → Project Settings → Android App.$shaSuffix"
+                    "Konfigurasi Google Sign-In untuk APK ini belum cocok di Firebase Console (SHA-1).$shaSuffix"
                 detail.contains("network", ignoreCase = true) || detail.contains("7:", ignoreCase = false) ->
                     "Tidak ada koneksi internet atau Play Services tidak dapat menjangkau server Google. Periksa jaringan lalu coba lagi."
                 detail.isNotBlank() ->
-                    "Gagal masuk dengan Google ($type): $detail$shaSuffix"
-                else -> "$fallback ($type)$shaSuffix"
+                    "Gagal masuk dengan Google ($type): $detail"
+                else -> "$fallback ($type)"
             }
         }
         is FirebaseNetworkException -> "Tidak ada koneksi internet. Periksa jaringan lalu coba lagi."

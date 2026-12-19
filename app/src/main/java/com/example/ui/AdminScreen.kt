@@ -353,7 +353,7 @@ fun AdminScreen(
                         } else {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
-                            Text("Cek Update", maxLines = 1)
+                            Text("Cek Update", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (latestVersion != null && hasUpdate) {
@@ -370,17 +370,18 @@ fun AdminScreen(
                             },
                             enabled = updateDownloadState !is UpdateDownloadUiState.Downloading,
                             shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534), contentColor = Color.White),
                             modifier = Modifier.weight(1f).height(48.dp).testTag("download_install_update_button")
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(6.dp))
                             val label = when (updateDownloadState) {
-                                is UpdateDownloadUiState.ReadyToInstall -> "Pasang APK"
-                                is UpdateDownloadUiState.PermissionNeeded -> "Pasang Ulang"
-                                else -> "Unduh & Pasang"
+                                is UpdateDownloadUiState.ReadyToInstall -> "Pasang"
+                                is UpdateDownloadUiState.PermissionNeeded -> "Pasang"
+                                else -> "Unduh"
                             }
-                            Text(label, maxLines = 1)
+                            Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -555,7 +556,7 @@ fun AdminScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Jika AI menampilkan \"Firebase App Check token is invalid\", salin token ini ke Firebase Console → App Check → Apps → Manage debug tokens.",
+                                text = "Jika AI menampilkan \"Firebase App Check token is invalid\", salin token ini ke Firebase Console > App Check > Apps > Manage debug tokens.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextMutedOnDark
                             )

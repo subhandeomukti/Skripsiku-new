@@ -117,7 +117,7 @@ class GeminiAcademicRepository {
     private fun mapAiException(e: Exception): Exception {
         if (isAppCheckFailure(e)) {
             return IllegalStateException(
-                "Token App Check perangkat ini belum terdaftar di Firebase Console. Buka Menu Admin → Diagnostik Sistem untuk menyalin Debug Token, lalu tambahkan di Firebase Console → App Check → Manage debug tokens."
+                "Token App Check perangkat ini belum terdaftar di Firebase Console. Buka Menu Admin > Diagnostik Sistem untuk menyalin Debug Token, lalu tambahkan di Firebase Console > App Check > Manage debug tokens."
             )
         }
         val msg = e.message.orEmpty()

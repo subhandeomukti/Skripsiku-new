@@ -270,10 +270,8 @@ class AppUpdateManager {
             if (installedSha1 != null && archiveSha1 != null && !installedSha1.equals(archiveSha1, ignoreCase = true)) {
                 Pair(
                     false,
-                    "Tanda tangan keystore APK berbeda sehingga Android menolak update otomatis.\n" +
-                        "Terinstal: $installedSha1\n" +
-                        "Server: $archiveSha1\n" +
-                        "Samakan secret DEBUG_KEYSTORE_BASE64 di GitHub Actions agar build berikutnya bisa langsung menimpa tanpa uninstall."
+                    "Kunci tanda tangan APK berbeda dengan versi yang terinstal di HP, sehingga Android menolak menimpa otomatis. " +
+                        "Hapus aplikasi lama sekali lalu pasang APK terbaru (dan pastikan secret DEBUG_KEYSTORE_BASE64 di GitHub tetap sama agar update berikutnya otomatis)."
                 )
             } else {
                 Pair(true, null)

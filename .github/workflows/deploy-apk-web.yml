@@ -48,6 +48,13 @@ jobs:
         with:
           gradle-version: 9.3.1
 
+      - name: Restore cached CI signing keystore (fallback)
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.skripsiku-signing
+          key: skripsiku-ci-debug-keystore-v1
+
       - name: Prepare signing keystore and environment
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
@@ -205,6 +212,14 @@ jobs:
                       f.write(data)
                   summary_lines.append("- **Keystore (`debug.keystore`)**: ✅ Dari file `debug.keystore.base64`")
                   restored = True
+              cache_dir = os.path.expanduser("~/.skripsiku-signing")
+              cached_ks = os.path.join(cache_dir, "debug.keystore")
+              if not restored and os.path.exists(cached_ks):
+                  import shutil
+                  shutil.copy2(cached_ks, "debug.keystore")
+                  print("debug.keystore dipulihkan dari cache GitHub Actions.")
+                  summary_lines.append(f"- **Keystore (`debug.keystore`)**: ✅ Dari cache GitHub Actions *(tetap sama antar build; setel `DEBUG_KEYSTORE_BASE64` agar cocok dengan `google-services.json`)*")
+                  restored = True
               if not restored:
                   subprocess.run([
                       "keytool", "-genkeypair", "-v", "-keystore", "debug.keystore",
@@ -212,8 +227,11 @@ jobs:
                       "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
                       "-dname", "CN=Android Debug,O=Android,C=US"
                   ], check=True)
-                  print("debug.keystore cadangan berhasil dibuat.")
-                  summary_lines.append(f"- **Keystore (`debug.keystore`)**: ⚠️ Memakai keystore cadangan ({ks_note} Login Google mungkin gagal jika SHA-1 tidak cocok)")
+                  import shutil
+                  os.makedirs(cache_dir, exist_ok=True)
+                  shutil.copy2("debug.keystore", cached_ks)
+                  print("debug.keystore cadangan berhasil dibuat dan disimpan ke cache.")
+                  summary_lines.append(f"- **Keystore (`debug.keystore`)**: ⚠️ Membuat keystore cadangan baru & disimpan ke cache ({ks_note})")
 
           if os.path.exists("debug.keystore"):
               sha_proc = subprocess.run(
