@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -51,9 +52,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.firebase.getAppSigningSha1
@@ -130,15 +133,69 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 
             Spacer(Modifier.height(20.dp))
             GlassDarkCard(modifier = Modifier.widthIn(max = 520.dp), padding = 10.dp) {
-                Image(
-                    painter = painterResource(R.drawable.img_skripsiku_hero),
-                    contentDescription = "Ruang kerja akademik SkripsiKu",
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(160.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                )
+                        .clip(RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.img_skripsiku_hero),
+                        contentDescription = "Ruang kerja akademik SkripsiKu",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xB8091F1C),
+                                        Color(0xCC0C2A26),
+                                        Color(0xD9091F1C)
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            color = MintGlow.copy(alpha = 0.2f),
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "Pesan Pembuat Aplikasi",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MintGlow,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Selamat datang di SkripsiKu! Semoga ruang tulis ini membantu mempermudah setiap makalah, jurnal, dan skripsimu. Gunakan dengan bijak dan terus berkarya.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 21.sp
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "— Subhan Deo Mukti, Pengembang",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontStyle = FontStyle.Italic,
+                            fontWeight = FontWeight.Bold,
+                            color = MintGlow
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(20.dp))
