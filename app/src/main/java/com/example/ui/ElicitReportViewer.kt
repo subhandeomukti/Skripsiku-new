@@ -573,7 +573,7 @@ fun ElicitReportViewer(
 @Composable
 private fun ReportMetaChip(label: String) {
     Surface(
-        color = Color(0xFFE8F0ED),
+        color = Color(0xFFE8F1FC),
         shape = RoundedCornerShape(8.dp)
     ) {
         Text(
@@ -621,7 +621,7 @@ private fun InlineCitationParagraph(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .padding(horizontal = 2.dp)
-                            .background(Color(0xFFE8F0ED), RoundedCornerShape(6.dp))
+                            .background(Color(0xFFE8F1FC), RoundedCornerShape(6.dp))
                             .clickable { onCitationClick(matchedRef) }
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {

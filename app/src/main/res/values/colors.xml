@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="teal_deep_top">#FF3C5954</color>
-    <color name="teal_mid">#FF26433E</color>
-    <color name="teal_bottom">#FF18312D</color>
+    <color name="teal_deep_top">#FF9CA3AF</color>
+    <color name="teal_mid">#FF3E454D</color>
+    <color name="teal_bottom">#FF0D1117</color>
     <color name="launcher_bg">#FF0B0C0D</color>
-    <color name="frosted_mint">#FFE8F0ED</color>
-    <color name="ink_dark_teal">#FF0E2D29</color>
+    <color name="frosted_mint">#FFF3F6FB</color>
+    <color name="ink_dark_teal">#FF000000</color>
 </resources>

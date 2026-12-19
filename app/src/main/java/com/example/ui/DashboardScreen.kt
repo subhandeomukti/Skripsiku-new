@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,26 +17,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,18 +44,23 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
@@ -63,16 +69,21 @@ import com.example.data.prayer.DailyPrayerSchedule
 import com.example.data.prayer.PrayerRepository
 import com.example.data.prayer.PrayerSettings
 import com.example.data.usage.WordUsageSnapshot
-import com.example.ui.theme.DockActivePill
-import com.example.ui.theme.FrostedLightCard
-import com.example.ui.theme.GlassDarkCard
-import com.example.ui.theme.InkDarkTeal
-import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.GlassIconFill
+import com.example.ui.theme.GlassSearchBottom
+import com.example.ui.theme.GlassSearchTop
+import com.example.ui.theme.GlowingActionPill
+import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.LuminousBlue
+import com.example.ui.theme.LuminousBlueGlow
+import com.example.ui.theme.LuminousBlueLight
 import com.example.ui.theme.MintGlow
 import com.example.ui.theme.MintSoftBadge
 import com.example.ui.theme.StatusPill
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
+import com.example.ui.theme.UnreadDotRed
+import kotlinx.coroutines.delay
 
 @Composable
 fun DashboardScreen(
@@ -124,108 +135,134 @@ fun DashboardScreen(
         (activeDoc.wordCount.toFloat() / activeDoc.targetWords.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    val textShadow = remember {
+        Shadow(
+            color = Color(0x66000000),
+            offset = Offset(0f, 2f),
+            blurRadius = 6f
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Header: Greeting + 3 frosted glass action buttons
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
                         text = "Halo, ${profile?.displayName?.ifBlank { "Mahasiswa" } ?: "Mahasiswa"}",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextOnDark,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            shadow = textShadow
+                        ),
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Total $totalWords kata · ${docs.size} naskah akademik",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMutedOnDark
+                        style = MaterialTheme.typography.bodySmall.copy(shadow = textShadow),
+                        color = Color(0xFFF1F5F9),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    FrostedHeaderActionButton(
+                        icon = Icons.Rounded.Mosque,
+                        contentDescription = "Pengingat Sholat",
                         onClick = onOpenPrayer,
-                        modifier = Modifier.testTag("open_prayer_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mosque,
-                            contentDescription = "Pengingat Sholat",
-                            tint = MintGlow
+                        testTag = "open_prayer_menu_button"
+                    )
+                    if (isAdmin) {
+                        FrostedHeaderActionButton(
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            contentDescription = "Menu Admin",
+                            onClick = onOpenAdmin,
+                            showBadgeDot = hasAppUpdate,
+                            testTag = "open_admin_menu_button"
                         )
                     }
-                    if (isAdmin) {
-                        Box(contentAlignment = Alignment.Center) {
-                            IconButton(
-                                onClick = onOpenAdmin,
-                                modifier = Modifier.testTag("open_admin_menu_button")
-                            ) {
-                                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = "Menu Admin", tint = MintGlow)
-                            }
-                            if (hasAppUpdate) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 10.dp, end = 10.dp)
-                                        .size(8.dp)
-                                        .background(Color(0xFFEF4444), CircleShape)
-                                )
-                            }
-                        }
-                    }
-                    IconButton(
+                    FrostedHeaderActionButton(
+                        icon = Icons.Rounded.Logout,
+                        contentDescription = "Keluar",
                         onClick = onSignOut,
-                        modifier = Modifier.testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.Rounded.Logout, contentDescription = "Keluar", tint = MintGlow)
-                    }
+                        testTag = "sign_out_button"
+                    )
                 }
             }
         }
 
+        // Translucent frosted glass search pill
         item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Cari judul makalah, jurnal, atau skripsi...", color = InkMutedTeal) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = InkMutedTeal) },
-                shape = CircleShape,
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFFE8F0ED),
-                    unfocusedContainerColor = Color(0xFFE8F0ED),
-                    focusedTextColor = InkDarkTeal,
-                    unfocusedTextColor = InkDarkTeal,
-                    focusedBorderColor = MintGlow,
-                    unfocusedBorderColor = Color.Transparent
-                ),
-                modifier = Modifier.fillMaxWidth().testTag("search_docs_input")
+            LiquidGlassSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Cari judul makalah, jurnal, atau skripsi...",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("search_docs_input")
             )
         }
 
+        // Prayer Reminder Glass Pill Card
         item {
-            GlassDarkCard(
-                modifier = Modifier
-                    .clickable { onOpenPrayer() }
-                    .testTag("dashboard_prayer_card")
+            LiquidGlassCard(
+                shape = RoundedCornerShape(28.dp),
+                padding = 12.dp,
+                onClick = onOpenPrayer,
+                modifier = Modifier.testTag("dashboard_prayer_card")
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = if (prayerSettings.remindersEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.Mosque,
-                        contentDescription = "Pengingat Sholat",
-                        tint = MintGlow,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Box(modifier = Modifier.size(44.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(Color(0x40FFFFFF))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color(0x80FFFFFF),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (prayerSettings.remindersEnabled) {
+                                    Icons.Rounded.NotificationsActive
+                                } else {
+                                    Icons.Rounded.Notifications
+                                },
+                                contentDescription = "Pengingat Sholat",
+                                tint = Color.White,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                        if (prayerSettings.remindersEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 1.dp, end = 1.dp)
+                                    .size(10.dp)
+                                    .background(UnreadDotRed, CircleShape)
+                                    .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                            )
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (nextPrayer != null) {
@@ -251,45 +288,78 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    StatusPill(
+                    GlowingActionPill(
                         text = if (prayerSettings.remindersEnabled) "Aktif" else "Atur",
-                        containerColor = if (prayerSettings.remindersEnabled) MintGlow else Color.White.copy(alpha = 0.16f),
-                        contentColor = if (prayerSettings.remindersEnabled) InkDarkTeal else TextOnDark
+                        active = prayerSettings.remindersEnabled
                     )
                 }
             }
         }
 
+        // Large Frosted Glass Progress Card with Luminous Blue Ring
         item {
-            FrostedLightCard {
+            LiquidGlassCard(
+                shape = RoundedCornerShape(28.dp),
+                padding = 18.dp,
+                onClick = if (activeDoc != null) {
+                    { onOpenEditor(activeDoc.id) }
+                } else {
+                    { onOpenNewDoc(DocumentType.MAKALAH) }
+                }
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Box(modifier = Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
-                            val stroke = 10.dp.toPx()
+                            val stroke = 11.dp.toPx()
+                            val inset = stroke / 2f
+                            val arcSize = Size(size.width - stroke, size.height - stroke)
+                            val topLeft = Offset(inset, inset)
+                            // Luminous frosted sky-blue base ring matching the glass mockup
                             drawArc(
-                                color = InkDarkTeal.copy(alpha = 0.12f),
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0x99FFFFFF),
+                                        Color(0xB393C5FD),
+                                        Color(0xCC3B82F6)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height)
+                                ),
                                 startAngle = 0f,
                                 sweepAngle = 360f,
                                 useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
                                 style = Stroke(stroke, cap = StrokeCap.Round)
                             )
-                            drawArc(
-                                color = InkDarkTeal,
-                                startAngle = -90f,
-                                sweepAngle = 360f * progress,
-                                useCenter = false,
-                                style = Stroke(stroke, cap = StrokeCap.Round)
-                            )
+                            if (progress > 0f) {
+                                drawArc(
+                                    brush = Brush.sweepGradient(
+                                        colors = listOf(
+                                            LuminousBlueLight,
+                                            LuminousBlueGlow,
+                                            LuminousBlue,
+                                            LuminousBlueLight
+                                        )
+                                    ),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * progress,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(stroke, cap = StrokeCap.Round)
+                                )
+                            }
                         }
                         Text(
                             text = "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = InkDarkTeal
+                            color = Color.White
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -297,7 +367,7 @@ fun DashboardScreen(
                             text = activeDoc?.title?.ifBlank { "Belum ada naskah aktif" } ?: "Mulai Naskah Pertama",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = InkDarkTeal,
+                            color = Color.White,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -309,22 +379,32 @@ fun DashboardScreen(
                                 "Pilih Makalah, Artikel Jurnal, atau Skripsi di bawah."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = InkMutedTeal
+                            color = TextMutedOnDark
                         )
                     }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
                 if (sections.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     val maxSecWords = (sections.maxOfOrNull { it.wordCount } ?: 1L).coerceAtLeast(1L)
-                    Canvas(modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
                         val barCount = sections.size.coerceAtMost(10)
                         val gap = 8.dp.toPx()
                         val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(6f)
                         for (i in 0 until barCount) {
-                            val ratio = (sections[i].wordCount.toFloat() / maxSecWords.toFloat()).coerceIn(0.08f, 1f)
+                            val ratio = (sections[i].wordCount.toFloat() / maxSecWords.toFloat()).coerceIn(0.10f, 1f)
                             val h = size.height * ratio
                             drawRect(
-                                color = if (sections[i].completed) InkDarkTeal else InkMutedTeal.copy(alpha = 0.55f),
+                                color = if (sections[i].completed) LuminousBlueGlow else Color.White.copy(alpha = 0.42f),
                                 topLeft = Offset(i * (barW + gap), size.height - h),
                                 size = Size(barW, h)
                             )
@@ -334,6 +414,7 @@ fun DashboardScreen(
             }
         }
 
+        // AI Word Quota Glass Card
         item {
             WordUsageCard(
                 snapshot = wordUsage,
@@ -342,95 +423,175 @@ fun DashboardScreen(
             )
         }
 
+        // Subhan Deo Mukti AI Translucent Glass Card
         item {
-            Button(
+            LiquidGlassCard(
+                shape = RoundedCornerShape(26.dp),
+                padding = 14.dp,
                 onClick = onOpenElicit,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MintGlow,
-                    contentColor = InkDarkTeal
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                modifier = Modifier.fillMaxWidth().testTag("open_elicit_writer_button")
+                modifier = Modifier.testTag("open_elicit_writer_button")
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Box(
+                        modifier = Modifier.size(38.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Subhan Deo Mukti AI",
+                            tint = LuminousBlueLight,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Subhan Deo Mukti AI",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = InkDarkTeal
+                            color = Color.White
                         )
                         Text(
-                            text = "Tulis perintah > 5 pencarian jurnal asli > laporan bersitasi",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkDarkTeal,
+                            text = "Tulis perintah > 5 pencarian jurnal asli > laporan bersitasi!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
         }
 
+        // Create New Document: 3 dark smoked-glass rounded cards
         item {
-            Text("Buat Dokumen Baru", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
-            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Buat Dokumen Baru",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    shadow = textShadow
+                ),
+                color = Color.White
+            )
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DocumentType.entries.forEach { type ->
-                    Button(
+                    LiquidGlassCard(
+                        darkStyle = true,
+                        shape = RoundedCornerShape(22.dp),
+                        padding = 14.dp,
                         onClick = { onOpenNewDoc(type) },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFE8F0ED),
-                            contentColor = InkDarkTeal
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                        modifier = Modifier.weight(1f).testTag("new_${type.name.lowercase()}_button")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("new_${type.name.lowercase()}_button")
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(type.shortLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Buat ${type.shortLabel}",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Text(
+                                text = type.shortLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
             }
         }
 
+        // Document List Header
         item {
-            Text("Daftar Naskah Anda", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+            Text(
+                text = "Daftar Naskah Anda",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    shadow = textShadow
+                ),
+                color = Color.White
+            )
         }
 
         if (documentsState is UiState.Loading) {
             item {
-                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MintGlow)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = LuminousBlueLight)
                 }
             }
         } else if (filtered.isEmpty()) {
             item {
-                GlassDarkCard {
-                    Text("Belum ada naskah tersimpan. Ketuk Makalah, Jurnal, atau Skripsi untuk memulai.", color = TextMutedOnDark)
+                LiquidGlassCard(
+                    darkStyle = true,
+                    shape = RoundedCornerShape(26.dp),
+                    padding = 16.dp,
+                    onClick = { onOpenNewDoc(DocumentType.MAKALAH) }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = "Belum ada naskah tersimpan. Ketuk Makalah, Jurnal, atau Skripsi untuk memulai.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             }
         } else {
             items(filtered, key = { it.id }) { doc ->
                 val isSelected = doc.id == activeDoc?.id
-                GlassDarkCard(
-                    modifier = Modifier
-                        .clickable {
-                            onSelectDocument(doc.id)
-                            onOpenEditor(doc.id)
-                        }
-                        .testTag("doc_card_${doc.id}")
+                LiquidGlassCard(
+                    darkStyle = true,
+                    shape = RoundedCornerShape(24.dp),
+                    padding = 16.dp,
+                    onClick = {
+                        onSelectDocument(doc.id)
+                        onOpenEditor(doc.id)
+                    },
+                    modifier = Modifier.testTag("doc_card_${doc.id}")
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -439,26 +600,161 @@ fun DashboardScreen(
                     ) {
                         StatusPill(
                             text = doc.parsedDocType.shortLabel,
-                            containerColor = if (isSelected) MintGlow else MintSoftBadge
+                            containerColor = if (isSelected) LuminousBlueGlow else MintSoftBadge,
+                            contentColor = Color.Black
                         )
                         IconButton(onClick = { onDeleteDocument(doc.id) }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus naskah", tint = TextMutedOnDark)
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Hapus naskah",
+                                tint = TextMutedOnDark
+                            )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = doc.title.ifBlank { "Tanpa Judul" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${doc.wordCount} kata · ${doc.parsedCitationStyle.label} · ${doc.campusTemplate}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMutedOnDark
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FrostedHeaderActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    showBadgeDot: Boolean = false,
+    testTag: String
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(GlassIconFill)
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xC2FFFFFF), Color(0x55FFFFFF))
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 3.dp)
+                    .size(9.dp)
+                    .background(UnreadDotRed, CircleShape)
+                    .border(1.dp, Color.White, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(GlassSearchTop, GlassSearchBottom)
+                )
+            )
+            .border(
+                width = 1.2.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xCCFFFFFF), Color(0x59FFFFFF), Color(0x88FFFFFF))
+                ),
+                shape = CircleShape
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
                     Text(
-                        text = doc.title.ifBlank { "Tanpa Judul" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextOnDark,
-                        maxLines = 2,
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFF1F5F9),
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "${doc.wordCount} kata · ${doc.parsedCitationStyle.label} · ${doc.campusTemplate}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMutedOnDark
-                    )
                 }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = SolidColor(MintGlow),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

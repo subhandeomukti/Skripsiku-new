@@ -151,9 +151,9 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color(0xB8091F1C),
-                                        Color(0xCC0C2A26),
-                                        Color(0xD9091F1C)
+                                        Color(0xA6111827),
+                                        Color(0xBD0F172A),
+                                        Color(0xCC090D12)
                                     )
                                 )
                             )
