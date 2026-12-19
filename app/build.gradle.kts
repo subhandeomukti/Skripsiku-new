@@ -18,8 +18,11 @@ android {
     targetSdk = 37
     val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
     val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
+    val ciAppCheckToken = (project.findProperty("APP_CHECK_DEBUG_TOKEN") as? String)?.trim().orEmpty()
+    val escapedAppCheckToken = ciAppCheckToken.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
     versionName = ciVersionName
+    buildConfigField("String", "CI_APP_CHECK_DEBUG_TOKEN", "\"$escapedAppCheckToken\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

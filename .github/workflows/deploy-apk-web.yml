@@ -259,14 +259,26 @@ jobs:
           fi
 
       - name: Build Android APK
+        env:
+          APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
           APP_VC="${{ github.run_number }}"
           APP_VN="1.0.${{ github.run_number }}"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+            if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
+              echo "Menyematkan FIREBASE_APPCHECK_DEBUG_TOKEN dari GitHub Secret."
+              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+            else
+              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+            fi
           else
-            gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+            if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
+              echo "Menyematkan FIREBASE_APPCHECK_DEBUG_TOKEN dari GitHub Secret."
+              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+            else
+              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+            fi
           fi
 
       - name: Package APK into web/downloads and generate version.json
