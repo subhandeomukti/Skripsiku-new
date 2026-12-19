@@ -20,10 +20,13 @@ import java.util.TimeZone
 object PrayerScheduler {
     const val CHANNEL_ID = "skripsiku_prayer_channel"
     const val ACTION_PRAYER_REMINDER = "com.aistudio.skripsiku.mqzwrk.ACTION_PRAYER_REMINDER"
+    const val ACTION_ADZAN_TIME = "com.aistudio.skripsiku.mqzwrk.ACTION_ADZAN_TIME"
     const val EXTRA_PRAYER_ID = "extra_prayer_id"
     const val EXTRA_PRAYER_TIME = "extra_prayer_time"
     const val EXTRA_LOCATION = "extra_location"
     const val EXTRA_LEAD_MINUTES = "extra_lead_minutes"
+    const val EXTRA_ADZAN_ENABLED = "extra_adzan_enabled"
+    const val EXTRA_CUSTOM_ADZAN_PATH = "extra_custom_adzan_path"
 
     fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -45,6 +48,7 @@ object PrayerScheduler {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.createNotificationChannel(channel)
         }
+        AdzanPlaybackService.ensureAdzanChannel(context)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -71,6 +75,7 @@ object PrayerScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val now = System.currentTimeMillis()
         val tz = TimeZone.getTimeZone(schedule.timezone.ifBlank { TimeZone.getDefault().id })
+        val lead = settings.leadMinutes.coerceIn(0, 30)
 
         PrayerName.entries.forEach { prayer ->
             if (!settings.isPrayerEnabled(prayer)) {
@@ -79,19 +84,47 @@ object PrayerScheduler {
             }
             val timeStr = schedule.timeFor(prayer)
             val baseMillis = PrayerRepository.parseTodayTimeMillis(timeStr, tz, now) ?: return@forEach
-            var triggerMillis = baseMillis - settings.leadMinutes.coerceIn(0, 30) * 60_000L
-            if (triggerMillis <= now + 5_000L) {
-                triggerMillis += 24L * 60L * 60L * 1000L
+
+            var reminderTrigger = baseMillis - lead * 60_000L
+            if (reminderTrigger <= now + 5_000L) {
+                reminderTrigger += 24L * 60L * 60L * 1000L
             }
             scheduleTrigger(
                 context = context,
                 alarmManager = alarmManager,
+                action = ACTION_PRAYER_REMINDER,
+                requestCode = prayer.requestCode,
                 prayer = prayer,
                 timeStr = timeStr,
                 locationLabel = schedule.locationLabel,
-                leadMinutes = settings.leadMinutes,
-                triggerMillis = triggerMillis
+                leadMinutes = lead,
+                adzanEnabled = settings.adzanEnabled,
+                customAdzanPath = settings.adzanCustomPath,
+                triggerMillis = reminderTrigger
             )
+
+            // If user wants a heads-up reminder BEFORE prayer time, schedule a separate exact-time Adzan alarm.
+            if (settings.adzanEnabled && lead > 0) {
+                var adzanTrigger = baseMillis
+                if (adzanTrigger <= now + 5_000L) {
+                    adzanTrigger += 24L * 60L * 60L * 1000L
+                }
+                scheduleTrigger(
+                    context = context,
+                    alarmManager = alarmManager,
+                    action = ACTION_ADZAN_TIME,
+                    requestCode = prayer.requestCode + 100,
+                    prayer = prayer,
+                    timeStr = timeStr,
+                    locationLabel = schedule.locationLabel,
+                    leadMinutes = 0,
+                    adzanEnabled = true,
+                    customAdzanPath = settings.adzanCustomPath,
+                    triggerMillis = adzanTrigger
+                )
+            } else {
+                cancelByRequestCode(context, alarmManager, ACTION_ADZAN_TIME, prayer.requestCode + 100)
+            }
         }
     }
 
@@ -100,22 +133,30 @@ object PrayerScheduler {
         prayer: PrayerName,
         timeStr: String,
         locationLabel: String,
-        leadMinutes: Int
+        leadMinutes: Int,
+        adzanEnabled: Boolean,
+        customAdzanPath: String,
+        isAdzanOnly: Boolean = false
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val now = System.currentTimeMillis()
         val baseMillis = PrayerRepository.parseTodayTimeMillis(timeStr, TimeZone.getDefault(), now) ?: return
-        var triggerMillis = baseMillis - leadMinutes.coerceIn(0, 30) * 60_000L
+        val effectiveLead = if (isAdzanOnly) 0 else leadMinutes.coerceIn(0, 30)
+        var triggerMillis = baseMillis - effectiveLead * 60_000L
         while (triggerMillis <= now + 60_000L) {
             triggerMillis += 24L * 60L * 60L * 1000L
         }
         scheduleTrigger(
             context = context,
             alarmManager = alarmManager,
+            action = if (isAdzanOnly) ACTION_ADZAN_TIME else ACTION_PRAYER_REMINDER,
+            requestCode = if (isAdzanOnly) prayer.requestCode + 100 else prayer.requestCode,
             prayer = prayer,
             timeStr = timeStr,
             locationLabel = locationLabel,
-            leadMinutes = leadMinutes,
+            leadMinutes = effectiveLead,
+            adzanEnabled = adzanEnabled,
+            customAdzanPath = customAdzanPath,
             triggerMillis = triggerMillis
         )
     }
@@ -123,22 +164,28 @@ object PrayerScheduler {
     private fun scheduleTrigger(
         context: Context,
         alarmManager: AlarmManager,
+        action: String,
+        requestCode: Int,
         prayer: PrayerName,
         timeStr: String,
         locationLabel: String,
         leadMinutes: Int,
+        adzanEnabled: Boolean,
+        customAdzanPath: String,
         triggerMillis: Long
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-            action = ACTION_PRAYER_REMINDER
+            this.action = action
             putExtra(EXTRA_PRAYER_ID, prayer.id)
             putExtra(EXTRA_PRAYER_TIME, timeStr)
             putExtra(EXTRA_LOCATION, locationLabel)
             putExtra(EXTRA_LEAD_MINUTES, leadMinutes)
+            putExtra(EXTRA_ADZAN_ENABLED, adzanEnabled)
+            putExtra(EXTRA_CUSTOM_ADZAN_PATH, customAdzanPath)
         }
         val pi = PendingIntent.getBroadcast(
             context,
-            prayer.requestCode,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -161,12 +208,22 @@ object PrayerScheduler {
     }
 
     private fun cancelSingle(context: Context, alarmManager: AlarmManager, prayer: PrayerName) {
+        cancelByRequestCode(context, alarmManager, ACTION_PRAYER_REMINDER, prayer.requestCode)
+        cancelByRequestCode(context, alarmManager, ACTION_ADZAN_TIME, prayer.requestCode + 100)
+    }
+
+    private fun cancelByRequestCode(
+        context: Context,
+        alarmManager: AlarmManager,
+        action: String,
+        requestCode: Int
+    ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-            action = ACTION_PRAYER_REMINDER
+            this.action = action
         }
         val pi = PendingIntent.getBroadcast(
             context,
-            prayer.requestCode,
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

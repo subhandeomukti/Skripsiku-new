@@ -32,30 +32,72 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 val timeStr = intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_TIME).orEmpty()
                 val location = intent.getStringExtra(PrayerScheduler.EXTRA_LOCATION).orEmpty().ifBlank { "wilayah Anda" }
                 val leadMinutes = intent.getIntExtra(PrayerScheduler.EXTRA_LEAD_MINUTES, 0)
+                val adzanEnabled = intent.getBooleanExtra(PrayerScheduler.EXTRA_ADZAN_ENABLED, true)
+                val customPath = intent.getStringExtra(PrayerScheduler.EXTRA_CUSTOM_ADZAN_PATH).orEmpty()
 
-                val title = if (leadMinutes > 0) {
-                    "$leadMinutes menit menuju ${prayer.label}"
+                if (leadMinutes == 0 && adzanEnabled) {
+                    AdzanPlaybackService.startAdzan(
+                        context = context.applicationContext,
+                        prayer = prayer,
+                        timeStr = timeStr,
+                        locationLabel = location,
+                        customPath = customPath,
+                        isTest = false
+                    )
                 } else {
-                    "Waktu Sholat ${prayer.label}"
-                }
-                val body = if (leadMinutes > 0) {
-                    "Bersiap melaksanakan sholat ${prayer.label} pukul $timeStr ($location)."
-                } else {
-                    "Saatnya melaksanakan sholat ${prayer.label} ($location · $timeStr)."
+                    val title = if (leadMinutes > 0) {
+                        "$leadMinutes menit menuju ${prayer.label}"
+                    } else {
+                        "Waktu Sholat ${prayer.label}"
+                    }
+                    val body = if (leadMinutes > 0) {
+                        "Bersiap melaksanakan sholat ${prayer.label} pukul $timeStr ($location)."
+                    } else {
+                        "Saatnya melaksanakan sholat ${prayer.label} ($location · $timeStr)."
+                    }
+                    PrayerScheduler.showPrayerNotification(
+                        context = context.applicationContext,
+                        notificationId = prayer.requestCode,
+                        title = title,
+                        body = body
+                    )
                 }
 
-                PrayerScheduler.showPrayerNotification(
+                PrayerScheduler.scheduleNextDayForPrayer(
                     context = context.applicationContext,
-                    notificationId = prayer.requestCode,
-                    title = title,
-                    body = body
+                    prayer = prayer,
+                    timeStr = timeStr,
+                    locationLabel = location,
+                    leadMinutes = leadMinutes,
+                    adzanEnabled = adzanEnabled,
+                    customAdzanPath = customPath,
+                    isAdzanOnly = false
+                )
+            }
+            PrayerScheduler.ACTION_ADZAN_TIME -> {
+                val prayer = PrayerName.fromId(intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_ID))
+                    ?: return
+                val timeStr = intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_TIME).orEmpty()
+                val location = intent.getStringExtra(PrayerScheduler.EXTRA_LOCATION).orEmpty().ifBlank { "wilayah Anda" }
+                val customPath = intent.getStringExtra(PrayerScheduler.EXTRA_CUSTOM_ADZAN_PATH).orEmpty()
+
+                AdzanPlaybackService.startAdzan(
+                    context = context.applicationContext,
+                    prayer = prayer,
+                    timeStr = timeStr,
+                    locationLabel = location,
+                    customPath = customPath,
+                    isTest = false
                 )
                 PrayerScheduler.scheduleNextDayForPrayer(
                     context = context.applicationContext,
                     prayer = prayer,
                     timeStr = timeStr,
                     locationLabel = location,
-                    leadMinutes = leadMinutes
+                    leadMinutes = 0,
+                    adzanEnabled = true,
+                    customAdzanPath = customPath,
+                    isAdzanOnly = true
                 )
             }
         }

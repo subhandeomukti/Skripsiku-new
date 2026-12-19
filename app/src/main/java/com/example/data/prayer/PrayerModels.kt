@@ -32,6 +32,9 @@ data class DailyPrayerSchedule(
 
 data class PrayerSettings(
     val remindersEnabled: Boolean = false,
+    val adzanEnabled: Boolean = true,
+    val adzanCustomName: String = "",
+    val adzanCustomPath: String = "",
     val city: String = "Jakarta",
     val useCoordinates: Boolean = false,
     val latitude: Double = 0.0,
@@ -50,6 +53,9 @@ data class NextPrayerInfo(
 )
 
 object PrayerDefaults {
+    const val ADZAN_REGULAR_URL = "https://archive.org/download/adhan.notifications/Adhan%20-%20Nasser%20al-Qatami.mp3"
+    const val ADZAN_FAJR_URL = "https://archive.org/download/adhan.notifications/Fajr%20Adhan%20-%20Mishary%20Rashid%20al-Afasy.mp3"
+
     val POPULAR_INDONESIAN_CITIES = listOf(
         "Jakarta",
         "Bandung",

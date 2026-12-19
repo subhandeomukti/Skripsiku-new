@@ -36,6 +36,9 @@ class PrayerRepository(private val context: Context) {
         .build()
 
     private val keyEnabled = booleanPreferencesKey("prayer_reminders_enabled")
+    private val keyAdzanEnabled = booleanPreferencesKey("prayer_adzan_enabled")
+    private val keyAdzanCustomName = stringPreferencesKey("prayer_adzan_custom_name")
+    private val keyAdzanCustomPath = stringPreferencesKey("prayer_adzan_custom_path")
     private val keyCity = stringPreferencesKey("prayer_city")
     private val keyUseCoords = booleanPreferencesKey("prayer_use_coords")
     private val keyLat = doublePreferencesKey("prayer_lat")
@@ -61,6 +64,9 @@ class PrayerRepository(private val context: Context) {
     val settingsFlow: Flow<PrayerSettings> = context.prayerDataStore.data.map { prefs ->
         PrayerSettings(
             remindersEnabled = prefs[keyEnabled] ?: false,
+            adzanEnabled = prefs[keyAdzanEnabled] ?: true,
+            adzanCustomName = prefs[keyAdzanCustomName].orEmpty(),
+            adzanCustomPath = prefs[keyAdzanCustomPath].orEmpty(),
             city = prefs[keyCity]?.takeIf { it.isNotBlank() } ?: "Jakarta",
             useCoordinates = prefs[keyUseCoords] ?: false,
             latitude = prefs[keyLat] ?: 0.0,
@@ -108,6 +114,9 @@ class PrayerRepository(private val context: Context) {
     suspend fun saveSettings(settings: PrayerSettings) {
         context.prayerDataStore.edit { prefs ->
             prefs[keyEnabled] = settings.remindersEnabled
+            prefs[keyAdzanEnabled] = settings.adzanEnabled
+            prefs[keyAdzanCustomName] = settings.adzanCustomName
+            prefs[keyAdzanCustomPath] = settings.adzanCustomPath
             prefs[keyCity] = settings.city.trim().ifBlank { "Jakarta" }
             prefs[keyUseCoords] = settings.useCoordinates
             prefs[keyLat] = settings.latitude
