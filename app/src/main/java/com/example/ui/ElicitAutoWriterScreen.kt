@@ -1,9 +1,11 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,20 +13,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Verified
@@ -45,6 +54,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
 import com.example.data.network.AcademicSourceFilter
+import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
@@ -75,489 +86,622 @@ import com.example.ui.theme.TextOnDark
 @Composable
 fun ElicitAutoWriterScreen(
     state: ElicitPipelineState,
+    wordUsage: WordUsageSnapshot,
     defaultCampus: String,
-    onSearchRefsFirst: (String, AcademicSourceFilter, Int) -> Unit,
-    onToggleSelectRef: (String) -> Unit,
-    onStartAutoWrite: (
-        title: String,
+    onSendPrompt: (
+        prompt: String,
         docType: DocumentType,
         citationStyle: CitationStyle,
         filter: AcademicSourceFilter,
         targetCount: Int,
         campusName: String,
-        lecturerName: String,
-        courseName: String,
-        reuseReviewedSelection: Boolean
+        reviewFirst: Boolean
     ) -> Unit,
+    onToggleSelectRef: (String) -> Unit,
+    onProceedSelectedRefs: (campusName: String) -> Unit,
+    onOpenReportViewer: () -> Unit,
+    onCloseReportViewer: () -> Unit,
+    onExportPdf: (String) -> Unit,
+    onExportDocx: (String) -> Unit,
     onCancel: () -> Unit,
     onReset: () -> Unit,
     onOpenCreatedDoc: (String) -> Unit,
+    onNotify: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    if (state.showReportViewer) {
+        ElicitReportViewer(
+            title = state.cleanTitle.ifBlank { state.rawPrompt },
+            docType = state.docType,
+            citationStyle = state.citationStyle,
+            sections = state.reportSections,
+            references = state.savedReferences,
+            isGenerating = state.isRunning,
+            generatingLabel = state.currentSectionTitle.ifBlank { state.statusText },
+            completedSections = state.completedSectionsCount,
+            totalSections = state.totalSections,
+            onExportPdf = { if (state.createdDocId.isNotBlank()) onExportPdf(state.createdDocId) },
+            onExportDocx = { if (state.createdDocId.isNotBlank()) onExportDocx(state.createdDocId) },
+            onOpenEditor = { if (state.createdDocId.isNotBlank()) onOpenCreatedDoc(state.createdDocId) },
+            onNotify = onNotify,
+            onClose = onCloseReportViewer
+        )
+        return
+    }
+
     BackHandler { onBack() }
 
-    var title by remember { mutableStateOf("") }
+    var promptInput by remember { mutableStateOf("") }
     var docType by remember { mutableStateOf(DocumentType.MAKALAH) }
     var sourceFilter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
     var refCount by remember { mutableIntStateOf(8) }
     var citationStyle by remember { mutableStateOf(CitationStyle.APA7) }
-    var campusName by remember(defaultCampus) { mutableStateOf(defaultCampus) }
-    var lecturerName by remember { mutableStateOf("") }
-    var courseName by remember { mutableStateOf("") }
+    var reviewFirst by remember { mutableStateOf(false) }
 
-    val darkFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MintGlow,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-        focusedLabelColor = MintGlow,
-        unfocusedLabelColor = TextMutedOnDark,
-        focusedTextColor = TextOnDark,
-        unfocusedTextColor = TextOnDark,
-        cursorColor = MintGlow
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.messages.size, state.agentSteps.size, state.stage) {
+        if (state.messages.isNotEmpty() || state.agentSteps.isNotEmpty()) {
+            val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(target)
+        }
+    }
+
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = Color.White.copy(alpha = 0.08f),
+        labelColor = TextMutedOnDark,
+        selectedContainerColor = MintGlow,
+        selectedLabelColor = InkDarkTeal
     )
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("elicit_back_button")) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = TextOnDark)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Riset & Tulis Otomatis", style = MaterialTheme.typography.headlineMedium, color = TextOnDark)
-                    Text(
-                        text = "Ala Elicit: cari jurnal asli dulu, lalu susun semua bab",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMutedOnDark
-                    )
-                }
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MintGlow, modifier = Modifier.size(26.dp))
-            }
-        }
+    val quickPrompts = remember {
+        listOf(
+            "Buatkan saya makalah yang berjudul pengaruh AI di era mahasiswa",
+            "Buatkan artikel jurnal tentang literasi digital mahasiswa Indonesia",
+            "Buatkan makalah dampak media sosial terhadap kesehatan mental remaja"
+        )
+    }
 
-        item {
-            FrostedLightCard {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+    ) {
+        // Header bar matching Elicit "Agen penelitian"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("elicit_back_button")) {
+                Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = TextOnDark)
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Judul Makalah atau Artikel Jurnal",
+                    text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Agen Penelitian",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = InkDarkTeal
+                    color = TextOnDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    enabled = !state.isRunning,
-                    placeholder = { Text("Contoh: Pengaruh Literasi Digital terhadap Prestasi Belajar Mahasiswa") },
-                    minLines = 2,
-                    maxLines = 4,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("elicit_title_input")
-                )
+                WordUsageCompactPill(snapshot = wordUsage, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (state.stage != ElicitStage.IDLE) {
+                IconButton(onClick = onReset, modifier = Modifier.testTag("elicit_new_chat_button")) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Percakapan baru", tint = MintGlow)
+                }
+            }
+        }
 
-                Spacer(Modifier.height(10.dp))
-                Text("Jenis Dokumen", style = MaterialTheme.typography.labelLarge, color = InkDarkTeal)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(DocumentType.MAKALAH, DocumentType.JURNAL).forEach { type ->
-                        FilterChip(
-                            selected = docType == type,
-                            enabled = !state.isRunning,
-                            onClick = { docType = type },
-                            label = {
+        // Scrollable chat thread
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (state.stage == ElicitStage.IDLE && state.messages.isEmpty()) {
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    GlassDarkCard {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(40.dp).background(MintGlow, CircleShape)
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = InkDarkTeal, modifier = Modifier.size(22.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Tulis makalah atau jurnal otomatis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TextOnDark)
                                 Text(
-                                    if (type == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else "Artikel Jurnal",
-                                    maxLines = 1
+                                    "Cukup tulis perintah atau judul. AI akan melakukan beberapa pencarian jurnal asli, menyaring sumber, lalu menyusun laporan lengkap bersitasi.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMutedOnDark
                                 )
                             }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Text("Sumber Jurnal Asli", style = MaterialTheme.typography.labelLarge, color = InkDarkTeal)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AcademicSourceFilter.entries.forEach { src ->
-                        FilterChip(
-                            selected = sourceFilter == src,
-                            enabled = !state.isRunning,
-                            onClick = { sourceFilter = src },
-                            label = { Text(src.label, maxLines = 1) }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Text("Jumlah Referensi & Gaya Sitasi", style = MaterialTheme.typography.labelLarge, color = InkDarkTeal)
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(5, 8, 12).forEach { count ->
-                        FilterChip(
-                            selected = refCount == count,
-                            enabled = !state.isRunning,
-                            onClick = { refCount = count },
-                            label = { Text("$count jurnal", maxLines = 1) }
-                        )
-                    }
-                    CitationStyle.entries.forEach { style ->
-                        FilterChip(
-                            selected = citationStyle == style,
-                            enabled = !state.isRunning,
-                            onClick = { citationStyle = style },
-                            label = { Text(style.label, maxLines = 1) }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "A4 (21 × 29,7 cm) · Margin default 4-3-3-3 cm · Bahasa baku EYD V",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InkMutedTeal
-                )
-
-                Spacer(Modifier.height(12.dp))
-                if (state.isRunning) {
-                    Button(
-                        onClick = onCancel,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White),
-                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("elicit_cancel_button")
-                    ) {
-                        Icon(Icons.Rounded.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Hentikan Proses", fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { onSearchRefsFirst(title, sourceFilter, refCount) },
-                            enabled = title.trim().length >= 5,
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            modifier = Modifier.weight(1f).height(50.dp).testTag("elicit_search_first_button")
-                        ) {
-                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text("Cari Dulu", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Button(
-                            onClick = {
-                                onStartAutoWrite(
-                                    title, docType, citationStyle, sourceFilter, refCount,
-                                    campusName, lecturerName, courseName, false
+                        Spacer(Modifier.height(12.dp))
+                        Text("Opsi Cepat", style = MaterialTheme.typography.labelMedium, color = MintGlow)
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(DocumentType.MAKALAH, DocumentType.JURNAL).forEach { t ->
+                                FilterChip(
+                                    selected = docType == t,
+                                    onClick = { docType = t },
+                                    colors = chipColors,
+                                    label = { Text(if (t == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else "Artikel Jurnal", maxLines = 1) }
                                 )
-                            },
-                            enabled = title.trim().length >= 5,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White),
-                            modifier = Modifier.weight(1.25f).height(50.dp).testTag("elicit_run_all_button")
+                            }
+                            FilterChip(
+                                selected = reviewFirst,
+                                onClick = { reviewFirst = !reviewFirst },
+                                colors = chipColors,
+                                label = { Text("Pilih Sumber Dulu", maxLines = 1) }
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.size(4.dp))
-                            Text("Cari & Tulis", fontWeight = FontWeight.Bold, maxLines = 1)
+                            AcademicSourceFilter.entries.forEach { src ->
+                                FilterChip(
+                                    selected = sourceFilter == src,
+                                    onClick = { sourceFilter = src },
+                                    colors = chipColors,
+                                    label = { Text(src.label, maxLines = 1) }
+                                )
+                            }
+                            listOf(5, 8, 12).forEach { cnt ->
+                                FilterChip(
+                                    selected = refCount == cnt,
+                                    onClick = { refCount = cnt },
+                                    colors = chipColors,
+                                    label = { Text("$cnt sumber", maxLines = 1) }
+                                )
+                            }
+                            CitationStyle.entries.forEach { style ->
+                                FilterChip(
+                                    selected = citationStyle == style,
+                                    onClick = { citationStyle = style },
+                                    colors = chipColors,
+                                    label = { Text(style.label, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text("Contoh perintah:", style = MaterialTheme.typography.labelMedium, color = TextMutedOnDark)
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickPrompts.forEach { sample ->
+                            Surface(
+                                color = Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        promptInput = sample
+                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, defaultCampus, reviewFirst)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Search, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                    Text(sample, style = MaterialTheme.typography.bodySmall, color = TextOnDark)
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
 
-        item {
-            GlassDarkCard {
-                Text("Identitas Cover (Opsional)", style = MaterialTheme.typography.titleSmall, color = TextOnDark)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = campusName,
-                    onValueChange = { campusName = it },
-                    label = { Text("Nama Kampus") },
-                    singleLine = true,
-                    colors = darkFieldColors,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = courseName,
-                        onValueChange = { courseName = it },
-                        label = { Text("Mata Kuliah") },
-                        singleLine = true,
-                        colors = darkFieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = lecturerName,
-                        onValueChange = { lecturerName = it },
-                        label = { Text("Dosen") },
-                        singleLine = true,
-                        colors = darkFieldColors,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        if (state.stage != ElicitStage.IDLE) {
-            item {
-                GlassDarkCard {
-                    Text("Progres Riset & Penulisan", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
-                    Spacer(Modifier.height(8.dp))
-
-                    val step1Done = state.foundResults.isNotEmpty() || state.stage.ordinal >= ElicitStage.CREATING_DOC.ordinal
-                    val step2Done = state.stage.ordinal >= ElicitStage.SAVING_REFS.ordinal && state.createdDocId.isNotBlank()
-                    val step3Done = state.stage.ordinal >= ElicitStage.WRITING_SECTIONS.ordinal
-                    val step4Done = state.stage == ElicitStage.DONE
-
-                    ElicitStepRow("1. Cari referensi asli (OpenAlex/Crossref/SINTA)", step1Done, state.stage == ElicitStage.SEARCHING_REFS)
-                    ElicitStepRow("2. Buat struktur ${docType.shortLabel} (A4, 4-3-3-3 cm)", step2Done, state.stage == ElicitStage.CREATING_DOC)
-                    ElicitStepRow("3. Simpan ${state.selectedKeys.size} referensi terverifikasi", step3Done, state.stage == ElicitStage.SAVING_REFS)
-                    ElicitStepRow(
-                        label = if (state.totalSections > 0) {
-                            "4. Tulis otomatis EYD V (${state.completedSectionsCount}/${state.totalSections} bab)"
-                        } else {
-                            "4. Tulis seluruh bab otomatis (EYD V)"
-                        },
-                        done = step4Done,
-                        active = state.stage == ElicitStage.WRITING_SECTIONS
-                    )
-
-                    if (state.stage == ElicitStage.WRITING_SECTIONS && state.totalSections > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        val progress = (state.currentSectionIndex.toFloat() / state.totalSections.toFloat()).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            color = MintGlow,
-                            trackColor = Color.White.copy(alpha = 0.2f),
-                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
-                        )
-                    }
-
-                    if (state.statusText.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(state.statusText, style = MaterialTheme.typography.bodySmall, color = MintGlow)
-                    }
-
-                    if (state.keywordsUsed.isNotBlank()) {
-                        Text(
-                            text = "Kata kunci pencarian: ${state.keywordsUsed}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMutedOnDark
-                        )
-                    }
-
-                    if (state.streamingSnippet.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+            // Conversational messages
+            items(state.messages, key = { it.id }) { msg ->
+                if (msg.role == ElicitMessageRole.USER) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
                         Surface(
-                            color = Color.White.copy(alpha = 0.08f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            color = MintGlow,
+                            shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
+                            modifier = Modifier.widthIn(max = 290.dp)
                         ) {
                             Text(
-                                text = state.streamingSnippet,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextOnDark,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(10.dp)
+                                text = msg.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = InkDarkTeal,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
                     }
-
-                    if (state.stage == ElicitStage.ERROR && !state.errorMessage.isNullOrBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
-                            Text(state.errorMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFCA5A5))
+                } else if (msg.isReportCard) {
+                    // Compact Report Preview Card matching video frame 01:43
+                    FrostedLightCard(
+                        padding = 14.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenReportViewer() }
+                            .testTag("elicit_report_preview_card")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(40.dp).background(InkDarkTeal, RoundedCornerShape(10.dp))
+                            ) {
+                                Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = msg.reportTitle.ifBlank { state.cleanTitle },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkDarkTeal,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Laporan · ${msg.reportDocType.shortLabel} · ${msg.reportRefCount} sumber · ${msg.reportWordCount} kata",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkMutedTeal
+                                )
+                            }
                         }
-                    }
-
-                    if (state.failedSections.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Perlu dilengkapi di Editor: ${state.failedSections.joinToString(", ")}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFDE68A)
-                        )
-                    }
-
-                    if (state.stage == ElicitStage.DONE && state.createdDocId.isNotBlank()) {
+                        if (msg.reportSnippet.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = msg.reportSnippet,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Black,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = onReset,
-                                modifier = Modifier.weight(1f).height(48.dp)
-                            ) {
-                                Text("Buat Baru", color = TextOnDark)
-                            }
                             Button(
-                                onClick = { onOpenCreatedDoc(state.createdDocId) },
+                                onClick = onOpenReportViewer,
                                 shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                                colors = ButtonDefaults.buttonColors(containerColor = InkDarkTeal, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("elicit_read_report_button")
+                            ) {
+                                Text("Baca Laporan", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { if (state.createdDocId.isNotBlank()) onOpenCreatedDoc(state.createdDocId) },
                                 modifier = Modifier.weight(1f).height(48.dp).testTag("elicit_open_editor_button")
                             ) {
-                                Text("Buka Editor", fontWeight = FontWeight.Bold)
+                                Text("Buka Editor", color = InkDarkTeal, fontWeight = FontWeight.SemiBold)
                             }
+                        }
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.widthIn(max = 310.dp)
+                        ) {
+                            Text(
+                                text = msg.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextOnDark,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            )
                         }
                     }
                 }
             }
-        }
 
-        if (state.foundResults.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+            // Live Elicit agent thinking & multi-search steps block
+            if (state.agentSteps.isNotEmpty()) {
+                item {
+                    GlassDarkCard {
                         Text(
-                            text = "Referensi Terverifikasi (${state.selectedKeys.size}/${state.foundResults.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextOnDark
+                            text = if (state.isRunning) "Berpikir & Memproses..." else "Rencana & Langkah Riset",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MintGlow
                         )
-                    }
-                    if (state.stage == ElicitStage.REVIEW_REFS) {
-                        Button(
-                            onClick = {
-                                onStartAutoWrite(
-                                    title, docType, citationStyle, sourceFilter, refCount,
-                                    campusName, lecturerName, courseName, true
+                        Spacer(Modifier.height(8.dp))
+                        state.agentSteps.forEach { step ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                when (step.status) {
+                                    ElicitStepStatus.ACTIVE -> CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp).padding(top = 2.dp),
+                                        color = MintGlow,
+                                        strokeWidth = 2.dp
+                                    )
+                                    ElicitStepStatus.DONE -> Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MintGlow,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    ElicitStepStatus.ERROR -> Icon(
+                                        Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFCA5A5),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    ElicitStepStatus.PENDING -> Icon(
+                                        Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = TextMutedOnDark,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = step.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (step.status == ElicitStepStatus.ACTIVE) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (step.status == ElicitStepStatus.PENDING) TextMutedOnDark else TextOnDark
+                                    )
+                                    if (step.detail.isNotBlank()) {
+                                        Text(
+                                            text = step.detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMutedOnDark
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.searchBatches.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Pencarian ${state.completedSearches}/${state.totalSearches} · Menyaring ${state.totalScreenedCount} sumber",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MintGlow
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                state.searchBatches.forEach { batch ->
+                                    Surface(
+                                        color = if (batch.done) MintGlow.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (batch.done) "${batch.label} (${batch.foundCount})" else batch.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (batch.done) MintGlow else TextMutedOnDark,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (state.stage == ElicitStage.WRITING_SECTIONS && state.totalSections > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            val progress = (state.currentSectionIndex.toFloat() / state.totalSections.toFloat()).coerceIn(0.05f, 1f)
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                color = MintGlow,
+                                trackColor = Color.White.copy(alpha = 0.2f),
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedButton(
+                                onClick = onOpenReportViewer,
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("Lihat Laporan Langsung", color = MintGlow, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        if (state.streamingSnippet.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = Color.White.copy(alpha = 0.07f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = state.streamingSnippet,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextOnDark,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(10.dp)
                                 )
-                            },
+                            }
+                        }
+
+                        if (state.stage == ElicitStage.ERROR && !state.errorMessage.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(state.errorMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFCA5A5))
+                        }
+
+                        if (state.failedSections.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Perlu dilengkapi di Editor: ${state.failedSections.joinToString(", ")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFFDE68A)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Optional interactive source-review list when user enabled "Pilih Sumber Dulu"
+            if (state.stage == ElicitStage.REVIEW_REFS && state.foundResults.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "Pilih Sumber (${state.selectedKeys.size}/${state.foundResults.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextOnDark
+                            )
+                        }
+                        Button(
+                            onClick = { onProceedSelectedRefs(defaultCampus) },
                             enabled = state.selectedKeys.isNotEmpty(),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                             modifier = Modifier.height(48.dp).testTag("elicit_write_selected_button")
                         ) {
                             Text("Susun (${state.selectedKeys.size})", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            }
 
-            items(state.foundResults, key = { elicitResultKey(it) }) { item ->
-                val key = elicitResultKey(item)
-                val selected = key in state.selectedKeys
-                val canToggle = state.stage == ElicitStage.REVIEW_REFS
-
-                FrostedLightCard(
-                    padding = 14.dp,
-                    modifier = if (canToggle) Modifier.clickable { onToggleSelectRef(key) } else Modifier
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                items(state.foundResults, key = { elicitResultKey(it) }) { item ->
+                    val key = elicitResultKey(item)
+                    val selected = key in state.selectedKeys
+                    FrostedLightCard(
+                        padding = 12.dp,
+                        modifier = Modifier.clickable { onToggleSelectRef(key) }
                     ) {
-                        if (canToggle) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Checkbox(
                                 checked = selected,
                                 onCheckedChange = { onToggleSelectRef(key) },
                                 colors = CheckboxDefaults.colors(checkedColor = DockActivePill)
                             )
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                StatusPill(
-                                    text = item.sourceDb,
-                                    containerColor = InkDarkTeal.copy(alpha = 0.08f),
-                                    contentColor = InkDarkTeal
-                                )
-                                if (item.year.isNotBlank()) {
-                                    StatusPill(
-                                        text = item.year,
-                                        containerColor = MintGlow.copy(alpha = 0.55f),
-                                        contentColor = InkDarkTeal
-                                    )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    StatusPill(item.sourceDb, InkDarkTeal.copy(alpha = 0.08f), InkDarkTeal)
+                                    if (item.year.isNotBlank()) StatusPill(item.year, MintGlow.copy(alpha = 0.5f), InkDarkTeal)
+                                    if (item.doiVerified) Icon(Icons.Rounded.Verified, contentDescription = "DOI Terverifikasi", tint = DockActivePill, modifier = Modifier.size(15.dp))
                                 }
-                                if (item.doiVerified) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Verified,
-                                        contentDescription = "DOI Terverifikasi",
-                                        tint = DockActivePill,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = InkDarkTeal
-                            )
-                            Text(
-                                text = buildString {
-                                    append(item.authors)
-                                    if (item.journalName.isNotBlank()) append(" · ${item.journalName}")
-                                    if (item.publisherCity.isNotBlank()) append(" · ${item.publisherCity}")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkMutedTeal
-                            )
-                            if (item.abstractSnippet.isNotBlank()) {
+                                Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkDarkTeal)
                                 Text(
-                                    text = "\"${item.abstractSnippet}\"",
+                                    text = "${item.authors}${if (item.journalName.isNotBlank()) " · ${item.journalName}" else ""}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontStyle = FontStyle.Italic,
-                                    color = InkDarkTeal,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = InkMutedTeal
                                 )
+                                if (item.abstractSnippet.isNotBlank()) {
+                                    Text(
+                                        text = "\"${item.abstractSnippet}\"",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontStyle = FontStyle.Italic,
+                                        color = Color.Black,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            Text(
-                                text = buildString {
-                                    append(item.quotePageNote)
-                                    if (item.doi.isNotBlank()) append(" · DOI: ${item.doi}")
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkMutedTeal
-                            )
                         }
                     }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun ElicitStepRow(label: String, done: Boolean, active: Boolean) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        when {
-            active -> CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MintGlow, strokeWidth = 2.dp)
-            done -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
-            else -> Icon(Icons.Rounded.RadioButtonUnchecked, contentDescription = null, tint = TextMutedOnDark, modifier = Modifier.size(18.dp))
+        // Fixed bottom chat composer matching Elicit AI prompt / follow-up bar
+        Surface(
+            color = Color(0xFF0A211E),
+            shadowElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = promptInput,
+                    onValueChange = { promptInput = it },
+                    enabled = !state.isRunning,
+                    placeholder = {
+                        Text(
+                            text = if (state.createdDocId.isNotBlank()) {
+                                "Tanyakan atau perbarui makalah..."
+                            } else {
+                                "Contoh: Buatkan saya makalah berjudul..."
+                            },
+                            color = TextMutedOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(22.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color.White.copy(alpha = 0.09f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.07f),
+                        focusedBorderColor = MintGlow,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                        focusedTextColor = TextOnDark,
+                        unfocusedTextColor = TextOnDark,
+                        cursorColor = MintGlow
+                    ),
+                    modifier = Modifier.weight(1f).testTag("elicit_title_input")
+                )
+
+                if (state.isRunning) {
+                    IconButton(
+                        onClick = onCancel,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color(0xFFDC2626), CircleShape)
+                            .testTag("elicit_cancel_button")
+                    ) {
+                        Icon(Icons.Rounded.Stop, contentDescription = "Hentikan proses", tint = Color.White)
+                    }
+                } else {
+                    IconButton(
+                        onClick = {
+                            val clean = promptInput.trim()
+                            if (clean.length >= 4) {
+                                promptInput = ""
+                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, defaultCampus, reviewFirst)
+                            }
+                        },
+                        enabled = promptInput.trim().length >= 4,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(
+                                if (promptInput.trim().length >= 4) MintGlow else Color.White.copy(alpha = 0.14f),
+                                CircleShape
+                            )
+                            .testTag("elicit_run_all_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.ArrowUpward,
+                            contentDescription = "Kirim perintah",
+                            tint = if (promptInput.trim().length >= 4) InkDarkTeal else TextMutedOnDark
+                        )
+                    }
+                }
+            }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (done || active) TextOnDark else TextMutedOnDark,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-        )
     }
 }

@@ -1,0 +1,568 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.CitationStyle
+import com.example.data.model.DocumentSection
+import com.example.data.model.DocumentType
+import com.example.data.model.ReferenceItem
+import com.example.data.network.CitationFormatter
+import com.example.ui.theme.DockActivePill
+import com.example.ui.theme.InkDarkTeal
+import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.MintGlow
+
+private val CitationRegex = Regex("\\(([^()\\n]{3,52}?(?:19|20)\\d{2}[a-z]?)\\)|\\[(\\d{1,2})\\]")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ElicitReportViewer(
+    title: String,
+    docType: DocumentType,
+    citationStyle: CitationStyle,
+    sections: List<DocumentSection>,
+    references: List<ReferenceItem>,
+    isGenerating: Boolean,
+    generatingLabel: String,
+    completedSections: Int,
+    totalSections: Int,
+    onExportPdf: () -> Unit,
+    onExportDocx: () -> Unit,
+    onOpenEditor: () -> Unit,
+    onNotify: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    BackHandler { onClose() }
+
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    var selectedRef by remember { mutableStateOf<ReferenceItem?>(null) }
+
+    val fullMetaRefs = remember(references) { references.filter { it.doiVerified && hasFullAbstractMetadata(it) } }
+    val abstractOnlyRefs = remember(references) { references.filter { !(it.doiVerified && hasFullAbstractMetadata(it)) } }
+
+    Surface(
+        color = Color.White,
+        contentColor = Color.Black,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar matching Elicit "Membuat laporan" header
+            Surface(
+                color = Color(0xFFF8FAFC),
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = onClose, modifier = Modifier.testTag("report_viewer_back")) {
+                            Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali ke percakapan", tint = Color.Black)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isGenerating) "Membuat laporan..." else "Laporan Penelitian",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isGenerating && totalSections > 0) {
+                                    "$completedSections/$totalSections bab · $generatingLabel"
+                                } else {
+                                    "${docType.shortLabel} · ${references.size} sumber · ${citationStyle.label}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF475569),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val plainText = buildString {
+                                    appendLine(title)
+                                    appendLine()
+                                    sections.filter { it.content.isNotBlank() }.forEach { sec ->
+                                        appendLine(sec.sectionTitle)
+                                        appendLine(sec.content)
+                                        appendLine()
+                                    }
+                                    appendLine("Daftar Pustaka")
+                                    references.forEachIndexed { idx, ref ->
+                                        appendLine(CitationFormatter.formatBibliography(ref, citationStyle, idx + 1))
+                                    }
+                                }
+                                clipboard.setText(AnnotatedString(plainText))
+                                onNotify("Seluruh teks laporan disalin.")
+                            },
+                            modifier = Modifier.testTag("report_copy_button")
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin teks", tint = Color.Black, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(
+                            onClick = onExportPdf,
+                            modifier = Modifier.testTag("report_pdf_button")
+                        ) {
+                            Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Ekspor PDF", tint = Color(0xFF0E2D29), modifier = Modifier.size(21.dp))
+                        }
+                        IconButton(
+                            onClick = onExportDocx,
+                            modifier = Modifier.testTag("report_docx_button")
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = "Ekspor DOCX", tint = Color(0xFF0E2D29), modifier = Modifier.size(21.dp))
+                        }
+                        IconButton(
+                            onClick = onOpenEditor,
+                            modifier = Modifier.testTag("report_open_editor_button")
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Buka di Editor", tint = Color(0xFF0E2D29), modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    if (isGenerating) {
+                        val progress = if (totalSections > 0) {
+                            (completedSections.toFloat() / totalSections.toFloat()).coerceIn(0.05f, 1f)
+                        } else 0.1f
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = DockActivePill,
+                            trackColor = Color(0xFFE2E8F0),
+                            modifier = Modifier.fillMaxWidth().height(3.dp)
+                        )
+                    }
+                }
+            }
+
+            // Crisp document body with black font and inline citation pills
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = title.ifBlank { "Laporan Penelitian" },
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black,
+                            lineHeight = 32.sp
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ReportMetaChip(
+                                if (docType == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else docType.shortLabel
+                            )
+                            ReportMetaChip("EYD V")
+                            ReportMetaChip("${references.size} Sumber Asli")
+                        }
+                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+
+                val nonEmptySections = sections.filter { it.content.isNotBlank() }
+                if (nonEmptySections.isEmpty() && isGenerating) {
+                    item {
+                        Text(
+                            text = "Sedang menyusun paragraf awal dari sumber terverifikasi...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontStyle = FontStyle.Italic,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                } else {
+                    items(nonEmptySections, key = { it.id.ifBlank { it.sectionTitle } }) { section ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = section.sectionTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                            val paragraphs = section.content
+                                .split(Regex("\\n{2,}"))
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                            paragraphs.forEach { para ->
+                                InlineCitationParagraph(
+                                    text = para,
+                                    references = references,
+                                    citationStyle = citationStyle,
+                                    onCitationClick = { ref -> selectedRef = ref }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (references.isNotEmpty()) {
+                    item {
+                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
+                        Text(
+                            text = "Daftar Pustaka",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.Black
+                        )
+                    }
+
+                    itemsIndexed(references, key = { idx, ref -> "${ref.id}_${ref.doi}_$idx" }) { idx, ref ->
+                        val bibText = CitationFormatter.formatBibliography(ref, citationStyle, idx + 1)
+                        val doiUrl = if (ref.doi.isNotBlank()) "https://doi.org/${ref.doi.trim()}" else ""
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFF8FAFC), RoundedCornerShape(10.dp))
+                                .clickable { selectedRef = ref }
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = bibText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Black,
+                                lineHeight = 19.sp
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = ref.sourceDb,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF475569)
+                                )
+                                if (doiUrl.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        modifier = Modifier
+                                            .clickable {
+                                                runCatching { uriHandler.openUri(doiUrl) }
+                                                    .onFailure { onNotify("Tidak dapat membuka tautan DOI.") }
+                                            }
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.OpenInNew, contentDescription = "Buka DOI", tint = Color(0xFF0F766E), modifier = Modifier.size(13.dp))
+                                        Text(
+                                            text = "Buka DOI",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF0F766E),
+                                            textDecoration = TextDecoration.Underline,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Transparent "Catatan akses teks lengkap" section matching Elicit video frames 02:00-02:05
+                    item {
+                        HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
+                        Surface(
+                            color = Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Info, contentDescription = null, tint = Color(0xFF0E2D29), modifier = Modifier.size(18.dp))
+                                    Text(
+                                        text = "Catatan akses teks lengkap",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                }
+                                Text(
+                                    text = "Transparansi sumber: SkripsiKu mengambil metadata publik dan potongan abstrak resmi dari OpenAlex, Crossref, dan SINTA/Garuda (ID). Aplikasi tidak mengarang isi teks penuh di luar data yang tersedia.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF1E293B),
+                                    lineHeight = 18.sp
+                                )
+
+                                if (fullMetaRefs.isNotEmpty()) {
+                                    Text(
+                                        text = "DOI terverifikasi & potongan abstrak tersedia (${fullMetaRefs.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF065F46)
+                                    )
+                                    fullMetaRefs.forEach { r ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF059669), modifier = Modifier.size(14.dp).padding(top = 2.dp))
+                                            Text(
+                                                text = "${formatShortCitationChip(r, citationStyle, 0)} — ${r.title}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.Black
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (abstractOnlyRefs.isNotEmpty()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = "Metadata terbatas / tanpa abstrak atau DOI (${abstractOnlyRefs.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E)
+                                    )
+                                    abstractOnlyRefs.forEach { r ->
+                                        Text(
+                                            text = "• ${formatShortCitationChip(r, citationStyle, 0)} — ${r.title} (${r.quotePageNote})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF334155)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { Spacer(Modifier.height(36.dp)) }
+            }
+        }
+    }
+
+    selectedRef?.let { ref ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { selectedRef = null },
+            sheetState = sheetState,
+            containerColor = Color.White,
+            contentColor = Color.Black
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReportMetaChip(ref.sourceDb)
+                    if (ref.year.isNotBlank()) ReportMetaChip(ref.year)
+                    if (ref.doiVerified) {
+                        Icon(Icons.Rounded.Verified, contentDescription = "DOI Terverifikasi", tint = Color(0xFF0F766E), modifier = Modifier.size(16.dp))
+                        Text("DOI Terverifikasi", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0F766E), fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(ref.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(
+                    text = buildString {
+                        append(ref.authors.ifBlank { "Anonim" })
+                        if (ref.journalName.isNotBlank()) append(" · ${ref.journalName}")
+                        if (ref.publisherCity.isNotBlank()) append(" · ${ref.publisherCity}")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF334155)
+                )
+                if (ref.directQuote.isNotBlank()) {
+                    Surface(
+                        color = Color(0xFFF1F5F9),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "\"${ref.directQuote}\"",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontStyle = FontStyle.Italic,
+                            color = Color.Black,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = ref.quotePageNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF475569)
+                )
+                if (ref.doi.isNotBlank()) {
+                    val doiUrl = "https://doi.org/${ref.doi.trim()}"
+                    Button(
+                        onClick = {
+                            runCatching { uriHandler.openUri(doiUrl) }
+                                .onFailure { onNotify("Tidak dapat membuka tautan DOI.") }
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = InkDarkTeal, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Buka Sumber DOI", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportMetaChip(label: String) {
+    Surface(
+        color = Color(0xFFE8F0ED),
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = InkDarkTeal,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun InlineCitationParagraph(
+    text: String,
+    references: List<ReferenceItem>,
+    citationStyle: CitationStyle,
+    onCitationClick: (ReferenceItem) -> Unit
+) {
+    val inlineMap = mutableMapOf<String, InlineTextContent>()
+    val annotated = buildAnnotatedString {
+        var lastIndex = 0
+        var chipIdx = 0
+        for (match in CitationRegex.findAll(text)) {
+            if (match.range.first > lastIndex) {
+                append(text.substring(lastIndex, match.range.first))
+            }
+            val rawGroup = (match.groups[1]?.value ?: match.groups[2]?.value).orEmpty()
+            val matchedRef = matchReferenceForCitation(rawGroup, references)
+            if (matchedRef != null) {
+                val id = "cit_${chipIdx++}"
+                val chipLabel = formatShortCitationChip(matchedRef, citationStyle, references.indexOf(matchedRef) + 1)
+                val approxWidthSp = (chipLabel.length * 6.2f + 16f).coerceIn(36f, 150f).sp
+                pushStringAnnotation(tag = "CIT", annotation = "${references.indexOf(matchedRef)}")
+                appendInlineContent(id, "[$chipLabel]")
+                pop()
+                inlineMap[id] = InlineTextContent(
+                    Placeholder(
+                        width = approxWidthSp,
+                        height = 20.sp,
+                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                    )
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .background(Color(0xFFE8F0ED), RoundedCornerShape(6.dp))
+                            .clickable { onCitationClick(matchedRef) }
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = chipLabel,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InkDarkTeal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                withStyle(SpanStyle(color = InkMutedTeal, fontWeight = FontWeight.Medium)) {
+                    append(match.value)
+                }
+            }
+            lastIndex = match.range.last + 1
+        }
+        if (lastIndex < text.length) {
+            append(text.substring(lastIndex))
+        }
+    }
+
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            color = Color.Black,
+            lineHeight = 23.sp
+        ),
+        inlineContent = inlineMap
+    )
+}

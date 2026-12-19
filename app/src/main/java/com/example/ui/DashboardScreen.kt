@@ -62,6 +62,7 @@ import com.example.data.model.UserProfile
 import com.example.data.prayer.DailyPrayerSchedule
 import com.example.data.prayer.PrayerRepository
 import com.example.data.prayer.PrayerSettings
+import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
@@ -91,7 +92,9 @@ fun DashboardScreen(
     prayerSettings: PrayerSettings = PrayerSettings(),
     prayerSchedule: DailyPrayerSchedule? = null,
     onOpenPrayer: () -> Unit = {},
-    onOpenElicit: () -> Unit = {}
+    onOpenElicit: () -> Unit = {},
+    wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
+    onCheckWordUsageReset: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -332,6 +335,13 @@ fun DashboardScreen(
         }
 
         item {
+            WordUsageCard(
+                snapshot = wordUsage,
+                onExpiredReset = onCheckWordUsageReset
+            )
+        }
+
+        item {
             Button(
                 onClick = onOpenElicit,
                 shape = RoundedCornerShape(18.dp),
@@ -350,13 +360,13 @@ fun DashboardScreen(
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(24.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Riset & Tulis Otomatis (Mode Elicit)",
+                            text = "Agen Penelitian (Mode Elicit AI)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = InkDarkTeal
                         )
                         Text(
-                            text = "Masukkan judul > cari referensi asli dulu > susun semua bab",
+                            text = "Tulis perintah > 5 pencarian jurnal asli > laporan bersitasi",
                             style = MaterialTheme.typography.labelSmall,
                             color = InkDarkTeal,
                             maxLines = 1,

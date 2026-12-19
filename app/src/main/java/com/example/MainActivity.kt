@@ -219,7 +219,8 @@ private fun AuthenticatedSkripsiApp(
                     repository = SkripsiRepository(db),
                     aiRepository = GeminiAcademicRepository(),
                     searchRepository = AcademicSearchRepository(),
-                    currentUserId = currentUserId
+                    currentUserId = currentUserId,
+                    wordUsageManager = com.example.data.usage.WordUsageManager(app)
                 )
             }
         }
@@ -247,6 +248,7 @@ private fun AuthenticatedSkripsiApp(
     val pdfPages by viewModel.pdfPreviewPages.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
     val elicitState by viewModel.elicitState.collectAsStateWithLifecycle()
+    val wordUsage by viewModel.wordUsageState.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -608,32 +610,56 @@ private fun AuthenticatedSkripsiApp(
                             val profile = (profileState as? UiState.Success)?.data
                             ElicitAutoWriterScreen(
                                 state = elicitState,
+                                wordUsage = wordUsage,
                                 defaultCampus = profile?.university.orEmpty(),
-                                onSearchRefsFirst = { t, src, count ->
-                                    viewModel.searchElicitReferencesOnly(t, src, count)
-                                },
-                                onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
-                                onStartAutoWrite = { t, type, style, src, count, campus, lecturer, course, reuse ->
-                                    viewModel.runElicitAutoWrite(
-                                        title = t,
-                                        docType = type,
+                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst ->
+                                    viewModel.handleElicitPrompt(
+                                        rawPrompt = prompt,
+                                        fallbackDocType = type,
                                         citationStyle = style,
-                                        filter = src,
+                                        sourceFilter = src,
                                         targetCount = count,
                                         campusName = campus,
-                                        lecturerName = lecturer,
-                                        courseName = course,
-                                        reuseReviewedSelection = reuse,
-                                        onCompleted = { /* user can view summary then tap Buka Editor */ }
+                                        reviewFirst = reviewFirst
                                     )
+                                },
+                                onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
+                                onProceedSelectedRefs = { campus -> viewModel.proceedSelectedElicitRefs(campus) },
+                                onOpenReportViewer = { viewModel.openElicitReportViewer() },
+                                onCloseReportViewer = { viewModel.closeElicitReportViewer() },
+                                onExportPdf = { docId ->
+                                    val target = docs.firstOrNull { it.id == docId } ?: activeDoc
+                                    if (target != null) {
+                                        viewModel.exportPdfFile(context, target) { file ->
+                                            shareExportedFile(context, file, "application/pdf")
+                                        }
+                                    } else {
+                                        localSnackTrigger = "Dokumen belum siap diekspor."
+                                    }
+                                },
+                                onExportDocx = { docId ->
+                                    val target = docs.firstOrNull { it.id == docId } ?: activeDoc
+                                    if (target != null) {
+                                        viewModel.exportDocxFile(context, target) { file ->
+                                            shareExportedFile(
+                                                context,
+                                                file,
+                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                            )
+                                        }
+                                    } else {
+                                        localSnackTrigger = "Dokumen belum siap diekspor."
+                                    }
                                 },
                                 onCancel = { viewModel.cancelElicitPipeline() },
                                 onReset = { viewModel.resetElicitState() },
                                 onOpenCreatedDoc = { docId ->
+                                    viewModel.closeElicitReportViewer()
                                     viewModel.selectDocument(docId)
                                     showElicitScreen = false
                                     currentTab = TAB_EDITOR
                                 },
+                                onNotify = { localSnackTrigger = it },
                                 onBack = { showElicitScreen = false }
                             )
                         } else {
@@ -663,7 +689,9 @@ private fun AuthenticatedSkripsiApp(
                                     prayerSettings = prayerSettings,
                                     prayerSchedule = effectivePrayerSchedule,
                                     onOpenPrayer = { showPrayerScreen = true },
-                                    onOpenElicit = { showElicitScreen = true }
+                                    onOpenElicit = { showElicitScreen = true },
+                                    wordUsage = wordUsage,
+                                    onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )
                                 TAB_EDITOR -> EditorScreen(
                                     activeDoc = activeDoc,
@@ -677,7 +705,8 @@ private fun AuthenticatedSkripsiApp(
                                     onAutoDraftAll = { d, secs -> viewModel.autoDraftWholeDocument(d, secs) },
                                     onOpenSettings = { editingSetupDoc = activeDoc },
                                     onOpenExportPreview = { currentTab = TAB_EXPORT },
-                                    onGoDashboard = { currentTab = TAB_HOME }
+                                    onGoDashboard = { currentTab = TAB_HOME },
+                                    wordUsage = wordUsage
                                 )
                                 TAB_RESEARCH -> ResearchScreen(
                                     activeDoc = activeDoc,

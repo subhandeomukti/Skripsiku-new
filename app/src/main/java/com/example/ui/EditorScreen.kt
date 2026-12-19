@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
 import com.example.data.model.ReferenceItem
+import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
@@ -65,7 +66,8 @@ fun EditorScreen(
     onAutoDraftAll: (AcademicDocument, List<DocumentSection>) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenExportPreview: () -> Unit,
-    onGoDashboard: () -> Unit
+    onGoDashboard: () -> Unit,
+    wordUsage: WordUsageSnapshot = WordUsageSnapshot()
 ) {
     if (activeDoc == null) {
         Column(
@@ -110,6 +112,8 @@ fun EditorScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(activeDoc.title, style = MaterialTheme.typography.titleLarge, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${activeDoc.parsedDocType.shortLabel} · ${references.size} referensi · ${activeDoc.wordCount} kata", style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
+                    Spacer(Modifier.height(4.dp))
+                    WordUsageCompactPill(snapshot = wordUsage)
                 }
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = "Pengaturan Naskah", tint = MintGlow)

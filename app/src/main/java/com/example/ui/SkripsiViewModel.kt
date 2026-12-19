@@ -28,6 +28,8 @@ import com.example.export.FileImportHelper
 import com.example.export.HtmlShareExporter
 import com.example.export.ImportedTemplateResult
 import com.example.export.PdfExporter
+import com.example.data.usage.WordUsageManager
+import com.example.data.usage.WordUsageSnapshot
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -75,7 +77,8 @@ class SkripsiViewModel(
     private val aiRepository: GeminiAcademicRepository,
     private val searchRepository: AcademicSearchRepository,
     val currentUserId: String,
-    private val storageManager: StorageManager = StorageManager()
+    private val storageManager: StorageManager = StorageManager(),
+    private val wordUsageManager: WordUsageManager? = null
 ) : ViewModel() {
 
     private val _selectedDocId = MutableStateFlow<String?>(null)
@@ -168,6 +171,38 @@ class SkripsiViewModel(
     private val _elicitState = MutableStateFlow(ElicitPipelineState())
     val elicitState: StateFlow<ElicitPipelineState> = _elicitState.asStateFlow()
     private var elicitJob: Job? = null
+    private var elicitPendingCampus: String = ""
+    private var elicitPendingStyle: CitationStyle = CitationStyle.APA7
+    private var elicitPendingDocType: DocumentType = DocumentType.MAKALAH
+
+    val wordUsageState: StateFlow<WordUsageSnapshot> =
+        (wordUsageManager?.snapshotFlow ?: flowOf(WordUsageSnapshot()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), WordUsageSnapshot())
+
+    fun checkAndResetExpiredWordUsage() {
+        val mgr = wordUsageManager ?: return
+        viewModelScope.launch {
+            if (mgr.resetIfExpired()) {
+                _bannerMessage.value = "Kuota kata AI telah direset otomatis (siklus 3 jam)."
+            }
+        }
+    }
+
+    private suspend fun checkAiWordQuotaBeforeRun(): Boolean {
+        val mgr = wordUsageManager ?: return true
+        val snap = mgr.getOrResetSnapshot()
+        if (snap.isLimitReached()) {
+            _bannerMessage.value = "Kuota kata AI 3 jam tercapai (${snap.usedWords}/${snap.limitWords}). ${snap.formatCountdown()}."
+            return false
+        }
+        return true
+    }
+
+    private suspend fun recordAiWords(text: String) {
+        val mgr = wordUsageManager ?: return
+        val words = WordUsageManager.countWords(text)
+        if (words > 0L) mgr.recordWords(words)
+    }
 
     init {
         viewModelScope.launch {
@@ -331,6 +366,11 @@ class SkripsiViewModel(
 
     fun assistActiveSection(doc: AcademicDocument, section: DocumentSection, instruction: String) {
         viewModelScope.launch {
+            if (!checkAiWordQuotaBeforeRun()) {
+                val snap = wordUsageState.value
+                _draftAiState.value = AiTaskState.Error("Kuota kata AI 3 jam tercapai. ${snap.formatCountdown()}.")
+                return@launch
+            }
             _draftAiState.value = AiTaskState.Loading("Menyusun ${section.sectionTitle}...")
             try {
                 var latest = ""
@@ -339,6 +379,7 @@ class SkripsiViewModel(
                     _draftAiState.value = AiTaskState.Streaming("Menulis EYD V...", it)
                 }
                 if (latest.isNotBlank()) {
+                    recordAiWords(latest)
                     _draftAiState.value = AiTaskState.Success(latest)
                     repository.saveSection(currentUserId, doc.id, section.id, latest, false)
                 } else {
@@ -354,6 +395,11 @@ class SkripsiViewModel(
 
     fun autoDraftWholeDocument(doc: AcademicDocument, sections: List<DocumentSection>) {
         viewModelScope.launch {
+            if (!checkAiWordQuotaBeforeRun()) {
+                val snap = wordUsageState.value
+                _draftAiState.value = AiTaskState.Error("Kuota kata AI 3 jam tercapai. ${snap.formatCountdown()}.")
+                return@launch
+            }
             _draftAiState.value = AiTaskState.Loading("Menyusun seluruh naskah otomatis...")
             try {
                 sections.forEachIndexed { idx, sec ->
@@ -369,6 +415,7 @@ class SkripsiViewModel(
                         _draftAiState.value = AiTaskState.Streaming(sec.sectionTitle, it)
                     }
                     if (latest.isNotBlank()) {
+                        recordAiWords(latest)
                         repository.saveSection(currentUserId, doc.id, sec.id, latest, true)
                     }
                     if (idx < sections.lastIndex) {
@@ -385,6 +432,14 @@ class SkripsiViewModel(
         }
     }
 
+    fun openElicitReportViewer() {
+        _elicitState.value = _elicitState.value.copy(showReportViewer = true)
+    }
+
+    fun closeElicitReportViewer() {
+        _elicitState.value = _elicitState.value.copy(showReportViewer = false)
+    }
+
     fun resetElicitState() {
         elicitJob?.cancel()
         elicitJob = null
@@ -396,8 +451,12 @@ class SkripsiViewModel(
         elicitJob = null
         val current = _elicitState.value
         _elicitState.value = current.copy(
-            stage = if (current.foundResults.isNotEmpty()) ElicitStage.REVIEW_REFS else ElicitStage.IDLE,
-            statusText = "Proses dihentikan. Anda dapat melanjutkan atau mengubah pilihan referensi."
+            stage = when {
+                current.reportSections.any { it.content.isNotBlank() } -> ElicitStage.DONE
+                current.foundResults.isNotEmpty() -> ElicitStage.REVIEW_REFS
+                else -> ElicitStage.IDLE
+            },
+            statusText = "Proses dihentikan. Anda dapat melanjutkan atau mengubah pilihan sumber."
         )
     }
 
@@ -409,260 +468,491 @@ class SkripsiViewModel(
         _elicitState.value = current.copy(selectedKeys = next)
     }
 
-    private suspend fun fetchRankedElicitReferences(
-        title: String,
-        filter: AcademicSourceFilter,
-        targetCount: Int
-    ): Pair<String, List<AcademicSearchResult>> {
-        val keywords = extractAcademicKeywords(title)
-        val pool = mutableListOf<AcademicSearchResult>()
-
-        pool += searchRepository.search(title, filter)
-        if (pool.distinctBy { elicitResultKey(it) }.size < targetCount && keywords.isNotBlank() && !keywords.equals(title.trim(), ignoreCase = true)) {
-            pool += searchRepository.search(keywords, filter)
-        }
-        if (pool.distinctBy { elicitResultKey(it) }.size < targetCount && filter != AcademicSourceFilter.ALL) {
-            pool += searchRepository.search(keywords.ifBlank { title }, AcademicSourceFilter.ALL)
-        }
-
-        val ranked = pool
-            .distinctBy { elicitResultKey(it) }
-            .sortedByDescending { item ->
-                (if (item.doiVerified) 4 else 0) +
-                    (if (item.abstractSnippet.isNotBlank() && !item.abstractSnippet.contains("belum tersedia", ignoreCase = true)) 3 else 0) +
-                    (if (item.year.toIntOrNull() != null && item.year.toInt() >= 2019) 2 else 0) +
-                    (if (item.pages.isNotBlank()) 1 else 0)
-            }
-            .take(targetCount.coerceIn(3, 15))
-
-        return keywords to ranked
-    }
-
-    fun searchElicitReferencesOnly(
-        title: String,
-        filter: AcademicSourceFilter,
-        targetCount: Int
-    ) {
-        val cleanTitle = title.trim()
-        if (cleanTitle.length < 5) {
-            _elicitState.value = ElicitPipelineState(
-                stage = ElicitStage.ERROR,
-                errorMessage = "Masukkan judul minimal 5 karakter terlebih dahulu."
-            )
-            return
-        }
-        elicitJob?.cancel()
-        elicitJob = viewModelScope.launch {
-            _elicitState.value = ElicitPipelineState(
-                stage = ElicitStage.SEARCHING_REFS,
-                statusText = "Mencari referensi ilmiah asli untuk judul Anda..."
-            )
-            try {
-                val (kw, ranked) = fetchRankedElicitReferences(cleanTitle, filter, targetCount)
-                if (ranked.isEmpty()) {
-                    _elicitState.value = ElicitPipelineState(
-                        stage = ElicitStage.ERROR,
-                        keywordsUsed = kw,
-                        errorMessage = "Belum ditemukan referensi dari OpenAlex/Crossref/SINTA. Coba perpendek judul atau pilih sumber 'Semua'."
-                    )
-                } else {
-                    _elicitState.value = ElicitPipelineState(
-                        stage = ElicitStage.REVIEW_REFS,
-                        statusText = "${ranked.size} referensi asli ditemukan. Periksa lalu ketuk Susun Naskah.",
-                        keywordsUsed = kw,
-                        foundResults = ranked,
-                        selectedKeys = ranked.map { elicitResultKey(it) }.toSet()
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _elicitState.value = ElicitPipelineState(
-                    stage = ElicitStage.ERROR,
-                    errorMessage = e.localizedMessage ?: "Gagal mencari referensi ilmiah."
-                )
-            }
-        }
-    }
-
-    fun runElicitAutoWrite(
-        title: String,
-        docType: DocumentType,
+    fun handleElicitPrompt(
+        rawPrompt: String,
+        fallbackDocType: DocumentType,
         citationStyle: CitationStyle,
-        filter: AcademicSourceFilter,
+        sourceFilter: AcademicSourceFilter,
         targetCount: Int,
         campusName: String,
-        lecturerName: String,
-        courseName: String,
-        reuseReviewedSelection: Boolean,
-        onCompleted: (String) -> Unit
+        reviewFirst: Boolean
     ) {
-        val cleanTitle = title.trim()
-        if (cleanTitle.length < 5) {
-            _elicitState.value = ElicitPipelineState(
-                stage = ElicitStage.ERROR,
-                errorMessage = "Masukkan judul minimal 5 karakter terlebih dahulu."
-            )
+        val trimmed = rawPrompt.trim()
+        if (trimmed.length < 4) return
+
+        val current = _elicitState.value
+        val lower = trimmed.lowercase()
+        val looksLikeNewPaper = current.createdDocId.isBlank() ||
+            lower.startsWith("buatkan") ||
+            lower.startsWith("buat ") ||
+            lower.startsWith("susunkan") ||
+            lower.contains("judul baru") ||
+            lower.contains("makalah baru") ||
+            lower.contains("jurnal baru")
+
+        if (!looksLikeNewPaper && current.createdDocId.isNotBlank() && current.savedReferences.isNotEmpty()) {
+            refineElicitReport(trimmed)
             return
         }
 
+        val parsed = parseElicitPrompt(trimmed, fallbackDocType)
+        elicitPendingCampus = campusName
+        elicitPendingStyle = citationStyle
+        elicitPendingDocType = parsed.detectedDocType
+
+        val userMsg = ElicitChatMessage(
+            id = "u_${System.currentTimeMillis()}",
+            role = ElicitMessageRole.USER,
+            text = trimmed
+        )
+
         elicitJob?.cancel()
         elicitJob = viewModelScope.launch {
+            if (!checkAiWordQuotaBeforeRun()) {
+                val snap = wordUsageState.value
+                _elicitState.value = ElicitPipelineState(
+                    stage = ElicitStage.ERROR,
+                    rawPrompt = trimmed,
+                    cleanTitle = parsed.cleanTitle,
+                    docType = parsed.detectedDocType,
+                    citationStyle = citationStyle,
+                    messages = listOf(
+                        userMsg,
+                        ElicitChatMessage(
+                            id = "a_quota_${System.currentTimeMillis()}",
+                            role = ElicitMessageRole.ASSISTANT,
+                            text = "Kuota kata AI 3 jam tercapai. ${snap.formatCountdown()}."
+                        )
+                    ),
+                    errorMessage = "Kuota kata AI 3 jam tercapai. ${snap.formatCountdown()}."
+                )
+                return@launch
+            }
+
+            val batches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
+            val keywords = extractAcademicKeywords(parsed.cleanTitle)
+            val docTypeLabel = if (parsed.detectedDocType == DocumentType.MAKALAH) "makalah (tanpa Abstrak)" else "artikel jurnal"
+
+            val initialSteps = listOf(
+                ElicitAgentStep(
+                    id = "plan",
+                    title = "Berpikir...",
+                    detail = "Merumuskan judul \"${parsed.cleanTitle}\" dan rencana $docTypeLabel",
+                    status = ElicitStepStatus.ACTIVE
+                ),
+                ElicitAgentStep(
+                    id = "search",
+                    title = "Mengumpulkan bukti ilmiah",
+                    detail = "Menyiapkan ${batches.size} pencarian lintas OpenAlex, Crossref & SINTA/ID",
+                    status = ElicitStepStatus.PENDING
+                ),
+                ElicitAgentStep(
+                    id = "screen",
+                    title = "Menyaring & menyimpan sumber terverifikasi",
+                    detail = "Memilih referensi dengan DOI & abstrak paling relevan",
+                    status = ElicitStepStatus.PENDING
+                ),
+                ElicitAgentStep(
+                    id = "write",
+                    title = "Merangkai laporan dengan sitasi sumber",
+                    detail = "Bahasa baku EYD V · Format A4 (4-3-3-3 cm)",
+                    status = ElicitStepStatus.PENDING
+                )
+            )
+
+            _elicitState.value = ElicitPipelineState(
+                stage = ElicitStage.THINKING,
+                rawPrompt = trimmed,
+                cleanTitle = parsed.cleanTitle,
+                docType = parsed.detectedDocType,
+                citationStyle = citationStyle,
+                keywordsUsed = keywords,
+                searchBatches = batches,
+                totalSearches = batches.size,
+                agentSteps = initialSteps,
+                messages = listOf(userMsg),
+                statusText = "Bersiap untuk menyusun $docTypeLabel tentang \"${parsed.cleanTitle}\"..."
+            )
+
             try {
-                val existingState = _elicitState.value
-                val keywords: String
-                val chosenResults: List<AcademicSearchResult>
+                delay(350L)
+                // Step 2: Run multi-search batches like Elicit ("Melakukan 5 pencarian · Menyaring X sumber")
+                val pool = mutableListOf<AcademicSearchResult>()
+                val mutableBatches = batches.toMutableList()
 
-                if (reuseReviewedSelection && existingState.foundResults.isNotEmpty()) {
-                    keywords = existingState.keywordsUsed
-                    chosenResults = existingState.foundResults.filter { elicitResultKey(it) in existingState.selectedKeys }
-                    if (chosenResults.isEmpty()) {
-                        _elicitState.value = existingState.copy(
-                            stage = ElicitStage.REVIEW_REFS,
-                            statusText = "Pilih minimal 1 referensi terlebih dahulu."
-                        )
-                        return@launch
-                    }
-                } else {
-                    _elicitState.value = ElicitPipelineState(
-                        stage = ElicitStage.SEARCHING_REFS,
-                        statusText = "Langkah 1/4: Mencari referensi ilmiah asli (OpenAlex/Crossref/SINTA)..."
-                    )
-                    val (kw, ranked) = fetchRankedElicitReferences(cleanTitle, filter, targetCount)
-                    keywords = kw
-                    chosenResults = ranked
-                    if (chosenResults.isEmpty()) {
-                        _elicitState.value = ElicitPipelineState(
-                            stage = ElicitStage.ERROR,
-                            keywordsUsed = kw,
-                            errorMessage = "Belum ditemukan referensi ilmiah asli untuk judul tersebut. Coba kata kunci yang lebih umum atau pilih sumber 'Semua'."
-                        )
-                        return@launch
-                    }
-                }
-
-                val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
-                _elicitState.value = _elicitState.value.copy(
-                    stage = ElicitStage.CREATING_DOC,
-                    keywordsUsed = keywords,
-                    foundResults = chosenResults,
-                    selectedKeys = selectedKeys,
-                    statusText = "Langkah 2/4: Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
+                updateElicitStep(
+                    stepId = "plan",
+                    status = ElicitStepStatus.DONE,
+                    detail = "Judul ditetapkan: \"${parsed.cleanTitle}\" (${parsed.detectedDocType.shortLabel})"
                 )
-
-                val profile = (profileState.value as? UiState.Success)?.data
-                val newDoc = AcademicDocument(
-                    docType = docType.name,
-                    title = cleanTitle,
-                    courseName = courseName.trim(),
-                    authorName = profile?.displayName.orEmpty(),
-                    nim = profile?.nim.orEmpty(),
-                    lecturerName = lecturerName.trim(),
-                    studyProgram = profile?.studyProgram.orEmpty(),
-                    campusName = campusName.trim().ifBlank { profile?.university.orEmpty() },
-                    citationStyle = citationStyle.name,
-                    marginTopCm = 4.0,
-                    marginLeftCm = 3.0,
-                    marginRightCm = 3.0,
-                    marginBottomCm = 3.0,
-                    targetWords = if (docType == DocumentType.JURNAL) 3500L else 2800L
+                updateElicitStep(
+                    stepId = "search",
+                    status = ElicitStepStatus.ACTIVE,
+                    detail = "Bersiap untuk mencari dari ${batches.size} sudut pandang..."
                 )
-                val docId = repository.createDocumentWithSections(currentUserId, newDoc)
-                val createdDoc = newDoc.copy(id = docId)
-                _selectedDocId.value = docId
+                _elicitState.value = _elicitState.value.copy(stage = ElicitStage.SEARCHING_REFS)
 
-                _elicitState.value = _elicitState.value.copy(
-                    stage = ElicitStage.SAVING_REFS,
-                    createdDocId = docId,
-                    statusText = "Langkah 3/4: Menyimpan ${chosenResults.size} referensi terverifikasi ke Daftar Pustaka..."
-                )
-                val savedRefs = mutableListOf<ReferenceItem>()
-                for (item in chosenResults) {
-                    val ref = ReferenceItem(
-                        docId = docId,
-                        title = item.title,
-                        authors = item.authors,
-                        year = item.year,
-                        journalName = item.journalName,
-                        publisherCity = item.publisherCity,
-                        volume = item.volume,
-                        issue = item.issue,
-                        pages = item.pages,
-                        doi = item.doi,
-                        doiVerified = item.doiVerified,
-                        sourceDb = item.sourceDb,
-                        directQuote = item.abstractSnippet,
-                        quotePageNote = item.quotePageNote
-                    )
-                    repository.addReference(currentUserId, docId, ref)
-                    savedRefs += ref
-                }
-
-                val docSections = repository.getSectionsOnce(currentUserId, docId)
-                val failed = mutableListOf<String>()
-                var completed = 0
-
-                docSections.forEachIndexed { index, sec ->
+                batches.forEachIndexed { idx, batch ->
+                    val found = searchRepository.search(batch.query, batch.filter)
+                    pool += found
+                    mutableBatches[idx] = batch.copy(foundCount = found.size, done = true)
+                    val uniqueCount = pool.distinctBy { elicitResultKey(it) }.size
                     _elicitState.value = _elicitState.value.copy(
-                        stage = ElicitStage.WRITING_SECTIONS,
-                        currentSectionIndex = index + 1,
-                        totalSections = docSections.size,
-                        currentSectionTitle = sec.sectionTitle,
-                        streamingSnippet = "",
-                        completedSectionsCount = completed,
-                        statusText = "Langkah 4/4: Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
+                        searchBatches = mutableBatches.toList(),
+                        completedSearches = idx + 1,
+                        totalScreenedCount = pool.size,
+                        statusText = "Melakukan pencarian ${idx + 1}/${batches.size} · Menyaring $uniqueCount sumber unik..."
                     )
-                    try {
-                        var latest = ""
-                        aiRepository.streamSectionDraft(
-                            doc = createdDoc,
-                            section = sec,
-                            references = savedRefs,
-                            extraInstruction = "Gaya Elicit AI: utamakan sintesis dari ${savedRefs.size} referensi asli yang terlampir. Gunakan sitasi dalam teks yang sesuai dengan penulis dan tahun sumber asli. Jangan mengarang DOI, tahun, atau nama penulis di luar daftar referensi yang diberikan."
-                        ).collect { chunk ->
-                            latest = chunk
-                            _elicitState.value = _elicitState.value.copy(
-                                streamingSnippet = chunk.takeLast(260)
-                            )
-                        }
-                        if (latest.isNotBlank()) {
-                            repository.saveSection(currentUserId, docId, sec.id, latest, true)
-                            completed++
-                        } else {
-                            failed += sec.sectionTitle
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        failed += sec.sectionTitle
-                    }
-                    if (index < docSections.lastIndex) {
-                        delay(450L)
-                    }
+                    updateElicitStep(
+                        stepId = "search",
+                        status = ElicitStepStatus.ACTIVE,
+                        detail = "Melakukan ${idx + 1}/${batches.size} pencarian · ${pool.size} kandidat ditemukan ($uniqueCount unik)"
+                    )
                 }
 
-                _elicitState.value = _elicitState.value.copy(
-                    stage = ElicitStage.DONE,
-                    completedSectionsCount = completed,
-                    failedSections = failed,
-                    streamingSnippet = "",
-                    statusText = if (failed.isEmpty()) {
-                        "Selesai! ${savedRefs.size} referensi asli tersimpan & $completed/${docSections.size} bagian telah ditulis otomatis."
-                    } else {
-                        "Selesai dengan catatan: $completed/${docSections.size} bagian tertulis (${failed.size} bagian perlu diulang di Editor)."
+                val ranked = pool
+                    .distinctBy { elicitResultKey(it) }
+                    .sortedByDescending { item ->
+                        (if (item.doiVerified) 4 else 0) +
+                            (if (item.abstractSnippet.isNotBlank() && !item.abstractSnippet.contains("belum tersedia", ignoreCase = true)) 3 else 0) +
+                            (if (item.year.toIntOrNull() != null && item.year.toInt() >= 2020) 2 else 0) +
+                            (if (item.pages.isNotBlank()) 1 else 0)
                     }
+                    .take(targetCount.coerceIn(4, 15))
+
+                if (ranked.isEmpty()) {
+                    updateElicitStep("search", ElicitStepStatus.ERROR, "Tidak ditemukan sumber relevan.")
+                    _elicitState.value = _elicitState.value.copy(
+                        stage = ElicitStage.ERROR,
+                        errorMessage = "Belum ditemukan referensi ilmiah asli dari OpenAlex/Crossref/SINTA. Coba perpendek judul atau gunakan kata kunci yang lebih umum."
+                    )
+                    return@launch
+                }
+
+                updateElicitStep(
+                    stepId = "search",
+                    status = ElicitStepStatus.DONE,
+                    detail = "Selesai ${batches.size} pencarian · ${pool.size} sumber disaring"
                 )
-                _bannerMessage.value = "Naskah ${docType.shortLabel} ala Elicit selesai dibuat ($completed bab)."
-                onCompleted(docId)
+
+                val selectedKeys = ranked.map { elicitResultKey(it) }.toSet()
+                if (reviewFirst) {
+                    updateElicitStep(
+                        stepId = "screen",
+                        status = ElicitStepStatus.ACTIVE,
+                        detail = "Menunggu konfirmasi pilihan (${ranked.size} referensi terbaik)"
+                    )
+                    _elicitState.value = _elicitState.value.copy(
+                        stage = ElicitStage.REVIEW_REFS,
+                        foundResults = ranked,
+                        selectedKeys = selectedKeys,
+                        statusText = "${ranked.size} referensi asli siap ditinjau. Ketuk Susun untuk menulis laporan."
+                    )
+                    return@launch
+                }
+
+                executeElicitWritePhase(
+                    cleanTitle = parsed.cleanTitle,
+                    docType = parsed.detectedDocType,
+                    citationStyle = citationStyle,
+                    campusName = campusName,
+                    chosenResults = ranked
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _elicitState.value = _elicitState.value.copy(
                     stage = ElicitStage.ERROR,
-                    errorMessage = e.localizedMessage ?: "Proses riset & penulisan otomatis terhenti."
+                    errorMessage = e.localizedMessage ?: "Proses riset otomatis terhenti."
                 )
             }
         }
+    }
+
+    fun proceedSelectedElicitRefs(campusName: String) {
+        val current = _elicitState.value
+        val chosen = current.foundResults.filter { elicitResultKey(it) in current.selectedKeys }
+        if (chosen.isEmpty()) {
+            _bannerMessage.value = "Pilih minimal 1 referensi terlebih dahulu."
+            return
+        }
+        elicitJob?.cancel()
+        elicitJob = viewModelScope.launch {
+            try {
+                executeElicitWritePhase(
+                    cleanTitle = current.cleanTitle.ifBlank { current.rawPrompt },
+                    docType = current.docType,
+                    citationStyle = current.citationStyle,
+                    campusName = campusName.ifBlank { elicitPendingCampus },
+                    chosenResults = chosen
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _elicitState.value = _elicitState.value.copy(
+                    stage = ElicitStage.ERROR,
+                    errorMessage = e.localizedMessage ?: "Gagal menyusun laporan."
+                )
+            }
+        }
+    }
+
+    private suspend fun executeElicitWritePhase(
+        cleanTitle: String,
+        docType: DocumentType,
+        citationStyle: CitationStyle,
+        campusName: String,
+        chosenResults: List<AcademicSearchResult>
+    ) {
+        val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
+        _elicitState.value = _elicitState.value.copy(
+            stage = ElicitStage.CREATING_DOC,
+            foundResults = chosenResults,
+            selectedKeys = selectedKeys,
+            statusText = "Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
+        )
+        updateElicitStep(
+            stepId = "screen",
+            status = ElicitStepStatus.ACTIVE,
+            detail = "Menyimpan ${chosenResults.size} referensi terverifikasi ke Daftar Pustaka..."
+        )
+
+        val profile = (profileState.value as? UiState.Success)?.data
+        val newDoc = AcademicDocument(
+            docType = docType.name,
+            title = cleanTitle,
+            authorName = profile?.displayName.orEmpty(),
+            nim = profile?.nim.orEmpty(),
+            studyProgram = profile?.studyProgram.orEmpty(),
+            campusName = campusName.trim().ifBlank { profile?.university.orEmpty() },
+            citationStyle = citationStyle.name,
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            targetWords = if (docType == DocumentType.JURNAL) 3500L else 2800L
+        )
+        val docId = repository.createDocumentWithSections(currentUserId, newDoc)
+        val createdDoc = newDoc.copy(id = docId)
+        _selectedDocId.value = docId
+
+        _elicitState.value = _elicitState.value.copy(
+            stage = ElicitStage.SAVING_REFS,
+            createdDocId = docId
+        )
+
+        val savedRefs = mutableListOf<ReferenceItem>()
+        for (item in chosenResults) {
+            val ref = ReferenceItem(
+                docId = docId,
+                title = item.title,
+                authors = item.authors,
+                year = item.year,
+                journalName = item.journalName,
+                publisherCity = item.publisherCity,
+                volume = item.volume,
+                issue = item.issue,
+                pages = item.pages,
+                doi = item.doi,
+                doiVerified = item.doiVerified,
+                sourceDb = item.sourceDb,
+                directQuote = item.abstractSnippet,
+                quotePageNote = item.quotePageNote
+            )
+            repository.addReference(currentUserId, docId, ref)
+            savedRefs += ref
+        }
+
+        updateElicitStep(
+            stepId = "screen",
+            status = ElicitStepStatus.DONE,
+            detail = "${savedRefs.size} referensi asli tersimpan (DOI & abstrak jujur)"
+        )
+
+        val docSections = repository.getSectionsOnce(currentUserId, docId).toMutableList()
+        _elicitState.value = _elicitState.value.copy(
+            stage = ElicitStage.WRITING_SECTIONS,
+            savedReferences = savedRefs,
+            reportSections = docSections.toList(),
+            totalSections = docSections.size,
+            completedSectionsCount = 0
+        )
+
+        val failed = mutableListOf<String>()
+        var completed = 0
+
+        for (index in docSections.indices) {
+            val sec = docSections[index]
+            updateElicitStep(
+                stepId = "write",
+                status = ElicitStepStatus.ACTIVE,
+                detail = "Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
+            )
+            _elicitState.value = _elicitState.value.copy(
+                currentSectionIndex = index + 1,
+                currentSectionTitle = sec.sectionTitle,
+                streamingSnippet = "",
+                completedSectionsCount = completed,
+                statusText = "Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
+            )
+            try {
+                var latest = ""
+                aiRepository.streamSectionDraft(
+                    doc = createdDoc,
+                    section = sec,
+                    references = savedRefs,
+                    extraInstruction = "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, dan bukti empiris) dari ${savedRefs.size} sumber asli terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, atau DOI di luar daftar sumber."
+                ).collect { chunk ->
+                    latest = chunk
+                    docSections[index] = sec.copy(content = chunk)
+                    _elicitState.value = _elicitState.value.copy(
+                        reportSections = docSections.toList(),
+                        streamingSnippet = chunk.takeLast(240)
+                    )
+                }
+                if (latest.isNotBlank()) {
+                    recordAiWords(latest)
+                    repository.saveSection(currentUserId, docId, sec.id, latest, true)
+                    docSections[index] = sec.copy(content = latest, completed = true)
+                    completed++
+                } else {
+                    failed += sec.sectionTitle
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed += sec.sectionTitle
+            }
+            if (index < docSections.lastIndex) {
+                delay(400L)
+            }
+        }
+
+        val totalWords = docSections.sumOf { WordUsageManager.countWords(it.content) }
+        val firstSnippet = docSections.firstOrNull { it.content.isNotBlank() }?.content?.take(220).orEmpty()
+        updateElicitStep(
+            stepId = "write",
+            status = if (failed.isEmpty()) ElicitStepStatus.DONE else ElicitStepStatus.ACTIVE,
+            detail = "$completed/${docSections.size} bab selesai ($totalWords kata)"
+        )
+
+        val reportCard = ElicitChatMessage(
+            id = "report_${System.currentTimeMillis()}",
+            role = ElicitMessageRole.ASSISTANT,
+            text = "Laporan selesai disusun berdasarkan ${savedRefs.size} referensi asli.",
+            isReportCard = true,
+            reportTitle = cleanTitle,
+            reportDocType = docType,
+            reportRefCount = savedRefs.size,
+            reportWordCount = totalWords,
+            reportSnippet = firstSnippet
+        )
+
+        _elicitState.value = _elicitState.value.copy(
+            stage = ElicitStage.DONE,
+            reportSections = docSections.toList(),
+            completedSectionsCount = completed,
+            failedSections = failed,
+            streamingSnippet = "",
+            messages = _elicitState.value.messages + reportCard,
+            statusText = "Selesai! ${savedRefs.size} sumber asli · $completed/${docSections.size} bagian tertulis."
+        )
+        _bannerMessage.value = "Laporan ${docType.shortLabel} selesai dibuat ($totalWords kata)."
+    }
+
+    private fun refineElicitReport(followUpPrompt: String) {
+        val current = _elicitState.value
+        val docId = current.createdDocId
+        if (docId.isBlank() || current.reportSections.isEmpty()) return
+
+        val userMsg = ElicitChatMessage(
+            id = "u_ref_${System.currentTimeMillis()}",
+            role = ElicitMessageRole.USER,
+            text = followUpPrompt
+        )
+        _elicitState.value = current.copy(
+            stage = ElicitStage.REFINING,
+            messages = current.messages + userMsg,
+            statusText = "Memperbarui bagian yang relevan sesuai arahan Anda..."
+        )
+
+        elicitJob?.cancel()
+        elicitJob = viewModelScope.launch {
+            if (!checkAiWordQuotaBeforeRun()) {
+                val snap = wordUsageState.value
+                _elicitState.value = _elicitState.value.copy(
+                    stage = ElicitStage.DONE,
+                    errorMessage = "Kuota kata AI 3 jam tercapai. ${snap.formatCountdown()}."
+                )
+                return@launch
+            }
+            try {
+                val lower = followUpPrompt.lowercase()
+                val targetIndex = current.reportSections.indexOfFirst { sec ->
+                    val s = sec.sectionTitle.lowercase()
+                    (lower.contains("pendahuluan") || lower.contains("latar")) && (s.contains("latar") || s.contains("pendahuluan")) ||
+                        (lower.contains("kesimpulan") || lower.contains("simpulan")) && s.contains("kesimpulan") ||
+                        lower.contains("saran") && s.contains("saran") ||
+                        lower.contains("metode") && s.contains("metode") ||
+                        (lower.contains("pembahasan") || lower.contains("analisis") || lower.contains("dampak")) && s.contains("pembahasan")
+                }.takeIf { it >= 0 } ?: current.reportSections.indexOfFirst {
+                    it.sectionTitle.lowercase().contains("pembahasan")
+                }.takeIf { it >= 0 } ?: current.reportSections.lastIndex
+
+                val targetSec = current.reportSections[targetIndex]
+                val doc = AcademicDocument(
+                    id = docId,
+                    docType = current.docType.name,
+                    title = current.cleanTitle,
+                    citationStyle = current.citationStyle.name
+                )
+                var latest = ""
+                aiRepository.streamSectionDraft(
+                    doc = doc,
+                    section = targetSec,
+                    references = current.savedReferences,
+                    extraInstruction = "Perbarui bagian \"${targetSec.sectionTitle}\" berdasarkan permintaan lanjutan pengguna: \"$followUpPrompt\". Pertahankan sitasi jujur hanya dari daftar referensi terverifikasi."
+                ).collect { chunk ->
+                    latest = chunk
+                    val nextSections = current.reportSections.toMutableList()
+                    nextSections[targetIndex] = targetSec.copy(content = chunk)
+                    _elicitState.value = _elicitState.value.copy(
+                        reportSections = nextSections,
+                        streamingSnippet = chunk.takeLast(240)
+                    )
+                }
+                if (latest.isNotBlank()) {
+                    recordAiWords(latest)
+                    repository.saveSection(currentUserId, docId, targetSec.id, latest, true)
+                }
+                val reply = ElicitChatMessage(
+                    id = "a_ref_${System.currentTimeMillis()}",
+                    role = ElicitMessageRole.ASSISTANT,
+                    text = "Bagian \"${targetSec.sectionTitle}\" telah diperbarui sesuai permintaan Anda. Ketuk Baca Laporan untuk meninjau perubahan."
+                )
+                _elicitState.value = _elicitState.value.copy(
+                    stage = ElicitStage.DONE,
+                    streamingSnippet = "",
+                    messages = _elicitState.value.messages + reply,
+                    statusText = "Pembaruan selesai."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _elicitState.value = _elicitState.value.copy(
+                    stage = ElicitStage.ERROR,
+                    errorMessage = e.localizedMessage ?: "Gagal memperbarui laporan."
+                )
+            }
+        }
+    }
+
+    private fun updateElicitStep(stepId: String, status: ElicitStepStatus, detail: String) {
+        val current = _elicitState.value
+        val updated = current.agentSteps.map { step ->
+            if (step.id == stepId) step.copy(status = status, detail = detail) else step
+        }
+        _elicitState.value = current.copy(agentSteps = updated)
     }
 
     fun paraphraseText(text: String, mode: String) {
