@@ -102,6 +102,14 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
+    suspend fun getSectionsOnce(uid: String, docId: String): List<DocumentSection> {
+        val snap = sectionsRef(uid, docId)
+            .orderBy("orderIndex", Query.Direction.ASCENDING)
+            .get()
+            .await()
+        return snap.documents.mapNotNull { it.toObject(DocumentSection::class.java) }
+    }
+
     fun observeReferences(uid: String, docId: String): Flow<List<ReferenceItem>> = callbackFlow {
         val reg = refsRef(uid, docId)
             .orderBy("createdAt", Query.Direction.DESCENDING)

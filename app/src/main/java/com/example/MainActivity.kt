@@ -75,6 +75,7 @@ import com.example.ui.AuthScreen
 import com.example.ui.DashboardScreen
 import com.example.ui.DocumentSetupScreen
 import com.example.ui.EditorScreen
+import com.example.ui.ElicitAutoWriterScreen
 import com.example.ui.ExportShareScreen
 import com.example.ui.PrayerScreen
 import com.example.ui.ResearchScreen
@@ -245,6 +246,7 @@ private fun AuthenticatedSkripsiApp(
     val isLoadingCloudFiles by viewModel.isLoadingCloudFiles.collectAsStateWithLifecycle()
     val pdfPages by viewModel.pdfPreviewPages.collectAsStateWithLifecycle()
     val isExporting by viewModel.isExporting.collectAsStateWithLifecycle()
+    val elicitState by viewModel.elicitState.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -364,6 +366,7 @@ private fun AuthenticatedSkripsiApp(
     var currentTab by remember { mutableStateOf(TAB_HOME) }
     var showAdminScreen by remember { mutableStateOf(false) }
     var showPrayerScreen by remember { mutableStateOf(false) }
+    var showElicitScreen by remember { mutableStateOf(false) }
     LaunchedEffect(isAdmin) {
         if (!isAdmin) showAdminScreen = false
     }
@@ -450,6 +453,8 @@ private fun AuthenticatedSkripsiApp(
         BackHandler { showAdminScreen = false }
     } else if (showPrayerScreen) {
         BackHandler { showPrayerScreen = false }
+    } else if (showElicitScreen) {
+        BackHandler { showElicitScreen = false }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
     }
@@ -468,7 +473,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen && !showElicitScreen) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -599,6 +604,38 @@ private fun AuthenticatedSkripsiApp(
                                 onNotify = { localSnackTrigger = it },
                                 onBack = { showPrayerScreen = false }
                             )
+                        } else if (showElicitScreen) {
+                            val profile = (profileState as? UiState.Success)?.data
+                            ElicitAutoWriterScreen(
+                                state = elicitState,
+                                defaultCampus = profile?.university.orEmpty(),
+                                onSearchRefsFirst = { t, src, count ->
+                                    viewModel.searchElicitReferencesOnly(t, src, count)
+                                },
+                                onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
+                                onStartAutoWrite = { t, type, style, src, count, campus, lecturer, course, reuse ->
+                                    viewModel.runElicitAutoWrite(
+                                        title = t,
+                                        docType = type,
+                                        citationStyle = style,
+                                        filter = src,
+                                        targetCount = count,
+                                        campusName = campus,
+                                        lecturerName = lecturer,
+                                        courseName = course,
+                                        reuseReviewedSelection = reuse,
+                                        onCompleted = { /* user can view summary then tap Buka Editor */ }
+                                    )
+                                },
+                                onCancel = { viewModel.cancelElicitPipeline() },
+                                onReset = { viewModel.resetElicitState() },
+                                onOpenCreatedDoc = { docId ->
+                                    viewModel.selectDocument(docId)
+                                    showElicitScreen = false
+                                    currentTab = TAB_EDITOR
+                                },
+                                onBack = { showElicitScreen = false }
+                            )
                         } else {
                             when (currentTab) {
                                 TAB_HOME -> DashboardScreen(
@@ -625,7 +662,8 @@ private fun AuthenticatedSkripsiApp(
                                     },
                                     prayerSettings = prayerSettings,
                                     prayerSchedule = effectivePrayerSchedule,
-                                    onOpenPrayer = { showPrayerScreen = true }
+                                    onOpenPrayer = { showPrayerScreen = true },
+                                    onOpenElicit = { showElicitScreen = true }
                                 )
                                 TAB_EDITOR -> EditorScreen(
                                     activeDoc = activeDoc,

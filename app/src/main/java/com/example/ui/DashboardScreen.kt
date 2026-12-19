@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mosque
@@ -89,7 +90,8 @@ fun DashboardScreen(
     onOpenAdmin: () -> Unit = {},
     prayerSettings: PrayerSettings = PrayerSettings(),
     prayerSchedule: DailyPrayerSchedule? = null,
-    onOpenPrayer: () -> Unit = {}
+    onOpenPrayer: () -> Unit = {},
+    onOpenElicit: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -324,6 +326,42 @@ fun DashboardScreen(
                                 size = Size(barW, h)
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onOpenElicit,
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MintGlow,
+                    contentColor = InkDarkTeal
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("open_elicit_writer_button")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Riset & Tulis Otomatis (Mode Elicit)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InkDarkTeal
+                        )
+                        Text(
+                            text = "Masukkan judul > cari referensi asli dulu > susun semua bab",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkDarkTeal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
