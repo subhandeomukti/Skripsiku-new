@@ -62,6 +62,7 @@ import com.example.data.firebase.signOut
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentType
 import com.example.data.network.AcademicSearchRepository
+import com.example.data.prayer.AdzanPlaybackService
 import com.example.data.prayer.DailyPrayerSchedule
 import com.example.data.prayer.PrayerRepository
 import com.example.data.prayer.PrayerScheduler
@@ -286,6 +287,7 @@ private fun AuthenticatedSkripsiApp(
 
     val prayerRepo = remember { PrayerRepository(context.applicationContext) }
     val prayerSettings by prayerRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = PrayerSettings())
+    val playingAdzanTitle by AdzanPlaybackService.playingState.collectAsStateWithLifecycle()
     val cachedPrayerSchedule by prayerRepo.cachedScheduleFlow.collectAsStateWithLifecycle(initialValue = null)
     var livePrayerSchedule by remember { mutableStateOf<DailyPrayerSchedule?>(null) }
     var isPrayerLoading by remember { mutableStateOf(false) }
@@ -702,6 +704,13 @@ private fun AuthenticatedSkripsiApp(
                                     },
                                     prayerSettings = prayerSettings,
                                     prayerSchedule = effectivePrayerSchedule,
+                                    playingAdzanTitle = playingAdzanTitle,
+                                    onStopAdzan = {
+                                        AdzanPlaybackService.stopAdzan(context.applicationContext)
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("Suara adzan dihentikan.")
+                                        }
+                                    },
                                     onOpenPrayer = { showPrayerScreen = true },
                                     onOpenElicit = {
                                         openElicitInIazMode = false

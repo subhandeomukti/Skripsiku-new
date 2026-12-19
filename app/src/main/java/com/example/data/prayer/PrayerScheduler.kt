@@ -189,14 +189,27 @@ object PrayerScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val showIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val showPi = PendingIntent.getActivity(
+            context,
+            requestCode + 500,
+            showIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+                // setAlarmClock ensures prompt wakeup in Doze mode and allows immediate Adzan FGS playback
+                val alarmInfo = AlarmManager.AlarmClockInfo(triggerMillis, showPi)
+                alarmManager.setAlarmClock(alarmInfo, pi)
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
             }
         } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+            }
         }
     }
 
@@ -234,7 +247,11 @@ object PrayerScheduler {
         context: Context,
         notificationId: Int,
         title: String,
-        body: String
+        body: String,
+        playAdzanPrayer: PrayerName? = null,
+        prayerTimeStr: String = "",
+        locationLabel: String = "",
+        customAdzanPath: String = ""
     ) {
         ensureNotificationChannel(context)
         if (!hasNotificationPermission(context)) return
@@ -249,20 +266,41 @@ object PrayerScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_prayer_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(contentPi)
-            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
-            .build()
+
+        if (playAdzanPrayer != null) {
+            val playIntent = Intent(context, AdzanPlaybackService::class.java).apply {
+                action = AdzanPlaybackService.ACTION_PLAY_ADZAN
+                putExtra(AdzanPlaybackService.EXTRA_PRAYER_ID, playAdzanPrayer.id)
+                putExtra(AdzanPlaybackService.EXTRA_PRAYER_TIME, prayerTimeStr)
+                putExtra(AdzanPlaybackService.EXTRA_LOCATION, locationLabel)
+                putExtra(AdzanPlaybackService.EXTRA_CUSTOM_PATH, customAdzanPath)
+                putExtra(AdzanPlaybackService.EXTRA_IS_TEST, false)
+            }
+            val playPi = PendingIntent.getService(
+                context,
+                notificationId + 50,
+                playIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                R.drawable.ic_prayer_notification,
+                "Putar Adzan",
+                playPi
+            )
+        }
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
         }
     }
 

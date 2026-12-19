@@ -30,8 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -119,7 +117,6 @@ fun PrayerScreen(
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var hasNotifPerm by remember { mutableStateOf(PrayerScheduler.hasNotificationPermission(context)) }
     var isLocating by remember { mutableStateOf(false) }
-    var isDownloadingAdzan by remember { mutableStateOf(false) }
     var adzanCache by remember(settings.adzanCustomPath) {
         mutableStateOf(AdzanAudioManager.getCacheStatus(context, settings.adzanCustomPath))
     }
@@ -398,16 +395,32 @@ fun PrayerScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            if (!PrayerScheduler.hasNotificationPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            if (!playingAdzanTitle.isNullOrBlank()) {
+                                AdzanPlaybackService.stopAdzan(context)
+                                onNotify("Suara adzan dihentikan.")
+                            } else if (!PrayerScheduler.hasNotificationPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             } else {
-                                PrayerScheduler.sendTestNotification(context, settings.city)
-                                onNotify("Notifikasi tes dikirim.")
+                                val testPrayer = nextPrayer?.prayer ?: PrayerName.DZUHUR
+                                AdzanPlaybackService.startAdzan(
+                                    context = context,
+                                    prayer = testPrayer,
+                                    timeStr = nextPrayer?.timeText.orEmpty(),
+                                    locationLabel = settings.city,
+                                    customPath = settings.adzanCustomPath,
+                                    isTest = true
+                                )
+                                onNotify("Notifikasi & suara Adzan Makkah diputar.")
                             }
                         },
                         modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_test_notif_button")
                     ) {
-                        Text("Tes Notifikasi", color = InkDarkTeal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = if (!playingAdzanTitle.isNullOrBlank()) "Stop Adzan" else "Tes Adzan",
+                            color = if (!playingAdzanTitle.isNullOrBlank()) Color(0xFFDC2626) else InkDarkTeal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Button(
                         onClick = { onRefresh(settings) },
@@ -544,166 +557,118 @@ fun PrayerScreen(
                         Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
                         Text("Audio Adzan Otomatis", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                     }
-                    StatusPill(
-                        text = when {
-                            usingCustom -> "Kustom"
-                            adzanCache.allDefaultReady -> "Offline Siap"
-                            adzanCache.regularReady || adzanCache.fajrReady -> "Sebagian"
-                            else -> "Online"
-                        },
-                        containerColor = if (usingCustom || adzanCache.allDefaultReady) MintGlow else Color.White.copy(alpha = 0.16f),
-                        contentColor = if (usingCustom || adzanCache.allDefaultReady) InkDarkTeal else TextOnDark
-                    )
-                }
+                StatusPill(
+                    text = if (usingCustom) "Kustom" else "Offline Siap",
+                    containerColor = MintGlow,
+                    contentColor = InkDarkTeal
+                )
+            }
 
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Putar adzan otomatis tepat saat waktu sholat tiba (meski ada pengingat beberapa menit sebelumnya).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMutedOnDark,
-                        modifier = Modifier.weight(1f).padding(end = 10.dp)
-                    )
-                    Switch(
-                        checked = settings.adzanEnabled,
-                        onCheckedChange = { checked ->
-                            val updated = settings.copy(adzanEnabled = checked)
-                            onUpdateSettings(updated)
-                            onNotify(if (checked) "Adzan otomatis diaktifkan." else "Adzan otomatis dimatikan.")
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = InkDarkTeal,
-                            checkedTrackColor = MintGlow
-                        ),
-                        modifier = Modifier.testTag("prayer_adzan_auto_switch")
-                    )
-                }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Notifikasi langsung memutar Adzan Makkah otomatis tepat saat waktu sholat tiba dan bisa dihentikan kapan saja dari notifikasi atau aplikasi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                )
+                Switch(
+                    checked = settings.adzanEnabled,
+                    onCheckedChange = { checked ->
+                        val updated = settings.copy(adzanEnabled = checked)
+                        onUpdateSettings(updated)
+                        onNotify(if (checked) "Adzan otomatis diaktifkan." else "Adzan otomatis dimatikan.")
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = InkDarkTeal,
+                        checkedTrackColor = MintGlow
+                    ),
+                    modifier = Modifier.testTag("prayer_adzan_auto_switch")
+                )
+            }
 
-                Spacer(Modifier.height(8.dp))
-                val sourceSummary = when {
-                    usingCustom -> "Audio aktif: ${settings.adzanCustomName.ifBlank { "File audio HP" }}"
-                    adzanCache.allDefaultReady -> {
-                        val mb = "%.1f".format(adzanCache.totalCachedBytes / (1024.0 * 1024.0))
-                        "Audio bawaan tersimpan offline ($mb MB · Reguler & Subuh)."
-                    }
-                    else -> "Audio bawaan otomatis memutar dari internet saat adzan tiba, atau unduh sekali agar siap offline."
-                }
-                Text(sourceSummary, style = MaterialTheme.typography.labelSmall, color = TextMutedOnDark)
+            Spacer(Modifier.height(8.dp))
+            val sourceSummary = if (usingCustom) {
+                "Audio aktif: ${settings.adzanCustomName.ifBlank { "File audio HP" }}"
+            } else {
+                "Audio aktif: Adzan Makkah bawaan (offline langsung di aplikasi, tanpa kuota internet)."
+            }
+            Text(sourceSummary, style = MaterialTheme.typography.labelSmall, color = TextMutedOnDark)
 
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            if (isPlayingNow) {
-                                AdzanPlaybackService.stopAdzan(context)
-                                onNotify("Adzan dihentikan.")
-                            } else {
-                                if (!PrayerScheduler.hasNotificationPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    val testPrayer = nextPrayer?.prayer ?: PrayerName.DZUHUR
-                                    AdzanPlaybackService.startAdzan(
-                                        context = context,
-                                        prayer = testPrayer,
-                                        timeStr = nextPrayer?.timeText.orEmpty(),
-                                        locationLabel = settings.city,
-                                        customPath = settings.adzanCustomPath,
-                                        isTest = true
-                                    )
-                                }
-                            }
-                        },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isPlayingNow) Color(0xFFDC2626) else MintGlow,
-                            contentColor = if (isPlayingNow) Color.White else InkDarkTeal
-                        ),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_test_adzan_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isPlayingNow) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.size(4.dp))
-                        Text(
-                            text = if (isPlayingNow) "Hentikan" else "Tes Adzan",
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            isDownloadingAdzan = true
-                            scope.launch {
-                                AdzanAudioManager.downloadDefaultAudios(context)
-                                    .onSuccess { status ->
-                                        adzanCache = AdzanAudioManager.getCacheStatus(context, settings.adzanCustomPath)
-                                        onNotify(
-                                            if (status.allDefaultReady) "Audio adzan Reguler & Subuh siap offline."
-                                            else "Audio adzan sebagian berhasil diunduh."
-                                        )
-                                    }
-                                    .onFailure { err ->
-                                        onNotify(err.localizedMessage ?: "Gagal mengunduh audio adzan.")
-                                    }
-                                isDownloadingAdzan = false
-                            }
-                        },
-                        enabled = !isDownloadingAdzan,
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_download_adzan_button")
-                    ) {
-                        if (isDownloadingAdzan) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MintGlow, strokeWidth = 2.dp)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        if (isPlayingNow) {
+                            AdzanPlaybackService.stopAdzan(context)
+                            onNotify("Suara adzan dihentikan.")
                         } else {
-                            Icon(
-                                imageVector = if (adzanCache.allDefaultReady) Icons.Rounded.CloudDone else Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = MintGlow,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.size(4.dp))
-                            Text(
-                                text = if (adzanCache.allDefaultReady) "Tersimpan" else "Unduh Offline",
-                                color = TextOnDark,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (!PrayerScheduler.hasNotificationPermission(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val testPrayer = nextPrayer?.prayer ?: PrayerName.DZUHUR
+                                AdzanPlaybackService.startAdzan(
+                                    context = context,
+                                    prayer = testPrayer,
+                                    timeStr = nextPrayer?.timeText.orEmpty(),
+                                    locationLabel = settings.city,
+                                    customPath = settings.adzanCustomPath,
+                                    isTest = true
+                                )
+                            }
                         }
-                    }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isPlayingNow) Color(0xFFDC2626) else MintGlow,
+                        contentColor = if (isPlayingNow) Color.White else InkDarkTeal
+                    ),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_test_adzan_button")
+                ) {
+                    Icon(
+                        imageVector = if (isPlayingNow) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = if (isPlayingNow) "Hentikan Adzan" else "Tes Adzan Makkah",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+                OutlinedButton(
+                    onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_pick_custom_adzan_button")
+                ) {
+                    Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Pilih Audio HP", color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
 
+            if (usingCustom) {
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_pick_custom_adzan_button")
-                    ) {
-                        Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Pilih Audio HP", color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (usingCustom) {
-                        OutlinedButton(
-                            onClick = {
-                                AdzanAudioManager.clearCustomAudio(context)
-                                val updated = settings.copy(adzanCustomPath = "", adzanCustomName = "")
-                                onUpdateSettings(updated)
-                                adzanCache = AdzanAudioManager.getCacheStatus(context, "")
-                                onNotify("Kembali ke audio adzan bawaan.")
-                            },
-                            modifier = Modifier.height(48.dp).testTag("prayer_reset_adzan_button")
-                        ) {
-                            Text("Bawaan", color = TextOnDark, maxLines = 1)
-                        }
-                    }
+                OutlinedButton(
+                    onClick = {
+                        AdzanAudioManager.clearCustomAudio(context)
+                        val updated = settings.copy(adzanCustomPath = "", adzanCustomName = "")
+                        onUpdateSettings(updated)
+                        adzanCache = AdzanAudioManager.getCacheStatus(context, "")
+                        onNotify("Kembali ke Adzan Makkah bawaan.")
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("prayer_reset_adzan_button")
+                ) {
+                    Text("Kembali ke Adzan Makkah Bawaan", color = TextOnDark, maxLines = 1)
                 }
             }
         }
+    }
 
         item {
             GlassDarkCard {

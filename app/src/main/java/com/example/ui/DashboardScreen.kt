@@ -33,6 +33,9 @@ import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -106,6 +109,8 @@ fun DashboardScreen(
     onOpenAdmin: () -> Unit = {},
     prayerSettings: PrayerSettings = PrayerSettings(),
     prayerSchedule: DailyPrayerSchedule? = null,
+    playingAdzanTitle: String? = null,
+    onStopAdzan: () -> Unit = {},
     onOpenPrayer: () -> Unit = {},
     onOpenElicit: () -> Unit = {},
     onOpenIazJournal: () -> Unit = {},
@@ -270,7 +275,9 @@ fun DashboardScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (nextPrayer != null) {
+                            text = if (!playingAdzanTitle.isNullOrBlank()) {
+                                playingAdzanTitle
+                            } else if (nextPrayer != null) {
                                 "Sholat Berikutnya: ${nextPrayer.prayer.label} · ${nextPrayer.timeText}"
                             } else {
                                 "Pengingat Sholat Harian"
@@ -282,10 +289,12 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (nextPrayer != null) {
+                            text = if (!playingAdzanTitle.isNullOrBlank()) {
+                                "Suara Adzan sedang diputar · Ketuk Stop untuk berhenti"
+                            } else if (nextPrayer != null) {
                                 "${prayerSchedule?.locationLabel ?: prayerSettings.city} · ${PrayerRepository.formatCountdown(nextPrayer.remainingMillis)}"
                             } else {
-                                "Ketuk untuk memuat jadwal KEMENAG RI & aktifkan notifikasi"
+                                "Ketuk untuk memuat jadwal KEMENAG RI & aktifkan adzan"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMutedOnDark,
@@ -293,10 +302,38 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    GlowingActionPill(
-                        text = if (prayerSettings.remindersEnabled) "Aktif" else "Atur",
-                        active = prayerSettings.remindersEnabled
-                    )
+                    if (!playingAdzanTitle.isNullOrBlank()) {
+                        Button(
+                            onClick = onStopAdzan,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFDC2626),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("dashboard_stop_adzan_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = "Hentikan Adzan",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Text(
+                                text = "Stop",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        GlowingActionPill(
+                            text = if (prayerSettings.remindersEnabled) "Aktif" else "Atur",
+                            active = prayerSettings.remindersEnabled
+                        )
+                    }
                 }
             }
         }

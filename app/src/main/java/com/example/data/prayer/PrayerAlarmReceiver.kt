@@ -36,7 +36,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 val customPath = intent.getStringExtra(PrayerScheduler.EXTRA_CUSTOM_ADZAN_PATH).orEmpty()
 
                 if (leadMinutes == 0 && adzanEnabled) {
-                    AdzanPlaybackService.startAdzan(
+                    val started = AdzanPlaybackService.startAdzan(
                         context = context.applicationContext,
                         prayer = prayer,
                         timeStr = timeStr,
@@ -44,6 +44,18 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                         customPath = customPath,
                         isTest = false
                     )
+                    if (!started) {
+                        PrayerScheduler.showPrayerNotification(
+                            context = context.applicationContext,
+                            notificationId = prayer.requestCode,
+                            title = "Waktu Sholat ${prayer.label} · $timeStr",
+                            body = "Telah masuk waktu sholat ${prayer.label} ($location). Ketuk 'Putar Adzan' untuk mendengarkan.",
+                            playAdzanPrayer = prayer,
+                            prayerTimeStr = timeStr,
+                            locationLabel = location,
+                            customAdzanPath = customPath
+                        )
+                    }
                 } else {
                     val title = if (leadMinutes > 0) {
                         "$leadMinutes menit menuju ${prayer.label}"
@@ -81,7 +93,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 val location = intent.getStringExtra(PrayerScheduler.EXTRA_LOCATION).orEmpty().ifBlank { "wilayah Anda" }
                 val customPath = intent.getStringExtra(PrayerScheduler.EXTRA_CUSTOM_ADZAN_PATH).orEmpty()
 
-                AdzanPlaybackService.startAdzan(
+                val started = AdzanPlaybackService.startAdzan(
                     context = context.applicationContext,
                     prayer = prayer,
                     timeStr = timeStr,
@@ -89,6 +101,18 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     customPath = customPath,
                     isTest = false
                 )
+                if (!started) {
+                    PrayerScheduler.showPrayerNotification(
+                        context = context.applicationContext,
+                        notificationId = prayer.requestCode + 100,
+                        title = "Waktu Sholat ${prayer.label} · $timeStr",
+                        body = "Telah masuk waktu sholat ${prayer.label} ($location). Ketuk 'Putar Adzan' untuk mendengarkan.",
+                        playAdzanPrayer = prayer,
+                        prayerTimeStr = timeStr,
+                        locationLabel = location,
+                        customAdzanPath = customPath
+                    )
+                }
                 PrayerScheduler.scheduleNextDayForPrayer(
                     context = context.applicationContext,
                     prayer = prayer,

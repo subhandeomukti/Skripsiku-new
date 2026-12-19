@@ -9,25 +9,37 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.io.File
 
 class AdzanPlaybackService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
     private var usingFallbackTone = false
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> stopPlaybackAndFinish()
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> runCatching { mediaPlayer?.pause() }
+            AudioManager.AUDIOFOCUS_GAIN -> runCatching { mediaPlayer?.start() }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -45,12 +57,16 @@ class AdzanPlaybackService : Service() {
         val customPath = intent?.getStringExtra(EXTRA_CUSTOM_PATH).orEmpty()
         val isTest = intent?.getBooleanExtra(EXTRA_IS_TEST, false) ?: false
 
-        val title = if (isTest) "Tes Adzan (${prayer.label})" else "Adzan ${prayer.label}"
-        val body = if (isTest) {
-            "Memutar audio adzan untuk pengujian. Ketuk Hentikan untuk berhenti."
+        val timeSuffix = if (timeStr.isNotBlank()) " · $timeStr" else ""
+        val title = if (isTest) {
+            "Tes Adzan Makkah (${prayer.label})"
         } else {
-            val timePart = if (timeStr.isNotBlank()) " · $timeStr" else ""
-            "Waktu sholat ${prayer.label} telah tiba ($location$timePart)."
+            "Waktu Sholat ${prayer.label}$timeSuffix"
+        }
+        val body = if (isTest) {
+            "Suara Adzan Makkah sedang diputar. Ketuk 'Hentikan Adzan' untuk mematikan."
+        } else {
+            "Telah masuk waktu sholat ${prayer.label} ($location). Suara Adzan sedang diputar — ketuk 'Hentikan Adzan' untuk berhenti."
         }
 
         ensureAdzanChannel(this)
@@ -66,17 +82,22 @@ class AdzanPlaybackService : Service() {
                 startForeground(NOTIF_ID, notif)
             }
         } catch (_: Exception) {
+            // Still ensure user sees a notification with a play/open action if FGS start fails
+            runCatching {
+                NotificationManagerCompat.from(this).notify(NOTIF_ID, notif)
+            }
             stopPlaybackAndFinish()
             return START_NOT_STICKY
         }
 
         _playingState.value = title
         acquireWakeLock()
-        startAudioPlayback(prayer, customPath, isFallback = false)
+        requestAudioFocus()
+        startAudioPlayback(customPath = customPath, isFallback = false)
         return START_NOT_STICKY
     }
 
-    private fun startAudioPlayback(prayer: PrayerName, customPath: String, isFallback: Boolean) {
+    private fun startAudioPlayback(customPath: String, isFallback: Boolean) {
         releasePlayer()
         usingFallbackTone = isFallback
 
@@ -93,7 +114,7 @@ class AdzanPlaybackService : Service() {
         }
         player.setOnErrorListener { _, _, _ ->
             if (!usingFallbackTone) {
-                startAudioPlayback(prayer, customPath, isFallback = true)
+                startAudioPlayback(customPath = "", isFallback = true)
             } else {
                 stopPlaybackAndFinish()
             }
@@ -110,26 +131,29 @@ class AdzanPlaybackService : Service() {
                 }
                 player.setDataSource(this, toneUri)
                 player.isLooping = false
-                player.prepareAsync()
                 player.setOnPreparedListener { mp -> mp.start() }
+                player.prepareAsync()
             } else {
-                val source = AdzanAudioManager.resolveSource(this, prayer, customPath)
-                if (source.startsWith("http://") || source.startsWith("https://")) {
-                    player.setDataSource(source)
+                val customFile = AdzanAudioManager.resolveCustomFile(customPath)
+                if (customFile != null) {
+                    player.setDataSource(customFile.absolutePath)
                 } else {
-                    val file = File(source)
-                    if (!file.exists()) {
-                        startAudioPlayback(prayer, customPath, isFallback = true)
-                        return
+                    val afd = resources.openRawResourceFd(AdzanAudioManager.bundledRawResId)
+                        ?: run {
+                            startAudioPlayback(customPath = "", isFallback = true)
+                            return
+                        }
+                    afd.use {
+                        player.setDataSource(it.fileDescriptor, it.startOffset, it.length)
                     }
-                    player.setDataSource(file.absolutePath)
                 }
+                player.isLooping = false
                 player.setOnPreparedListener { mp -> mp.start() }
                 player.prepareAsync()
             }
         } catch (_: Exception) {
             if (!isFallback) {
-                startAudioPlayback(prayer, customPath, isFallback = true)
+                startAudioPlayback(customPath = "", isFallback = true)
             } else {
                 stopPlaybackAndFinish()
             }
@@ -157,22 +181,72 @@ class AdzanPlaybackService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val deletePi = PendingIntent.getService(
+            this,
+            NOTIF_ID + 2,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, ADZAN_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_prayer_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .setSilent(true)
+            .setOnlyAlertOnce(false)
+            .setAutoCancel(false)
             .setContentIntent(contentPi)
+            .setDeleteIntent(deletePi)
             .addAction(
                 R.drawable.ic_prayer_notification,
-                "Hentikan",
+                "Hentikan Adzan",
                 stopPi
             )
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
+    }
+
+    private fun requestAudioFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManager = am
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+            audioFocusRequest = req
+            runCatching { am.requestAudioFocus(req) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching {
+                am.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_ALARM,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                )
+            }
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { req ->
+                runCatching { am.abandonAudioFocusRequest(req) }
+            }
+            audioFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.abandonAudioFocus(audioFocusListener) }
+        }
     }
 
     private fun acquireWakeLock() {
@@ -205,21 +279,30 @@ class AdzanPlaybackService : Service() {
 
     private fun stopPlaybackAndFinish() {
         releasePlayer()
+        abandonAudioFocus()
         releaseWakeLock()
         _playingState.value = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching {
+            NotificationManagerCompat.from(this).cancel(NOTIF_ID)
+        }
         stopSelf()
     }
 
     override fun onDestroy() {
         releasePlayer()
+        abandonAudioFocus()
         releaseWakeLock()
         _playingState.value = null
+        runCatching {
+            NotificationManagerCompat.from(this).cancel(NOTIF_ID)
+        }
         super.onDestroy()
     }
 
     companion object {
-        const val ADZAN_CHANNEL_ID = "skripsiku_adzan_channel"
+        // Fresh v2 channel ID ensures IMPORTANCE_HIGH & muted channel beep take effect cleanly
+        const val ADZAN_CHANNEL_ID = "skripsiku_adzan_channel_v2"
         const val ACTION_PLAY_ADZAN = "com.aistudio.skripsiku.mqzwrk.ACTION_PLAY_ADZAN"
         const val ACTION_STOP_ADZAN = "com.aistudio.skripsiku.mqzwrk.ACTION_STOP_ADZAN"
         const val EXTRA_PRAYER_ID = "extra_prayer_id"
@@ -227,7 +310,7 @@ class AdzanPlaybackService : Service() {
         const val EXTRA_LOCATION = "extra_location"
         const val EXTRA_CUSTOM_PATH = "extra_custom_path"
         const val EXTRA_IS_TEST = "extra_is_test"
-        private const val NOTIF_ID = 4201
+        const val NOTIF_ID = 4201
 
         private val _playingState = MutableStateFlow<String?>(null)
         val playingState: StateFlow<String?> = _playingState.asStateFlow()
@@ -236,13 +319,16 @@ class AdzanPlaybackService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     ADZAN_CHANNEL_ID,
-                    "Pemutaran Adzan",
+                    "Notifikasi & Suara Adzan",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Pemutaran audio adzan otomatis saat waktu sholat tiba."
+                    description = "Menampilkan notifikasi langsung dan memutar Adzan Makkah saat waktu sholat tiba."
+                    // Mute channel beep so only the full Adzan MP3 plays cleanly without overlapping sound
                     setSound(null, null)
                     enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 250, 150, 250)
+                    vibrationPattern = longArrayOf(0, 350, 200, 350)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
                 }
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 nm?.createNotificationChannel(channel)
@@ -256,7 +342,7 @@ class AdzanPlaybackService : Service() {
             locationLabel: String,
             customPath: String,
             isTest: Boolean = false
-        ) {
+        ): Boolean {
             ensureAdzanChannel(context)
             val intent = Intent(context, AdzanPlaybackService::class.java).apply {
                 action = ACTION_PLAY_ADZAN
@@ -266,7 +352,12 @@ class AdzanPlaybackService : Service() {
                 putExtra(EXTRA_CUSTOM_PATH, customPath)
                 putExtra(EXTRA_IS_TEST, isTest)
             }
-            ContextCompat.startForegroundService(context, intent)
+            return try {
+                ContextCompat.startForegroundService(context, intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
 
         fun stopAdzan(context: Context) {
@@ -274,6 +365,7 @@ class AdzanPlaybackService : Service() {
                 action = ACTION_STOP_ADZAN
             }
             runCatching { context.stopService(intent) }
+            runCatching { NotificationManagerCompat.from(context).cancel(NOTIF_ID) }
             _playingState.value = null
         }
     }

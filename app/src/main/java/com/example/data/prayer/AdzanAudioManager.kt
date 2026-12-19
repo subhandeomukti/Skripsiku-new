@@ -3,116 +3,50 @@ package com.example.data.prayer
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.example.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.TimeUnit
 
 data class AdzanCacheStatus(
-    val regularReady: Boolean,
-    val fajrReady: Boolean,
-    val customReady: Boolean,
-    val totalCachedBytes: Long
+    val bundledReady: Boolean = true,
+    val customReady: Boolean = false,
+    val totalCachedBytes: Long = 0L
 ) {
-    val allDefaultReady: Boolean get() = regularReady && fajrReady
+    val allDefaultReady: Boolean get() = bundledReady
 }
 
 object AdzanAudioManager {
     private const val DIR_NAME = "adzan"
-    private const val REGULAR_FILE = "adzan_regular.mp3"
-    private const val FAJR_FILE = "adzan_subuh.mp3"
     private const val CUSTOM_FILE = "adzan_custom.audio"
-
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
 
     private fun dir(context: Context): File = File(context.filesDir, DIR_NAME).apply { mkdirs() }
 
-    fun regularFile(context: Context): File = File(dir(context), REGULAR_FILE)
-    fun fajrFile(context: Context): File = File(dir(context), FAJR_FILE)
     fun customFile(context: Context): File = File(dir(context), CUSTOM_FILE)
 
     fun getCacheStatus(context: Context, customPath: String): AdzanCacheStatus {
-        val reg = regularFile(context)
-        val fajr = fajrFile(context)
         val custom = if (customPath.isNotBlank()) File(customPath) else customFile(context)
-        val regOk = reg.exists() && reg.length() > 10_000L
-        val fajrOk = fajr.exists() && fajr.length() > 10_000L
         val customOk = custom.exists() && custom.length() > 10_000L
-        val total = (if (regOk) reg.length() else 0L) +
-            (if (fajrOk) fajr.length() else 0L) +
-            (if (customOk) custom.length() else 0L)
-        return AdzanCacheStatus(regOk, fajrOk, customOk, total)
+        return AdzanCacheStatus(
+            bundledReady = true,
+            customReady = customOk,
+            totalCachedBytes = if (customOk) custom.length() else 0L
+        )
     }
 
     /**
-     * Resolves local file path first (custom -> cached default), else returns HTTPS URL to stream.
+     * Returns a custom local file path if the user picked one and it exists;
+     * otherwise returns null to play the bundled Makkah Adzan (`R.raw.adzan_mecca`).
      */
-    fun resolveSource(context: Context, prayer: PrayerName, customPath: String): String {
-        if (customPath.isNotBlank()) {
-            val custom = File(customPath)
-            if (custom.exists() && custom.length() > 10_000L) {
-                return custom.absolutePath
-            }
-        }
-        val cached = if (prayer == PrayerName.SUBUH) fajrFile(context) else regularFile(context)
-        if (cached.exists() && cached.length() > 10_000L) {
-            return cached.absolutePath
-        }
-        return if (prayer == PrayerName.SUBUH) PrayerDefaults.ADZAN_FAJR_URL else PrayerDefaults.ADZAN_REGULAR_URL
+    fun resolveCustomFile(customPath: String): File? {
+        if (customPath.isBlank()) return null
+        val custom = File(customPath)
+        return if (custom.exists() && custom.length() > 10_000L) custom else null
     }
 
-    suspend fun downloadDefaultAudios(context: Context): Result<AdzanCacheStatus> = withContext(Dispatchers.IO) {
-        try {
-            val regOk = downloadFile(PrayerDefaults.ADZAN_REGULAR_URL, regularFile(context))
-            val fajrOk = downloadFile(PrayerDefaults.ADZAN_FAJR_URL, fajrFile(context))
-            if (!regOk && !fajrOk) {
-                return@withContext Result.failure(
-                    IllegalStateException("Gagal mengunduh audio adzan. Periksa koneksi internet Anda lalu coba lagi.")
-                )
-            }
-            Result.success(getCacheStatus(context, ""))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.localizedMessage ?: "Gagal mengunduh audio adzan.", e))
-        }
-    }
-
-    private fun downloadFile(url: String, target: File): Boolean {
-        val temp = File(target.parentFile, "${target.name}.tmp")
-        return try {
-            val req = Request.Builder().url(url).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return false
-                val body = resp.body ?: return false
-                body.byteStream().use { input ->
-                    FileOutputStream(temp).use { output ->
-                        input.copyTo(output)
-                        output.flush()
-                    }
-                }
-            }
-            if (temp.length() > 10_000L) {
-                if (target.exists()) target.delete()
-                temp.renameTo(target)
-                true
-            } else {
-                temp.delete()
-                false
-            }
-        } catch (_: Exception) {
-            temp.delete()
-            false
-        }
-    }
+    val bundledRawResId: Int get() = R.raw.adzan_mecca
 
     suspend fun importCustomAudio(context: Context, uri: Uri): Result<Pair<String, String>> =
         withContext(Dispatchers.IO) {
