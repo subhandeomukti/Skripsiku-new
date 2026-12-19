@@ -62,6 +62,10 @@ import com.example.data.firebase.signOut
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentType
 import com.example.data.network.AcademicSearchRepository
+import com.example.data.prayer.DailyPrayerSchedule
+import com.example.data.prayer.PrayerRepository
+import com.example.data.prayer.PrayerScheduler
+import com.example.data.prayer.PrayerSettings
 import com.example.data.update.AdminSettings
 import com.example.data.update.AdminSettingsStore
 import com.example.data.update.AppUpdateManager
@@ -72,6 +76,7 @@ import com.example.ui.DashboardScreen
 import com.example.ui.DocumentSetupScreen
 import com.example.ui.EditorScreen
 import com.example.ui.ExportShareScreen
+import com.example.ui.PrayerScreen
 import com.example.ui.ResearchScreen
 import com.example.ui.SkripsiViewModel
 import com.example.ui.StudioScreen
@@ -275,6 +280,51 @@ private fun AuthenticatedSkripsiApp(
     val updateManager = remember { AppUpdateManager() }
     val adminSettings by adminStore.settingsFlow.collectAsStateWithLifecycle(initialValue = AdminSettings())
 
+    val prayerRepo = remember { PrayerRepository(context.applicationContext) }
+    val prayerSettings by prayerRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = PrayerSettings())
+    val cachedPrayerSchedule by prayerRepo.cachedScheduleFlow.collectAsStateWithLifecycle(initialValue = null)
+    var livePrayerSchedule by remember { mutableStateOf<DailyPrayerSchedule?>(null) }
+    var isPrayerLoading by remember { mutableStateOf(false) }
+    var prayerError by remember { mutableStateOf<String?>(null) }
+    val effectivePrayerSchedule = livePrayerSchedule ?: cachedPrayerSchedule
+
+    fun refreshPrayerSchedule(targetSettings: PrayerSettings, showBannerOnError: Boolean = false) {
+        coroutineScope.launch {
+            isPrayerLoading = true
+            prayerError = null
+            prayerRepo.fetchAndCacheSchedule(targetSettings)
+                .onSuccess { fetched ->
+                    livePrayerSchedule = fetched
+                    if (targetSettings.remindersEnabled) {
+                        PrayerScheduler.scheduleAll(context.applicationContext, fetched, targetSettings)
+                    }
+                }
+                .onFailure { err ->
+                    val msg = err.localizedMessage ?: "Gagal memuat jadwal sholat."
+                    prayerError = msg
+                    if (showBannerOnError) snackbarHostState.showSnackbar(msg)
+                }
+            isPrayerLoading = false
+        }
+    }
+
+    LaunchedEffect(currentUserId) {
+        val initialSettings = prayerRepo.getSettingsOnce()
+        val cached = prayerRepo.getCachedScheduleOnce()
+        if (cached != null) {
+            livePrayerSchedule = cached
+            if (initialSettings.remindersEnabled) {
+                PrayerScheduler.scheduleAll(context.applicationContext, cached, initialSettings)
+            }
+        }
+        val needsRefresh = cached == null ||
+            cached.dateIso != PrayerRepository.todayIso(cached.timezone) ||
+            !cached.locationLabel.equals(initialSettings.city, ignoreCase = true)
+        if (needsRefresh) {
+            refreshPrayerSchedule(initialSettings, showBannerOnError = false)
+        }
+    }
+
     var updateCheckState by remember { mutableStateOf<UpdateCheckUiState>(UpdateCheckUiState.Idle) }
     var updateDownloadState by remember { mutableStateOf<UpdateDownloadUiState>(UpdateDownloadUiState.Idle) }
     var showUpdatePromptDialog by remember { mutableStateOf(false) }
@@ -313,6 +363,7 @@ private fun AuthenticatedSkripsiApp(
 
     var currentTab by remember { mutableStateOf(TAB_HOME) }
     var showAdminScreen by remember { mutableStateOf(false) }
+    var showPrayerScreen by remember { mutableStateOf(false) }
     LaunchedEffect(isAdmin) {
         if (!isAdmin) showAdminScreen = false
     }
@@ -397,6 +448,8 @@ private fun AuthenticatedSkripsiApp(
         }
     } else if (showAdminScreen) {
         BackHandler { showAdminScreen = false }
+    } else if (showPrayerScreen) {
+        BackHandler { showPrayerScreen = false }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
     }
@@ -415,7 +468,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -525,6 +578,27 @@ private fun AuthenticatedSkripsiApp(
                                 },
                                 onBack = { showAdminScreen = false }
                             )
+                        } else if (showPrayerScreen) {
+                            PrayerScreen(
+                                settings = prayerSettings,
+                                schedule = effectivePrayerSchedule,
+                                isLoading = isPrayerLoading,
+                                errorMessage = prayerError,
+                                onRefresh = { s -> refreshPrayerSchedule(s, showBannerOnError = true) },
+                                onUpdateSettings = { updated ->
+                                    coroutineScope.launch {
+                                        prayerRepo.saveSettings(updated)
+                                        val activeSchedule = effectivePrayerSchedule
+                                        if (updated.remindersEnabled && activeSchedule != null) {
+                                            PrayerScheduler.scheduleAll(context.applicationContext, activeSchedule, updated)
+                                        } else if (!updated.remindersEnabled) {
+                                            PrayerScheduler.cancelAll(context.applicationContext)
+                                        }
+                                    }
+                                },
+                                onNotify = { localSnackTrigger = it },
+                                onBack = { showPrayerScreen = false }
+                            )
                         } else {
                             when (currentTab) {
                                 TAB_HOME -> DashboardScreen(
@@ -548,7 +622,10 @@ private fun AuthenticatedSkripsiApp(
                                         if (updateCheckState is UpdateCheckUiState.Idle) {
                                             triggerUpdateCheck(showError = true)
                                         }
-                                    }
+                                    },
+                                    prayerSettings = prayerSettings,
+                                    prayerSchedule = effectivePrayerSchedule,
+                                    onOpenPrayer = { showPrayerScreen = true }
                                 )
                                 TAB_EDITOR -> EditorScreen(
                                     activeDoc = activeDoc,

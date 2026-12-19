@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,10 +36,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -53,6 +58,9 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.UserProfile
+import com.example.data.prayer.DailyPrayerSchedule
+import com.example.data.prayer.PrayerRepository
+import com.example.data.prayer.PrayerSettings
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
@@ -78,9 +86,24 @@ fun DashboardScreen(
     onSignOut: () -> Unit,
     isAdmin: Boolean = false,
     hasAppUpdate: Boolean = false,
-    onOpenAdmin: () -> Unit = {}
+    onOpenAdmin: () -> Unit = {},
+    prayerSettings: PrayerSettings = PrayerSettings(),
+    prayerSchedule: DailyPrayerSchedule? = null,
+    onOpenPrayer: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(prayerSchedule) {
+        if (prayerSchedule != null) {
+            while (true) {
+                nowMillis = System.currentTimeMillis()
+                delay(1000L)
+            }
+        }
+    }
+    val nextPrayer = remember(prayerSchedule, nowMillis) {
+        prayerSchedule?.let { PrayerRepository.computeNextPrayer(it, nowMillis) }
+    }
     val profile = (profileState as? UiState.Success)?.data
     val docs = (documentsState as? UiState.Success)?.data.orEmpty()
     val filtered = remember(docs, query) {
@@ -122,6 +145,16 @@ fun DashboardScreen(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenPrayer,
+                        modifier = Modifier.testTag("open_prayer_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mosque,
+                            contentDescription = "Pengingat Sholat",
+                            tint = MintGlow
+                        )
+                    }
                     if (isAdmin) {
                         Box(contentAlignment = Alignment.Center) {
                             IconButton(
@@ -169,6 +202,57 @@ fun DashboardScreen(
                 ),
                 modifier = Modifier.fillMaxWidth().testTag("search_docs_input")
             )
+        }
+
+        item {
+            GlassDarkCard(
+                modifier = Modifier
+                    .clickable { onOpenPrayer() }
+                    .testTag("dashboard_prayer_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = if (prayerSettings.remindersEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.Mosque,
+                        contentDescription = "Pengingat Sholat",
+                        tint = MintGlow,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (nextPrayer != null) {
+                                "Sholat Berikutnya: ${nextPrayer.prayer.label} · ${nextPrayer.timeText}"
+                            } else {
+                                "Pengingat Sholat Harian"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TextOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (nextPrayer != null) {
+                                "${prayerSchedule?.locationLabel ?: prayerSettings.city} · ${PrayerRepository.formatCountdown(nextPrayer.remainingMillis)}"
+                            } else {
+                                "Ketuk untuk memuat jadwal KEMENAG RI & aktifkan notifikasi"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    StatusPill(
+                        text = if (prayerSettings.remindersEnabled) "Aktif" else "Atur",
+                        containerColor = if (prayerSettings.remindersEnabled) MintGlow else Color.White.copy(alpha = 0.16f),
+                        contentColor = if (prayerSettings.remindersEnabled) InkDarkTeal else TextOnDark
+                    )
+                }
+            }
         }
 
         item {

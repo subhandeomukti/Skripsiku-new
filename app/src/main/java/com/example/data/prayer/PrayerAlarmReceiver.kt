@@ -1,0 +1,63 @@
+package com.example.data.prayer
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class PrayerAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        when (action) {
+            Intent.ACTION_BOOT_COMPLETED -> {
+                val pendingResult = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val repo = PrayerRepository(context.applicationContext)
+                        val settings = repo.getSettingsOnce()
+                        val cached = repo.getCachedScheduleOnce()
+                        if (settings.remindersEnabled && cached != null) {
+                            PrayerScheduler.scheduleAll(context.applicationContext, cached, settings)
+                        }
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+            PrayerScheduler.ACTION_PRAYER_REMINDER -> {
+                val prayer = PrayerName.fromId(intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_ID))
+                    ?: return
+                val timeStr = intent.getStringExtra(PrayerScheduler.EXTRA_PRAYER_TIME).orEmpty()
+                val location = intent.getStringExtra(PrayerScheduler.EXTRA_LOCATION).orEmpty().ifBlank { "wilayah Anda" }
+                val leadMinutes = intent.getIntExtra(PrayerScheduler.EXTRA_LEAD_MINUTES, 0)
+
+                val title = if (leadMinutes > 0) {
+                    "$leadMinutes menit menuju ${prayer.label}"
+                } else {
+                    "Waktu Sholat ${prayer.label}"
+                }
+                val body = if (leadMinutes > 0) {
+                    "Bersiap melaksanakan sholat ${prayer.label} pukul $timeStr ($location)."
+                } else {
+                    "Saatnya melaksanakan sholat ${prayer.label} ($location · $timeStr)."
+                }
+
+                PrayerScheduler.showPrayerNotification(
+                    context = context.applicationContext,
+                    notificationId = prayer.requestCode,
+                    title = title,
+                    body = body
+                )
+                PrayerScheduler.scheduleNextDayForPrayer(
+                    context = context.applicationContext,
+                    prayer = prayer,
+                    timeStr = timeStr,
+                    locationLabel = location,
+                    leadMinutes = leadMinutes
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,220 @@
+package com.example.data.prayer
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import java.util.TimeZone
+
+object PrayerScheduler {
+    const val CHANNEL_ID = "skripsiku_prayer_channel"
+    const val ACTION_PRAYER_REMINDER = "com.aistudio.skripsiku.mqzwrk.ACTION_PRAYER_REMINDER"
+    const val EXTRA_PRAYER_ID = "extra_prayer_id"
+    const val EXTRA_PRAYER_TIME = "extra_prayer_time"
+    const val EXTRA_LOCATION = "extra_location"
+    const val EXTRA_LEAD_MINUTES = "extra_lead_minutes"
+
+    fun ensureNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Pengingat Sholat",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Notifikasi pengingat waktu sholat harian (KEMENAG RI)."
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 150, 300)
+                setSound(soundUri, attrs)
+            }
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.createNotificationChannel(channel)
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun scheduleAll(
+        context: Context,
+        schedule: DailyPrayerSchedule,
+        settings: PrayerSettings
+    ) {
+        ensureNotificationChannel(context)
+        if (!settings.remindersEnabled) {
+            cancelAll(context)
+            return
+        }
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val now = System.currentTimeMillis()
+        val tz = TimeZone.getTimeZone(schedule.timezone.ifBlank { TimeZone.getDefault().id })
+
+        PrayerName.entries.forEach { prayer ->
+            if (!settings.isPrayerEnabled(prayer)) {
+                cancelSingle(context, alarmManager, prayer)
+                return@forEach
+            }
+            val timeStr = schedule.timeFor(prayer)
+            val baseMillis = PrayerRepository.parseTodayTimeMillis(timeStr, tz, now) ?: return@forEach
+            var triggerMillis = baseMillis - settings.leadMinutes.coerceIn(0, 30) * 60_000L
+            if (triggerMillis <= now + 5_000L) {
+                triggerMillis += 24L * 60L * 60L * 1000L
+            }
+            scheduleTrigger(
+                context = context,
+                alarmManager = alarmManager,
+                prayer = prayer,
+                timeStr = timeStr,
+                locationLabel = schedule.locationLabel,
+                leadMinutes = settings.leadMinutes,
+                triggerMillis = triggerMillis
+            )
+        }
+    }
+
+    fun scheduleNextDayForPrayer(
+        context: Context,
+        prayer: PrayerName,
+        timeStr: String,
+        locationLabel: String,
+        leadMinutes: Int
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val now = System.currentTimeMillis()
+        val baseMillis = PrayerRepository.parseTodayTimeMillis(timeStr, TimeZone.getDefault(), now) ?: return
+        var triggerMillis = baseMillis - leadMinutes.coerceIn(0, 30) * 60_000L
+        while (triggerMillis <= now + 60_000L) {
+            triggerMillis += 24L * 60L * 60L * 1000L
+        }
+        scheduleTrigger(
+            context = context,
+            alarmManager = alarmManager,
+            prayer = prayer,
+            timeStr = timeStr,
+            locationLabel = locationLabel,
+            leadMinutes = leadMinutes,
+            triggerMillis = triggerMillis
+        )
+    }
+
+    private fun scheduleTrigger(
+        context: Context,
+        alarmManager: AlarmManager,
+        prayer: PrayerName,
+        timeStr: String,
+        locationLabel: String,
+        leadMinutes: Int,
+        triggerMillis: Long
+    ) {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            action = ACTION_PRAYER_REMINDER
+            putExtra(EXTRA_PRAYER_ID, prayer.id)
+            putExtra(EXTRA_PRAYER_TIME, timeStr)
+            putExtra(EXTRA_LOCATION, locationLabel)
+            putExtra(EXTRA_LEAD_MINUTES, leadMinutes)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            prayer.requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+        }
+    }
+
+    fun cancelAll(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        PrayerName.entries.forEach { prayer ->
+            cancelSingle(context, alarmManager, prayer)
+        }
+    }
+
+    private fun cancelSingle(context: Context, alarmManager: AlarmManager, prayer: PrayerName) {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            action = ACTION_PRAYER_REMINDER
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            prayer.requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pi)
+    }
+
+    fun showPrayerNotification(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        body: String
+    ) {
+        ensureNotificationChannel(context)
+        if (!hasNotificationPermission(context)) return
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_prayer_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(contentPi)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+    }
+
+    fun sendTestNotification(context: Context, city: String) {
+        showPrayerNotification(
+            context = context,
+            notificationId = 4199,
+            title = "Tes Pengingat Sholat SkripsiKu",
+            body = "Notifikasi aktif untuk wilayah $city (metode KEMENAG RI). Istirahat sejenak dari menulis saat adzan tiba."
+        )
+    }
+}
