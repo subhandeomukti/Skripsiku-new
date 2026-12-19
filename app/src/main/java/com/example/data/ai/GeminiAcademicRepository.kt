@@ -14,6 +14,7 @@ import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.UnknownException
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
@@ -25,12 +26,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
+import java.io.IOException
 
 private const val TAG = "GeminiAcademicRepo"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
 private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "unavailable",
@@ -42,6 +44,14 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "rate limit",
     "too many requests",
     "deadline exceeded",
+    "something unexpected",
+    "unexpected",
+    "internal error",
+    "connection",
+    "reset by peer",
+    "timeout",
+    "timed out",
+    "eof"
 )
 
 data class ExtractedCoverMetadata(
@@ -68,6 +78,7 @@ class GeminiAcademicRepository {
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
+                maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
                 }
@@ -82,27 +93,46 @@ class GeminiAcademicRepository {
         createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
+    private fun isAppCheckFailure(e: Exception): Boolean {
+        val combined = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}"
+        return combined.contains("app check", ignoreCase = true)
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) {
+        if (isAppCheckFailure(e)) return false
+        if (e is RequestTimeoutException || e is QuotaExceededException || e is UnknownException || e is IOException) {
             return true
         }
+        val message = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}".lowercase()
+        if (NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+            return false
+        }
         if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
         }
-        return false
+        return TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
     }
 
     private fun mapAiException(e: Exception): Exception {
-        val raw = e.message.orEmpty()
-        if (raw.contains("app check", ignoreCase = true) || raw.contains("App Check", ignoreCase = false)) {
+        if (isAppCheckFailure(e)) {
             return IllegalStateException(
                 "Token App Check perangkat ini belum terdaftar di Firebase Console. Buka Menu Admin → Diagnostik Sistem untuk menyalin Debug Token, lalu tambahkan di Firebase Console → App Check → Manage debug tokens."
             )
+        }
+        val msg = e.message.orEmpty()
+        val causeMsg = e.cause?.message?.takeIf { it.isNotBlank() }
+        if (e is UnknownException || msg.contains("Something unexpected happened", ignoreCase = true)) {
+            val detail = causeMsg?.let { " ($it)" } ?: ""
+            return IllegalStateException(
+                "Layanan AI mengalami gangguan sementara$detail. Silakan coba ketuk Tulis Bab lagi beberapa detik lagi."
+            )
+        }
+        if (e is QuotaExceededException) {
+            return IllegalStateException("Batas permintaan AI sementara tercapai. Tunggu beberapa detik lalu coba lagi.")
+        }
+        if (e is RequestTimeoutException || e is TimeoutCancellationException) {
+            return IllegalStateException("Waktu permintaan AI habis. Periksa koneksi internet lalu coba lagi.")
         }
         return e
     }
@@ -122,14 +152,14 @@ class GeminiAcademicRepository {
                 Log.e(TAG, "Primary model non-transient failure", e)
                 throw mapAiException(e)
             }
-            Log.w(TAG, "Primary model transient failure; falling back", e)
+            Log.w(TAG, "Primary model transient failure (${e.javaClass.simpleName}: ${e.message}); falling back", e)
         }
         return try {
             withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Fallback model failed", e)
+            Log.e(TAG, "Fallback model failed (${e.javaClass.simpleName}: ${e.message})", e)
             throw mapAiException(e)
         }
     }
@@ -150,6 +180,22 @@ class GeminiAcademicRepository {
             }.joinToString("\n")
         }
 
+        val lowerTitle = section.sectionTitle.lowercase()
+        val sectionSpecificGuidance = when {
+            lowerTitle.contains("penelitian terdahulu") -> """
+                - Sajikan daftar penelitian terdahulu yang relevan secara terstruktur per studi dengan komponen: Peneliti, Tahun, Judul, Metode, Hasil/Temuan, dan Sumber/DOI.
+                - Gunakan hanya data dari daftar referensi terverifikasi di atas; bila metode, halaman, atau kota penerbit belum tersedia di metadata, tulis jujur bahwa data belum tersedia dan JANGAN mengarang DOI.
+            """.trimIndent()
+            lowerTitle.contains("rekomendasi penelitian") -> """
+                - Berikan rekomendasi penelitian relevan berdasarkan judul naskah, sintesis celah penelitian (research gap), dan cantumkan Peneliti, Tahun, Judul, Metode, Hasil, serta Sumber/DOI yang dapat diperiksa dari daftar referensi terverifikasi.
+            """.trimIndent()
+            lowerTitle.contains("pembahasan") || lowerTitle.contains("analisis") -> """
+                - Tulis pembahasan secara mendalam, luas, dan runtut (minimal 4–6 paragraf substansial), tidak terlalu singkat.
+                - Hubungkan langsung setiap argumen dengan judul "${doc.title}", rumusan masalah, teori, serta bukti referensi yang tersedia.
+            """.trimIndent()
+            else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah."
+        }
+
         val prompt = """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
             Ketentuan wajib:
@@ -157,19 +203,87 @@ class GeminiAcademicRepository {
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
             - Gunakan sitasi ${doc.parsedCitationStyle.label} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
             $refContext
-            - Jika menulis bagian Penelitian Terdahulu atau Rekomendasi Penelitian yang Relevan, sertakan peneliti, tahun, judul, metode, temuan, serta DOI asli dari daftar referensi bila tersedia.
+            $sectionSpecificGuidance
+            - Jika ada kutipan langsung, sertakan nomor halaman asli bila tersedia; bila belum tersedia, beri catatan bahwa halaman belum tersedia pada metadata sumber.
             - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun paragraf akademik yang mendalam, seimbang, dan terstruktur." }}
         """.trimIndent()
 
-        runWithFallback { model ->
+        var emittedAny = false
+        var lastError: Exception? = null
+
+        // Attempt 1: Primary model streaming
+        try {
             val acc = StringBuilder()
-            model.generateContentStream(prompt).collect { chunk ->
-                val part = chunk.text.orEmpty()
-                if (part.isNotBlank()) {
-                    acc.append(part)
-                    emit(cleanMarkdown(acc.toString()))
+            withTimeout(PRIMARY_TIMEOUT_MS) {
+                primaryModel.generateContentStream(prompt).collect { chunk ->
+                    val part = chunk.text.orEmpty()
+                    if (part.isNotBlank()) {
+                        acc.append(part)
+                        emittedAny = true
+                        emit(cleanMarkdown(acc.toString()))
+                    }
                 }
             }
+            if (emittedAny) return@flow
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            lastError = e
+            Log.w(TAG, "Primary stream timed out; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                Log.e(TAG, "Primary stream non-transient failure", e)
+                throw mapAiException(e)
+            }
+            lastError = e
+            Log.w(TAG, "Primary stream failed (${e.javaClass.simpleName}: ${e.message}); falling back to flash-lite", e)
+        }
+
+        // Attempt 2: Fallback model streaming
+        try {
+            val acc = StringBuilder()
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                fallbackModel.generateContentStream(prompt).collect { chunk ->
+                    val part = chunk.text.orEmpty()
+                    if (part.isNotBlank()) {
+                        acc.append(part)
+                        emittedAny = true
+                        emit(cleanMarkdown(acc.toString()))
+                    }
+                }
+            }
+            if (emittedAny) return@flow
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            lastError = e
+            Log.w(TAG, "Fallback stream timed out; trying unary generateContent", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                Log.e(TAG, "Fallback stream non-transient failure", e)
+                throw mapAiException(e)
+            }
+            lastError = e
+            Log.w(TAG, "Fallback stream failed (${e.javaClass.simpleName}: ${e.message}); trying unary generateContent", e)
+        }
+
+        // Attempt 3: Fallback model unary (bypasses SSE streaming parse glitches)
+        try {
+            val text = withTimeout(FALLBACK_TIMEOUT_MS) {
+                cleanMarkdown(fallbackModel.generateContent(prompt).text.orEmpty())
+            }
+            if (text.isNotBlank()) {
+                emit(text)
+            } else {
+                throw mapAiException(lastError ?: IllegalStateException("Respons AI kosong. Silakan coba lagi."))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Unary fallback failed (${e.javaClass.simpleName}: ${e.message})", e)
+            throw mapAiException(e)
         }
     }
 

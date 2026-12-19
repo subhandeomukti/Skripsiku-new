@@ -101,6 +101,12 @@ class AcademicSearchRepository {
                         ?.optString("display_name")
                         .orEmpty().trim()
                     val snippet = reconstructAbstract(obj.optJSONObject("abstract_inverted_index"))
+                    val directQuote = extractDirectQuote(snippet)
+                    val city = obj.optJSONObject("primary_location")
+                        ?.optJSONObject("source")
+                        ?.optString("host_organization_lineage_names")
+                        .orEmpty()
+                        .let { "" } // OpenAlex does not expose reliable publisher city; never fabricate
                     val quoteNote = if (pages.isNotBlank()) {
                         "Halaman sumber: $pages"
                     } else {
@@ -112,20 +118,29 @@ class AcademicSearchRepository {
                         authors = authorNames.joinToString(", ").ifBlank { "Anonim" },
                         year = year,
                         journalName = journal,
-                        publisherCity = "",
+                        publisherCity = city,
                         volume = volume,
                         issue = issue,
                         pages = pages,
                         doi = rawDoi,
                         doiVerified = rawDoi.startsWith("10."),
                         sourceDb = if (onlyIndonesian) "SINTA/Garuda (ID)" else "OpenAlex",
-                        abstractSnippet = snippet.ifBlank { "Ringkasan abstrak belum tersedia pada metadata sumber." },
+                        abstractSnippet = directQuote.ifBlank { "Kutipan langsung belum tersedia pada metadata sumber." },
                         quotePageNote = quoteNote
                     )
                 }
                 out
             }
         }.getOrDefault(emptyList())
+    }
+
+    private fun extractDirectQuote(rawAbstract: String): String {
+        val clean = rawAbstract.replace(Regex("\\s+"), " ").trim()
+        if (clean.isBlank()) return ""
+        val firstSentence = clean.split(Regex("(?<=[.!?])\\s+"))
+            .firstOrNull { it.length >= 40 }
+            ?: clean
+        return firstSentence.take(280).trim()
     }
 
     private fun fetchCrossref(encodedQuery: String): List<AcademicSearchResult> {
@@ -168,6 +183,7 @@ class AcademicSearchRepository {
                     val volume = obj.optString("volume").trim()
                     val issue = obj.optString("issue").trim()
                     val rawAbs = obj.optString("abstract").replace(Regex("<[^>]*>"), "").trim().take(360)
+                    val directQuote = extractDirectQuote(rawAbs)
                     val quoteNote = if (pages.isNotBlank()) {
                         "Halaman sumber: $pages"
                     } else {
@@ -186,7 +202,7 @@ class AcademicSearchRepository {
                         doi = doi,
                         doiVerified = doi.startsWith("10."),
                         sourceDb = "Crossref",
-                        abstractSnippet = rawAbs.ifBlank { "Ringkasan abstrak belum tersedia pada metadata sumber." },
+                        abstractSnippet = directQuote.ifBlank { "Kutipan langsung belum tersedia pada metadata sumber." },
                         quotePageNote = quoteNote
                     )
                 }

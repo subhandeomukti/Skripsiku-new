@@ -28,8 +28,10 @@ import com.example.export.ImportedTemplateResult
 import com.example.export.PdfExporter
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -323,16 +325,22 @@ class SkripsiViewModel(
     fun assistActiveSection(doc: AcademicDocument, section: DocumentSection, instruction: String) {
         viewModelScope.launch {
             _draftAiState.value = AiTaskState.Loading("Menyusun ${section.sectionTitle}...")
-            runCatching {
+            try {
                 var latest = ""
                 aiRepository.streamSectionDraft(doc, section, referencesState.value, instruction).collect {
                     latest = it
                     _draftAiState.value = AiTaskState.Streaming("Menulis EYD V...", it)
                 }
-                _draftAiState.value = AiTaskState.Success(latest)
-                repository.saveSection(currentUserId, doc.id, section.id, latest, false)
-            }.onFailure {
-                _draftAiState.value = AiTaskState.Error(it.localizedMessage ?: "Gagal memanggil Gemini AI.")
+                if (latest.isNotBlank()) {
+                    _draftAiState.value = AiTaskState.Success(latest)
+                    repository.saveSection(currentUserId, doc.id, section.id, latest, false)
+                } else {
+                    _draftAiState.value = AiTaskState.Error("Respons AI kosong. Silakan ketuk Tulis Bab lagi.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _draftAiState.value = AiTaskState.Error(e.localizedMessage ?: "Gagal memanggil Gemini AI.")
             }
         }
     }
@@ -340,20 +348,32 @@ class SkripsiViewModel(
     fun autoDraftWholeDocument(doc: AcademicDocument, sections: List<DocumentSection>) {
         viewModelScope.launch {
             _draftAiState.value = AiTaskState.Loading("Menyusun seluruh naskah otomatis...")
-            runCatching {
-                for (sec in sections) {
+            try {
+                sections.forEachIndexed { idx, sec ->
                     _draftAiState.value = AiTaskState.Loading("Menulis ${sec.sectionTitle}...")
                     var latest = ""
-                    aiRepository.streamSectionDraft(doc, sec, referencesState.value, "Lengkapi secara mendalam, runtut, dan saling terhubung.").collect {
+                    aiRepository.streamSectionDraft(
+                        doc,
+                        sec,
+                        referencesState.value,
+                        "Lengkapi secara mendalam, runtut, dan saling terhubung."
+                    ).collect {
                         latest = it
                         _draftAiState.value = AiTaskState.Streaming(sec.sectionTitle, it)
                     }
-                    repository.saveSection(currentUserId, doc.id, sec.id, latest, true)
+                    if (latest.isNotBlank()) {
+                        repository.saveSection(currentUserId, doc.id, sec.id, latest, true)
+                    }
+                    if (idx < sections.lastIndex) {
+                        delay(450L)
+                    }
                 }
                 _draftAiState.value = AiTaskState.Success("Seluruh bagian naskah telah selesai disusun otomatis.")
                 _bannerMessage.value = "Pembuatan otomatis seluruh naskah selesai."
-            }.onFailure {
-                _draftAiState.value = AiTaskState.Error(it.localizedMessage ?: "Pembuatan otomatis terhenti.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _draftAiState.value = AiTaskState.Error(e.localizedMessage ?: "Pembuatan otomatis terhenti.")
             }
         }
     }
@@ -361,10 +381,12 @@ class SkripsiViewModel(
     fun paraphraseText(text: String, mode: String) {
         viewModelScope.launch {
             _paraphraseState.value = AiTaskState.Loading("Memparafrasekan EYD V...")
-            runCatching {
+            try {
                 _paraphraseState.value = AiTaskState.Success(aiRepository.paraphraseText(text, mode))
-            }.onFailure {
-                _paraphraseState.value = AiTaskState.Error(it.localizedMessage ?: "Gagal memparafrasekan.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _paraphraseState.value = AiTaskState.Error(e.localizedMessage ?: "Gagal memparafrasekan.")
             }
         }
     }
@@ -372,10 +394,12 @@ class SkripsiViewModel(
     fun auditBibliography(doc: AcademicDocument) {
         viewModelScope.launch {
             _auditState.value = AiTaskState.Loading("Mengaudit daftar pustaka...")
-            runCatching {
+            try {
                 _auditState.value = AiTaskState.Success(aiRepository.auditBibliography(doc, referencesState.value))
-            }.onFailure {
-                _auditState.value = AiTaskState.Error(it.localizedMessage ?: "Gagal mengaudit pustaka.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _auditState.value = AiTaskState.Error(e.localizedMessage ?: "Gagal mengaudit pustaka.")
             }
         }
     }
@@ -383,7 +407,7 @@ class SkripsiViewModel(
     fun generateDiagram(docId: String, topic: String, type: DiagramType) {
         viewModelScope.launch {
             _isGeneratingDiagram.value = true
-            runCatching {
+            try {
                 val spec = aiRepository.generateLayeredDiagram(topic, type)
                 _diagramSpec.value = spec
                 repository.saveDiagram(
@@ -391,7 +415,11 @@ class SkripsiViewModel(
                     DiagramItem(title = spec.title, diagramType = type.name, svgContent = spec.svgContent, nodesCount = spec.nodesCount)
                 )
                 _bannerMessage.value = "Diagram berlapis berhasil dibuat."
-            }.onFailure { _bannerMessage.value = it.localizedMessage ?: "Gagal membuat diagram." }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _bannerMessage.value = e.localizedMessage ?: "Gagal membuat diagram."
+            }
             _isGeneratingDiagram.value = false
         }
     }

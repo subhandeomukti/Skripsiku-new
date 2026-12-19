@@ -14,6 +14,12 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
 
+private data class TemplateFormatHints(
+    val fontName: String = "Times New Roman",
+    val halfPt: Int = 24,
+    val lineVal: Int = 360
+)
+
 object DocxExporter {
 
     fun export(
@@ -27,30 +33,67 @@ object DocxExporter {
         val outFile = File(dir, "$safeName.docx")
         val logoFile = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
         val logoBytes = logoFile?.readBytes()
-        val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null)
 
-        val tplFile = doc.customTemplateName.takeIf { doc.customTemplateAttached && it.endsWith(".docx", ignoreCase = true) }
-            ?.let {
-                File(context.filesDir, "templates").listFiles()?.firstOrNull { f -> f.extension.equals("docx", true) }
-            }
+        val tplFile = findTemplateFileForDoc(context, doc)
 
         if (tplFile != null && tplFile.exists()) {
-            injectIntoTemplate(tplFile, outFile, bodyXml)
+            injectIntoTemplate(tplFile, outFile, doc, sections, references)
         } else {
+            val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null)
             createFreshDocx(outFile, doc, bodyXml, logoBytes)
         }
         return outFile
     }
 
-    private fun injectIntoTemplate(templateFile: File, outFile: File, generatedBodyXml: String) {
+    private fun findTemplateFileForDoc(context: Context, doc: AcademicDocument): File? {
+        if (!doc.customTemplateAttached || !doc.customTemplateName.endsWith(".docx", ignoreCase = true)) {
+            return null
+        }
+        val dir = File(context.filesDir, "templates")
+        if (!dir.exists()) return null
+        val safeDocKey = doc.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+        val exact = File(dir, "tpl_$safeDocKey.docx")
+        if (exact.exists()) return exact
+        return dir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("docx", ignoreCase = true) }
+            ?.maxByOrNull { it.lastModified() }
+    }
+
+    private fun injectIntoTemplate(
+        templateFile: File,
+        outFile: File,
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ) {
+        var stylesXml = ""
+        ZipInputStream(templateFile.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (entry.name == "word/styles.xml") {
+                    stylesXml = zis.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                entry = zis.nextEntry
+            }
+        }
+        val hints = parseTemplateFormatHints(stylesXml, doc)
+
         ZipInputStream(templateFile.inputStream()).use { zis ->
             ZipOutputStream(FileOutputStream(outFile)).use { zos ->
                 var entry = zis.nextEntry
                 while (entry != null) {
                     val data = zis.readBytes()
                     val outBytes = if (entry.name == "word/document.xml") {
-                        injectBodyXml(String(data, Charsets.UTF_8), generatedBodyXml).toByteArray(Charsets.UTF_8)
+                        injectSectionsPreservingTemplate(
+                            originalXml = String(data, Charsets.UTF_8),
+                            doc = doc,
+                            sections = sections,
+                            references = references,
+                            hints = hints
+                        ).toByteArray(Charsets.UTF_8)
                     } else {
+                        // Preserve styles, theme, headers, footers, fonts, media, tables verbatim
                         data
                     }
                     writeZipEntry(zos, entry.name, outBytes)
@@ -60,7 +103,24 @@ object DocxExporter {
         }
     }
 
-    private fun injectBodyXml(originalXml: String, generatedBodyXml: String): String {
+    private fun parseTemplateFormatHints(stylesXml: String, doc: AcademicDocument): TemplateFormatHints {
+        val fontMatch = Regex("""w:rFonts[^>]*w:ascii="([^"]+)"""").find(stylesXml)
+        val sizeMatch = Regex("""<w:sz\s+w:val="(\d+)"""").find(stylesXml)
+        val lineMatch = Regex("""<w:spacing[^>]*w:line="(\d+)"""").find(stylesXml)
+        return TemplateFormatHints(
+            fontName = escapeXml(fontMatch?.groupValues?.get(1)?.ifBlank { null } ?: doc.fontName.ifBlank { "Times New Roman" }),
+            halfPt = sizeMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(18, 28) ?: (doc.fontSizePt.toInt() * 2).coerceIn(20, 28),
+            lineVal = lineMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(220, 600) ?: (doc.lineSpacing * 240).roundToInt().coerceIn(240, 600)
+        )
+    }
+
+    private fun injectSectionsPreservingTemplate(
+        originalXml: String,
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>,
+        hints: TemplateFormatHints
+    ): String {
         val bodyStart = originalXml.indexOf("<w:body")
         val bodyEnd = originalXml.lastIndexOf("</w:body>")
         if (bodyStart == -1 || bodyEnd == -1) return originalXml
@@ -68,13 +128,110 @@ object DocxExporter {
         val insideBody = originalXml.substring(openTagEnd, bodyEnd)
 
         val sectPrRegex = Regex("<w:sectPr[\\s\\S]*?</w:sectPr>")
-        val preservedSectPr = sectPrRegex.find(insideBody)?.value ?: ""
-        val tblRegex = Regex("<w:tbl[\\s\\S]*?</w:tbl>")
-        val preservedTables = tblRegex.findAll(insideBody).take(1).joinToString("\n") { it.value }
+        val sectPrMatch = sectPrRegex.find(insideBody)
+        val preservedSectPr = sectPrMatch?.value ?: ""
+        val contentBeforeSect = if (sectPrMatch != null) insideBody.substring(0, sectPrMatch.range.first) else insideBody
+
+        val pRegex = Regex("<w:p[\\s>][\\s\\S]*?</w:p>")
+        val matches = pRegex.findAll(contentBeforeSect).toList()
+
+        val insertions = mutableMapOf<Int, StringBuilder>()
+        val matchedSectionIds = mutableSetOf<String>()
+
+        // Match document sections to existing template headings to keep template layout intact
+        matches.forEach { m ->
+            val plain = m.value.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim().lowercase()
+            if (plain.length !in 3..70) return@forEach
+            val matchedSec = sections.firstOrNull { sec ->
+                sec.id !in matchedSectionIds && isMatchingHeading(plain, sec.sectionTitle.lowercase(), sec.chapterGroup.lowercase())
+            }
+            if (matchedSec != null && matchedSec.content.isNotBlank()) {
+                val sb = insertions.getOrPut(m.range.last + 1) { StringBuilder() }
+                sb.append("\n")
+                sb.append(renderSectionContentOnly(matchedSec, hints))
+                matchedSectionIds += matchedSec.id
+            }
+        }
+
+        // If at least one heading matched inside the template, splice right underneath matching headings
+        val resultBody = if (insertions.isNotEmpty()) {
+            val built = StringBuilder()
+            var cursor = 0
+            insertions.toSortedMap().forEach { (pos, chunk) ->
+                built.append(contentBeforeSect.substring(cursor, pos))
+                built.append(chunk)
+                cursor = pos
+            }
+            built.append(contentBeforeSect.substring(cursor))
+
+            val remaining = sections.filter { it.id !in matchedSectionIds && it.content.isNotBlank() }
+            if (remaining.isNotEmpty()) {
+                remaining.forEach { sec ->
+                    built.append("\n")
+                    built.append(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), hints.halfPt, hints.fontName))
+                    built.append(renderSectionContentOnly(sec, hints))
+                }
+            }
+            if (references.isNotEmpty()) {
+                built.append("\n")
+                built.append(centeredPara("DAFTAR PUSTAKA", true, hints.halfPt + 2, hints.fontName, 160))
+                references.forEachIndexed { idx, ref ->
+                    val formatted = CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1)
+                    built.appendLine(hangingListPara(formatted, hints.halfPt, hints.fontName, hints.lineVal))
+                }
+            }
+            built.toString()
+        } else {
+            // Keep template tables & preamble intact and append formatted sections using template font/size
+            val tblRegex = Regex("<w:tbl[\\s\\S]*?</w:tbl>")
+            val preservedTables = tblRegex.findAll(contentBeforeSect).joinToString("\n") { it.value }
+            val generated = buildJournalSectionsXml(doc, sections, references, hints)
+            "$preservedTables\n$generated"
+        }
 
         val prefix = originalXml.substring(0, openTagEnd)
         val suffix = originalXml.substring(bodyEnd)
-        return "$prefix\n$preservedTables\n$generatedBodyXml\n$preservedSectPr\n$suffix"
+        return "$prefix\n$resultBody\n$preservedSectPr\n$suffix"
+    }
+
+    private fun isMatchingHeading(templateHeading: String, sectionTitle: String, chapterGroup: String): Boolean {
+        val keywords = listOf("abstrak", "abstract", "pendahuluan", "introduction", "metode", "method", "hasil", "pembahasan", "results", "discussion", "kesimpulan", "conclusion", "penelitian terdahulu", "saran")
+        return keywords.any { kw ->
+            templateHeading.contains(kw) && (sectionTitle.contains(kw) || chapterGroup.contains(kw))
+        }
+    }
+
+    private fun renderSectionContentOnly(sec: DocumentSection, hints: TemplateFormatHints): String = buildString {
+        AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+            when (block) {
+                is AcademicBlock.Subheading -> appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), hints.halfPt, hints.fontName))
+                is AcademicBlock.ListItem -> appendLine(hangingListPara("${block.marker} ${block.text}", hints.halfPt, hints.fontName, hints.lineVal))
+                is AcademicBlock.Paragraph -> appendLine(bodyPara(block.text, hints.halfPt, hints.fontName, hints.lineVal))
+            }
+        }
+    }
+
+    private fun buildJournalSectionsXml(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>,
+        hints: TemplateFormatHints
+    ): String = buildString {
+        appendLine(centeredPara(doc.title, true, hints.halfPt + 4, hints.fontName, 120))
+        if (doc.authorName.isNotBlank()) {
+            val meta = listOf(doc.authorName, doc.campusName).filter { it.isNotBlank() }.joinToString(" — ")
+            appendLine(centeredPara(meta, false, hints.halfPt, hints.fontName, 180))
+        }
+        sections.forEach { sec ->
+            appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), hints.halfPt, hints.fontName))
+            append(renderSectionContentOnly(sec, hints))
+        }
+        if (references.isNotEmpty()) {
+            appendLine(centeredPara("DAFTAR PUSTAKA", true, hints.halfPt + 2, hints.fontName, 160))
+            references.forEachIndexed { idx, ref ->
+                appendLine(hangingListPara(CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1), hints.halfPt, hints.fontName, hints.lineVal))
+            }
+        }
     }
 
     private fun createFreshDocx(
@@ -91,6 +248,7 @@ object DocxExporter {
             """<w:cols w:num="2" w:space="567"/>"""
         } else ""
 
+        // Standard A4 paper: 21 cm × 29.7 cm = 11906 × 16838 twips
         val sectPr = """
             <w:sectPr>
               <w:pgSz w:w="11906" w:h="16838"/>
@@ -118,7 +276,7 @@ object DocxExporter {
         val stylesXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
-    <w:rPrDefault><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font" w:cs="$font"/><w:sz w:val="$halfPt"/><w:szCs w:val="$halfPt"/></w:rPr></w:rPrDefault>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font" w:cs="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:szCs w:val="$halfPt"/></w:rPr></w:rPrDefault>
     <w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="$lineVal" w:lineRule="auto"/></w:pPr></w:pPrDefault>
   </w:docDefaults>
 </w:styles>"""
@@ -250,19 +408,19 @@ object DocxExporter {
     }
 
     private fun centeredPara(text: String, bold: Boolean, halfPt: Int, font: String, spaceAfter: Int): String =
-        """<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="$spaceAfter"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="$spaceAfter"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun leftBoldHeadingPara(text: String, halfPt: Int, font: String): String =
-        """<w:p><w:pPr><w:jc w:val="left"/><w:ind w:firstLine="0"/><w:spacing w:before="160" w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="left"/><w:ind w:firstLine="0"/><w:spacing w:before="160" w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun bodyPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
-        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:firstLine="720"/><w:spacing w:after="100" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:firstLine="720"/><w:spacing w:after="100" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun hangingListPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
-        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="720" w:hanging="360"/><w:spacing w:after="80" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="720" w:hanging="360"/><w:spacing w:after="80" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun tocLinePara(text: String, halfPt: Int, font: String): String =
-        """<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun pageBreakPara(): String =
         """<w:p><w:r><w:br w:type="page"/></w:r></w:p>"""

@@ -114,6 +114,10 @@ fun DocumentSetupScreen(
     var customTemplateAttached by remember { mutableStateOf(existingDoc?.customTemplateAttached ?: false) }
     var customTemplateName by remember { mutableStateOf(existingDoc?.customTemplateName.orEmpty()) }
     var journalColumns by remember { mutableLongStateOf(existingDoc?.journalColumns ?: 1L) }
+    var marginTopText by remember { mutableStateOf((existingDoc?.marginTopCm ?: 4.0).toString()) }
+    var marginLeftText by remember { mutableStateOf((existingDoc?.marginLeftCm ?: 3.0).toString()) }
+    var marginRightText by remember { mutableStateOf((existingDoc?.marginRightCm ?: 3.0).toString()) }
+    var marginBottomText by remember { mutableStateOf((existingDoc?.marginBottomCm ?: 3.0).toString()) }
 
     val logoPreviewBitmap = remember(logoLocalPath) {
         logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
@@ -367,6 +371,71 @@ fun DocumentSetupScreen(
                     }
                 }
 
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Kertas & Margin (cm)", style = MaterialTheme.typography.labelLarge, color = InkDarkTeal)
+                    if (docType != DocumentType.JURNAL) {
+                        OutlinedButton(
+                            onClick = {
+                                marginTopText = "4.0"
+                                marginLeftText = "3.0"
+                                marginRightText = "3.0"
+                                marginBottomText = "3.0"
+                            },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Reset 4-3-3-3", color = InkDarkTeal)
+                        }
+                    }
+                }
+                Text(
+                    text = if (docType == DocumentType.JURNAL) {
+                        "Ukuran kertas & margin mengikuti template jurnal asli bila diunggah (bawaan: A4 21 × 29,7 cm)."
+                    } else {
+                        "Ukuran kertas: A4 (21 × 29,7 cm). Standar makalah: atas 4 cm, kiri 3 cm, kanan 3 cm, bawah 3 cm."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMutedTeal
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = marginTopText,
+                        onValueChange = { marginTopText = it },
+                        label = { Text("Atas") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = marginLeftText,
+                        onValueChange = { marginLeftText = it },
+                        label = { Text("Kiri") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = marginRightText,
+                        onValueChange = { marginRightText = it },
+                        label = { Text("Kanan") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = marginBottomText,
+                        onValueChange = { marginBottomText = it },
+                        label = { Text("Bawah") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).height(48.dp)) {
@@ -394,10 +463,10 @@ fun DocumentSetupScreen(
                                 journalColumns = journalColumns,
                                 customTemplateAttached = customTemplateAttached,
                                 customTemplateName = customTemplateName,
-                                marginTopCm = preset.marginTopCm,
-                                marginLeftCm = preset.marginLeftCm,
-                                marginRightCm = preset.marginRightCm,
-                                marginBottomCm = preset.marginBottomCm,
+                                marginTopCm = marginTopText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginTopCm,
+                                marginLeftCm = marginLeftText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginLeftCm,
+                                marginRightCm = marginRightText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginRightCm,
+                                marginBottomCm = marginBottomText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginBottomCm,
                                 fontName = preset.fontName,
                                 fontSizePt = preset.fontSizePt,
                                 lineSpacing = preset.lineSpacing,

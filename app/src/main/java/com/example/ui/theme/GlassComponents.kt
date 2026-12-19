@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +44,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private val FrostedLightColorScheme = lightColorScheme(
+    primary = DockActivePill,
+    onPrimary = Color.White,
+    primaryContainer = MintSoftBadge,
+    onPrimaryContainer = Color.Black,
+    secondary = DockActivePill,
+    onSecondary = Color.White,
+    secondaryContainer = MintSoftBadge,
+    onSecondaryContainer = Color.Black,
+    background = FrostedMintSurface,
+    onBackground = Color.Black,
+    surface = FrostedMintElevated,
+    onSurface = Color.Black,
+    surfaceVariant = Color(0xFFDDE7E3),
+    onSurfaceVariant = Color(0xFF1F2937),
+    outline = Color(0xFF374151),
+    outlineVariant = Color(0xFF9CA3AF),
+    error = CoralInk,
+    onError = Color.White
+)
 
 data class DockDestination(
     val route: String,
@@ -75,13 +99,18 @@ fun FrostedLightCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = FrostedMintSurface.copy(alpha = 0.96f),
+        contentColor = Color.Black,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
         shadowElevation = 6.dp
     ) {
-        Column(
-            modifier = Modifier.padding(padding),
-            content = content
-        )
+        MaterialTheme(colorScheme = FrostedLightColorScheme) {
+            CompositionLocalProvider(LocalContentColor provides Color.Black) {
+                Column(
+                    modifier = Modifier.padding(padding),
+                    content = content
+                )
+            }
+        }
     }
 }
 

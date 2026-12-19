@@ -95,20 +95,48 @@ object PdfExporter {
             y += extraAfter
         }
 
-        // Cover header
-        y += 80f
+        // Cover header with optional campus logo honoring size and position
+        val logoBitmap = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
+            val file = File(path)
+            if (file.exists()) runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull() else null
+        }
+        val logoPx = (doc.logoSizeCm.coerceIn(1.5, 5.5) * 28.35).toFloat()
+
+        fun drawCoverLogo() {
+            val bmp = logoBitmap ?: return
+            val aspect = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+            val drawW = if (aspect >= 1f) logoPx else logoPx * aspect
+            val drawH = if (aspect >= 1f) logoPx / aspect else logoPx
+            val left = (PAGE_W - drawW) / 2f
+            val dest = android.graphics.RectF(left, y, left + drawW, y + drawH)
+            canvas.drawBitmap(bmp, null, dest, null)
+            y += drawH + 22f
+        }
+
+        y += 64f
+        if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.ABOVE_TITLE) drawCoverLogo()
         canvas.drawText(doc.parsedDocType.label.uppercase(), PAGE_W / 2f, y, titlePaint)
-        y += 32f
+        y += 30f
         val coverTitle = doc.title.ifBlank { "Naskah Akademik" }
         coverTitle.chunked(42).forEach { chunk ->
             canvas.drawText(chunk.trim(), PAGE_W / 2f, y, titlePaint)
             y += 22f
         }
-        y += 36f
-        listOf(doc.authorName, if (doc.nim.isNotBlank()) "NIM: ${doc.nim}" else "", doc.courseName, doc.campusName, doc.year)
+        y += 18f
+        if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.BELOW_TITLE) drawCoverLogo()
+        y += 12f
+        listOf(doc.authorName, if (doc.nim.isNotBlank()) "NIM: ${doc.nim}" else "", doc.courseName, doc.lecturerName)
             .filter { it.isNotBlank() }
             .forEach {
                 canvas.drawText(it, PAGE_W / 2f, y, Paint(bodyPaint).apply { textAlign = Paint.Align.CENTER })
+                y += 20f
+            }
+        y += 10f
+        if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.BELOW_AUTHOR) drawCoverLogo()
+        listOf(doc.studyProgram, doc.faculty, doc.campusName, doc.year)
+            .filter { it.isNotBlank() }
+            .forEach {
+                canvas.drawText(it.uppercase(), PAGE_W / 2f, y, Paint(headingPaint).apply { textAlign = Paint.Align.CENTER })
                 y += 20f
             }
 

@@ -9,8 +9,8 @@ val TealBottom = Color(0xFF18312D)
 
 val FrostedMintSurface = Color(0xFFE8F0ED)
 val FrostedMintElevated = Color(0xFFF3F8F6)
-val InkDarkTeal = Color(0xFF0E2D29)
-val InkMutedTeal = Color(0xFF3C5E58)
+val InkDarkTeal = Color(0xFF000000)
+val InkMutedTeal = Color(0xFF1F2937)
 
 val GlassDarkPanel = Color(0xFF31504B)
 val GlassDarkPanelSubtle = Color(0xCC294742)

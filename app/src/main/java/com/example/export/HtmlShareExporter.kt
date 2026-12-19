@@ -23,7 +23,7 @@ object HtmlShareExporter {
             appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
             appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
             appendLine("""<title>${esc(doc.title)}</title>""")
-            appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#111}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}p{text-align:justify;text-indent:1.27cm}</style></head><body>""")
+            appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}p{text-align:justify;text-indent:1.27cm}</style></head><body>""")
             appendLine("""<h1>${esc(doc.title)}</h1>""")
             if (doc.authorName.isNotBlank()) {
                 appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) " (${esc(doc.nim)})" else ""}</p>""")
