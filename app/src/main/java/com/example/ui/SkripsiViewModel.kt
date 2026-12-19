@@ -176,11 +176,17 @@ class SkripsiViewModel(
     private var elicitPendingStyle: CitationStyle = CitationStyle.APA7
     private var elicitPendingDocType: DocumentType = DocumentType.MAKALAH
 
+    private val _isUnlimitedWordQuota = MutableStateFlow(false)
+    fun setUnlimitedWordQuota(unlimited: Boolean) {
+        _isUnlimitedWordQuota.value = unlimited
+    }
+
     val wordUsageState: StateFlow<WordUsageSnapshot> =
         (wordUsageManager?.snapshotFlow ?: flowOf(WordUsageSnapshot()))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), WordUsageSnapshot())
 
     fun checkAndResetExpiredWordUsage() {
+        if (_isUnlimitedWordQuota.value) return
         val mgr = wordUsageManager ?: return
         viewModelScope.launch {
             if (mgr.resetIfExpired()) {
@@ -190,6 +196,7 @@ class SkripsiViewModel(
     }
 
     private suspend fun checkAiWordQuotaBeforeRun(): Boolean {
+        if (_isUnlimitedWordQuota.value) return true
         val mgr = wordUsageManager ?: return true
         val snap = mgr.getOrResetSnapshot()
         if (snap.isLimitReached()) {
@@ -200,6 +207,7 @@ class SkripsiViewModel(
     }
 
     private suspend fun recordAiWords(text: String) {
+        if (_isUnlimitedWordQuota.value) return
         val mgr = wordUsageManager ?: return
         val words = WordUsageManager.countWords(text)
         if (words > 0L) mgr.recordWords(words)

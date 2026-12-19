@@ -67,7 +67,8 @@ fun EditorScreen(
     onOpenSettings: () -> Unit,
     onOpenExportPreview: () -> Unit,
     onGoDashboard: () -> Unit,
-    wordUsage: WordUsageSnapshot = WordUsageSnapshot()
+    wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
+    isUnlimitedWordQuota: Boolean = false
 ) {
     if (activeDoc == null) {
         Column(
@@ -113,7 +114,7 @@ fun EditorScreen(
                     Text(activeDoc.title, style = MaterialTheme.typography.titleLarge, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${activeDoc.parsedDocType.shortLabel} · ${references.size} referensi · ${activeDoc.wordCount} kata", style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
                     Spacer(Modifier.height(4.dp))
-                    WordUsageCompactPill(snapshot = wordUsage)
+                    WordUsageCompactPill(snapshot = wordUsage, isUnlimited = isUnlimitedWordQuota)
                 }
                 IconButton(onClick = onOpenSettings) {
                     Icon(Icons.Rounded.Settings, contentDescription = "Pengaturan Naskah", tint = MintGlow)

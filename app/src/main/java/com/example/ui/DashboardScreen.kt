@@ -337,6 +337,7 @@ fun DashboardScreen(
         item {
             WordUsageCard(
                 snapshot = wordUsage,
+                isUnlimited = isAdmin,
                 onExpiredReset = onCheckWordUsageReset
             )
         }

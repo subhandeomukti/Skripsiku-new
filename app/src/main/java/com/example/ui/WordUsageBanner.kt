@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
@@ -45,8 +46,49 @@ import java.util.Locale
 fun WordUsageCard(
     snapshot: WordUsageSnapshot,
     modifier: Modifier = Modifier,
+    isUnlimited: Boolean = false,
     onExpiredReset: () -> Unit = {}
 ) {
+    if (isUnlimited) {
+        GlassDarkCard(modifier = modifier, padding = 12.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AllInclusive,
+                    contentDescription = "Kuota Kata AI Tidak Terbatas",
+                    tint = MintGlow,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Kuota Kata AI: Tidak Terbatas",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextOnDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Akses Admin & Pencipta Aplikasi",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MintGlow,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                StatusPill(
+                    text = "Tanpa Batas",
+                    containerColor = MintGlow,
+                    contentColor = InkDarkTeal
+                )
+            }
+        }
+        return
+    }
+
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(snapshot.windowStartMillis, snapshot.usedWords) {
         while (true) {
@@ -114,8 +156,36 @@ fun WordUsageCard(
 @Composable
 fun WordUsageCompactPill(
     snapshot: WordUsageSnapshot,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isUnlimited: Boolean = false
 ) {
+    if (isUnlimited) {
+        Surface(
+            color = MintGlow.copy(alpha = 0.2f),
+            shape = RoundedCornerShape(50),
+            modifier = modifier
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
+                Spacer(Modifier.size(6.dp))
+                Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = MintGlow, modifier = Modifier.size(14.dp))
+                Text(
+                    text = "Kuota AI: Tanpa Batas",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MintGlow,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.size(8.dp))
+            }
+        }
+        return
+    }
+
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(snapshot.windowStartMillis, snapshot.usedWords) {
         while (true) {

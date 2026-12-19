@@ -370,6 +370,7 @@ private fun AuthenticatedSkripsiApp(
     var showPrayerScreen by remember { mutableStateOf(false) }
     var showElicitScreen by remember { mutableStateOf(false) }
     LaunchedEffect(isAdmin) {
+        viewModel.setUnlimitedWordQuota(isAdmin)
         if (!isAdmin) showAdminScreen = false
     }
 
@@ -611,6 +612,7 @@ private fun AuthenticatedSkripsiApp(
                             ElicitAutoWriterScreen(
                                 state = elicitState,
                                 wordUsage = wordUsage,
+                                isUnlimitedWordQuota = isAdmin,
                                 defaultCampus = profile?.university.orEmpty(),
                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst ->
                                     viewModel.handleElicitPrompt(
@@ -706,7 +708,8 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenSettings = { editingSetupDoc = activeDoc },
                                     onOpenExportPreview = { currentTab = TAB_EXPORT },
                                     onGoDashboard = { currentTab = TAB_HOME },
-                                    wordUsage = wordUsage
+                                    wordUsage = wordUsage,
+                                    isUnlimitedWordQuota = isAdmin
                                 )
                                 TAB_RESEARCH -> ResearchScreen(
                                     activeDoc = activeDoc,

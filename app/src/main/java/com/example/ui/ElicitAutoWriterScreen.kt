@@ -87,6 +87,7 @@ import com.example.ui.theme.TextOnDark
 fun ElicitAutoWriterScreen(
     state: ElicitPipelineState,
     wordUsage: WordUsageSnapshot,
+    isUnlimitedWordQuota: Boolean = false,
     defaultCampus: String,
     onSendPrompt: (
         prompt: String,
@@ -186,7 +187,11 @@ fun ElicitAutoWriterScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                WordUsageCompactPill(snapshot = wordUsage, modifier = Modifier.padding(top = 2.dp))
+                WordUsageCompactPill(
+                    snapshot = wordUsage,
+                    isUnlimited = isUnlimitedWordQuota,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
             }
             if (state.stage != ElicitStage.IDLE) {
                 IconButton(onClick = onReset, modifier = Modifier.testTag("elicit_new_chat_button")) {
