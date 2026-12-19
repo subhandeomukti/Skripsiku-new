@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -64,11 +65,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
 import com.example.data.network.AcademicSourceFilter
@@ -88,6 +93,7 @@ fun ElicitAutoWriterScreen(
     state: ElicitPipelineState,
     wordUsage: WordUsageSnapshot,
     isUnlimitedWordQuota: Boolean = false,
+    defaultIazJournalMode: Boolean = false,
     defaultCampus: String,
     onSendPrompt: (
         prompt: String,
@@ -133,11 +139,21 @@ fun ElicitAutoWriterScreen(
     BackHandler { onBack() }
 
     var promptInput by remember { mutableStateOf("") }
-    var docType by remember { mutableStateOf(DocumentType.MAKALAH) }
+    var docType by remember(defaultIazJournalMode) {
+        mutableStateOf(if (defaultIazJournalMode) DocumentType.JURNAL else DocumentType.MAKALAH)
+    }
     var sourceFilter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
-    var refCount by remember { mutableIntStateOf(8) }
-    var citationStyle by remember { mutableStateOf(CitationStyle.APA7) }
+    var refCount by remember(defaultIazJournalMode) { mutableIntStateOf(if (defaultIazJournalMode) 10 else 8) }
+    var citationStyle by remember(defaultIazJournalMode) { mutableStateOf(CitationStyle.APA7) }
     var reviewFirst by remember { mutableStateOf(false) }
+
+    val effectiveCampus = if (docType == DocumentType.JURNAL && defaultCampus.isBlank()) {
+        BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+    } else if (defaultIazJournalMode) {
+        BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+    } else {
+        defaultCampus
+    }
 
     val listState = rememberLazyListState()
     LaunchedEffect(state.messages.size, state.agentSteps.size, state.stage) {
@@ -154,12 +170,20 @@ fun ElicitAutoWriterScreen(
         selectedLabelColor = InkDarkTeal
     )
 
-    val quickPrompts = remember {
-        listOf(
-            "Buatkan saya makalah yang berjudul pengaruh AI di era mahasiswa",
-            "Buatkan artikel jurnal tentang literasi digital mahasiswa Indonesia",
-            "Buatkan makalah dampak media sosial terhadap kesehatan mental remaja"
-        )
+    val quickPrompts = remember(defaultIazJournalMode, docType) {
+        if (defaultIazJournalMode || docType == DocumentType.JURNAL) {
+            listOf(
+                "Buatkan artikel jurnal hukum ekonomi syariah tentang transaksi paylater di kalangan mahasiswa",
+                "Buatkan artikel jurnal fikih kontemporer tentang akad murabahah pada perbankan syariah",
+                "Buatkan artikel jurnal tentang literasi keuangan syariah mahasiswa Indonesia"
+            )
+        } else {
+            listOf(
+                "Buatkan saya makalah yang berjudul pengaruh AI di era mahasiswa",
+                "Buatkan artikel jurnal tentang literasi digital mahasiswa Indonesia",
+                "Buatkan makalah dampak media sosial terhadap kesehatan mental remaja"
+            )
+        }
     }
 
     Column(
@@ -237,9 +261,20 @@ fun ElicitAutoWriterScreen(
                             listOf(DocumentType.MAKALAH, DocumentType.JURNAL).forEach { t ->
                                 FilterChip(
                                     selected = docType == t,
-                                    onClick = { docType = t },
+                                    onClick = {
+                                        docType = t
+                                        if (t == DocumentType.JURNAL) {
+                                            citationStyle = CitationStyle.APA7
+                                            if (refCount < 10) refCount = 10
+                                        }
+                                    },
                                     colors = chipColors,
-                                    label = { Text(if (t == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else "Artikel Jurnal", maxLines = 1) }
+                                    label = {
+                                        Text(
+                                            text = if (t == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else "Jurnal Baitul Hikmah (IAZ)",
+                                            maxLines = 1
+                                        )
+                                    }
                                 )
                             }
                             FilterChip(
@@ -248,6 +283,40 @@ fun ElicitAutoWriterScreen(
                                 colors = chipColors,
                                 label = { Text("Pilih Sumber Dulu", maxLines = 1) }
                             )
+                        }
+                        if (docType == DocumentType.JURNAL) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                color = Color.White.copy(alpha = 0.96f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
+                                        contentDescription = "Logo Jurnal Baitul Hikmah",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Khusus Institut KH Abu Zairi · Template Wajib",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF005C00)
+                                        )
+                                        Text(
+                                            text = "Jurnal Baitul Hikmah (E-ISSN/P-ISSN, Abstract EN & ID, APA 7 wajib, header ganda hijau, CC BY-NC-ND). Otomatis rapi siap ekspor PDF & DOCX.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.Black
+                                        )
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(
@@ -262,7 +331,7 @@ fun ElicitAutoWriterScreen(
                                     label = { Text(src.label, maxLines = 1) }
                                 )
                             }
-                            listOf(5, 8, 12).forEach { cnt ->
+                            listOf(5, 8, 10, 12).forEach { cnt ->
                                 FilterChip(
                                     selected = refCount == cnt,
                                     onClick = { refCount = cnt },
@@ -270,12 +339,21 @@ fun ElicitAutoWriterScreen(
                                     label = { Text("$cnt sumber", maxLines = 1) }
                                 )
                             }
-                            CitationStyle.entries.forEach { style ->
+                            if (docType != DocumentType.JURNAL) {
+                                CitationStyle.entries.forEach { style ->
+                                    FilterChip(
+                                        selected = citationStyle == style,
+                                        onClick = { citationStyle = style },
+                                        colors = chipColors,
+                                        label = { Text(style.label, maxLines = 1) }
+                                    )
+                                }
+                            } else {
                                 FilterChip(
-                                    selected = citationStyle == style,
-                                    onClick = { citationStyle = style },
+                                    selected = true,
+                                    onClick = {},
                                     colors = chipColors,
-                                    label = { Text(style.label, maxLines = 1) }
+                                    label = { Text("APA 7 (Wajib)", maxLines = 1) }
                                 )
                             }
                         }
@@ -294,7 +372,7 @@ fun ElicitAutoWriterScreen(
                                     .fillMaxWidth()
                                     .clickable {
                                         promptInput = sample
-                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, defaultCampus, reviewFirst)
+                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst)
                                     }
                             ) {
                                 Row(
@@ -392,6 +470,32 @@ fun ElicitAutoWriterScreen(
                                 modifier = Modifier.weight(1f).height(48.dp).testTag("elicit_open_editor_button")
                             ) {
                                 Text("Buka Editor", color = InkDarkTeal, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (msg.reportDocType == DocumentType.JURNAL && state.createdDocId.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Template Jurnal Baitul Hikmah (Institut KH Abu Zairi) siap diekspor:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF005C00)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = { onExportPdf(state.createdDocId) },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006B00), contentColor = Color.White),
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("elicit_export_iaz_pdf_button")
+                                ) {
+                                    Text("Ekspor PDF", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { onExportDocx(state.createdDocId) },
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("elicit_export_iaz_docx_button")
+                                ) {
+                                    Text("Ekspor DOCX", color = Color(0xFF005C00), fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
@@ -630,7 +734,7 @@ fun ElicitAutoWriterScreen(
 
         // Fixed bottom chat composer matching Elicit AI prompt / follow-up bar
         Surface(
-            color = Color(0xFF0A211E),
+            color = Color(0xE60F172A),
             shadowElevation = 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -687,7 +791,7 @@ fun ElicitAutoWriterScreen(
                             val clean = promptInput.trim()
                             if (clean.length >= 4) {
                                 promptInput = ""
-                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, defaultCampus, reviewFirst)
+                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst)
                             }
                         },
                         enabled = promptInput.trim().length >= 4,

@@ -33,6 +33,11 @@ object PdfExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.pdf")
 
+        // Template wajib Jurnal Baitul Hikmah — Institut KH Abu Zairi untuk semua Jurnal
+        if (doc.parsedDocType == DocumentType.JURNAL) {
+            return BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
+        }
+
         val pdf = PdfDocument()
         val marginL = (doc.marginLeftCm * 28.35).toFloat().coerceIn(48f, 120f)
         val marginR = (doc.marginRightCm * 28.35).toFloat().coerceIn(48f, 120f)

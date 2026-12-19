@@ -369,6 +369,7 @@ private fun AuthenticatedSkripsiApp(
     var showAdminScreen by remember { mutableStateOf(false) }
     var showPrayerScreen by remember { mutableStateOf(false) }
     var showElicitScreen by remember { mutableStateOf(false) }
+    var openElicitInIazMode by remember { mutableStateOf(false) }
     LaunchedEffect(isAdmin) {
         viewModel.setUnlimitedWordQuota(isAdmin)
         if (!isAdmin) showAdminScreen = false
@@ -457,7 +458,10 @@ private fun AuthenticatedSkripsiApp(
     } else if (showPrayerScreen) {
         BackHandler { showPrayerScreen = false }
     } else if (showElicitScreen) {
-        BackHandler { showElicitScreen = false }
+        BackHandler {
+            showElicitScreen = false
+            openElicitInIazMode = false
+        }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
     }
@@ -613,7 +617,12 @@ private fun AuthenticatedSkripsiApp(
                                 state = elicitState,
                                 wordUsage = wordUsage,
                                 isUnlimitedWordQuota = isAdmin,
-                                defaultCampus = profile?.university.orEmpty(),
+                                defaultIazJournalMode = openElicitInIazMode,
+                                defaultCampus = if (openElicitInIazMode) {
+                                    com.example.data.model.BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+                                } else {
+                                    profile?.university.orEmpty()
+                                },
                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst ->
                                     viewModel.handleElicitPrompt(
                                         rawPrompt = prompt,
@@ -662,7 +671,10 @@ private fun AuthenticatedSkripsiApp(
                                     currentTab = TAB_EDITOR
                                 },
                                 onNotify = { localSnackTrigger = it },
-                                onBack = { showElicitScreen = false }
+                                onBack = {
+                                    showElicitScreen = false
+                                    openElicitInIazMode = false
+                                }
                             )
                         } else {
                             when (currentTab) {
@@ -691,7 +703,15 @@ private fun AuthenticatedSkripsiApp(
                                     prayerSettings = prayerSettings,
                                     prayerSchedule = effectivePrayerSchedule,
                                     onOpenPrayer = { showPrayerScreen = true },
-                                    onOpenElicit = { showElicitScreen = true },
+                                    onOpenElicit = {
+                                        openElicitInIazMode = false
+                                        showElicitScreen = true
+                                    },
+                                    onOpenIazJournal = {
+                                        openElicitInIazMode = true
+                                        viewModel.resetElicitState()
+                                        showElicitScreen = true
+                                    },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )

@@ -53,10 +53,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.ai.ExtractedCoverMetadata
 import com.example.data.firebase.CloudFileInfo
 import com.example.data.model.AcademicDocument
+import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentType
 import com.example.data.model.LogoPosition
@@ -101,23 +105,36 @@ fun DocumentSetupScreen(
     var title by remember { mutableStateOf(existingDoc?.title.orEmpty()) }
     var courseName by remember { mutableStateOf(existingDoc?.courseName.orEmpty()) }
     var authorName by remember { mutableStateOf(existingDoc?.authorName.orEmpty()) }
+    var authorEmail by remember { mutableStateOf(existingDoc?.authorEmail.orEmpty()) }
     var nim by remember { mutableStateOf(existingDoc?.nim.orEmpty()) }
     var lecturerName by remember { mutableStateOf(existingDoc?.lecturerName.orEmpty()) }
     var studyProgram by remember { mutableStateOf(existingDoc?.studyProgram.orEmpty()) }
     var faculty by remember { mutableStateOf(existingDoc?.faculty.orEmpty()) }
-    var campusName by remember { mutableStateOf(existingDoc?.campusName.orEmpty()) }
+    var campusName by remember {
+        mutableStateOf(
+            existingDoc?.campusName?.ifBlank {
+                if (docType == DocumentType.JURNAL) BaitulHikmahJournalHelper.AFFILIATION_DEFAULT else ""
+            } ?: if (docType == DocumentType.JURNAL) BaitulHikmahJournalHelper.AFFILIATION_DEFAULT else ""
+        )
+    }
     var year by remember { mutableStateOf(existingDoc?.year.orEmpty().ifBlank { "2026" }) }
-    var campusTemplate by remember { mutableStateOf(existingDoc?.campusTemplate.orEmpty().ifBlank { "SN-Dikti" }) }
+    var campusTemplate by remember {
+        mutableStateOf(
+            existingDoc?.campusTemplate.orEmpty().ifBlank {
+                if (docType == DocumentType.JURNAL) BaitulHikmahJournalHelper.TEMPLATE_ID else "SN-Dikti"
+            }
+        )
+    }
     var logoPosition by remember { mutableStateOf(existingDoc?.parsedLogoPosition ?: LogoPosition.ABOVE_TITLE) }
     var logoSizeCm by remember { mutableDoubleStateOf(existingDoc?.logoSizeCm ?: 3.0) }
     var logoLocalPath by remember { mutableStateOf(existingDoc?.logoLocalPath.orEmpty()) }
     var customTemplateAttached by remember { mutableStateOf(existingDoc?.customTemplateAttached ?: false) }
     var customTemplateName by remember { mutableStateOf(existingDoc?.customTemplateName.orEmpty()) }
-    var journalColumns by remember { mutableLongStateOf(existingDoc?.journalColumns ?: 1L) }
-    var marginTopText by remember { mutableStateOf((existingDoc?.marginTopCm ?: 4.0).toString()) }
-    var marginLeftText by remember { mutableStateOf((existingDoc?.marginLeftCm ?: 3.0).toString()) }
-    var marginRightText by remember { mutableStateOf((existingDoc?.marginRightCm ?: 3.0).toString()) }
-    var marginBottomText by remember { mutableStateOf((existingDoc?.marginBottomCm ?: 3.0).toString()) }
+    var journalColumns by remember { mutableLongStateOf(if (docType == DocumentType.JURNAL) 1L else (existingDoc?.journalColumns ?: 1L)) }
+    var marginTopText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginTopCm ?: 4.0)).toString()) }
+    var marginLeftText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginLeftCm ?: 3.0)).toString()) }
+    var marginRightText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginRightCm ?: 3.0)).toString()) }
+    var marginBottomText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginBottomCm ?: 3.0)).toString()) }
 
     val logoPreviewBitmap = remember(logoLocalPath) {
         logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
@@ -171,6 +188,45 @@ fun DocumentSetupScreen(
                 color = TextOnDark
             )
             Text(text = docType.description, style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
+        }
+
+        if (docType == DocumentType.JURNAL) {
+            item {
+                FrostedLightCard(padding = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
+                            contentDescription = "Logo Jurnal Baitul Hikmah",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Template Wajib: Jurnal Baitul Hikmah",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF005C00)
+                            )
+                            Text(
+                                text = "Institut KH Abu Zairi, Bondowoso · E-ISSN/P-ISSN · Abstract EN & ID · Sitasi APA 7 · Target 5.000–7.000 kata",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Black
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { campusName = BaitulHikmahJournalHelper.AFFILIATION_DEFAULT },
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Gunakan Afiliasi Institut KH Abu Zairi", color = Color(0xFF005C00), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
 
         item {
@@ -307,10 +363,11 @@ fun DocumentSetupScreen(
                 }
                 if (docType == DocumentType.JURNAL) {
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = journalColumns == 1L, onClick = { journalColumns = 1L }, label = { Text("1 Kolom") })
-                        FilterChip(selected = journalColumns == 2L, onClick = { journalColumns = 2L }, label = { Text("2 Kolom") })
-                    }
+                    Text(
+                        text = "Tata letak 1 kolom A4 & sitasi APA 7 dikunci otomatis sesuai template wajib Jurnal Baitul Hikmah.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MintGlow
+                    )
                 }
             }
         }
@@ -323,6 +380,9 @@ fun DocumentSetupScreen(
                     SetupField("Dosen Pengampu", lecturerName) { lecturerName = it }
                 }
                 SetupField("Nama Mahasiswa / Penulis", authorName) { authorName = it }
+                if (docType == DocumentType.JURNAL) {
+                    SetupField("Email Korespondensi", authorEmail) { authorEmail = it }
+                }
                 SetupField("NIM", nim) { nim = it }
                 SetupField("Program Studi", studyProgram) { studyProgram = it }
                 SetupField("Fakultas", faculty) { faculty = it }
@@ -445,11 +505,12 @@ fun DocumentSetupScreen(
                         onClick = {
                             val preset = DefaultTemplates.campusPresets.firstOrNull { it.id == campusTemplate }
                                 ?: DefaultTemplates.campusPresets.first()
-                            val doc = (existingDoc ?: AcademicDocument()).copy(
+                            val rawDoc = (existingDoc ?: AcademicDocument()).copy(
                                 docType = docType.name,
                                 title = title.ifBlank { "Naskah ${docType.shortLabel}" },
                                 courseName = courseName,
                                 authorName = authorName,
+                                authorEmail = authorEmail,
                                 nim = nim,
                                 lecturerName = lecturerName,
                                 studyProgram = studyProgram,
@@ -472,6 +533,7 @@ fun DocumentSetupScreen(
                                 lineSpacing = preset.lineSpacing,
                                 targetWords = existingDoc?.targetWords ?: DefaultTemplates.defaultTargetWords(docType)
                             )
+                            val doc = BaitulHikmahJournalHelper.enforceDefaults(rawDoc, authorEmail)
                             onSubmit(doc)
                         },
                         shape = CircleShape,

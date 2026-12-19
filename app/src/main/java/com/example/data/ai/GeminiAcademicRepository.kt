@@ -187,7 +187,51 @@ class GeminiAcademicRepository {
         val refCountNote = if (references.isNotEmpty()) "${references.size} artikel penelitian" else "literatur akademik yang tersedia"
 
         val lowerTitle = section.sectionTitle.lowercase()
-        val sectionSpecificGuidance = when {
+        val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
+        val sectionSpecificGuidance = if (isJournal) {
+            when {
+                lowerTitle.contains("abstrak") || lowerTitle.contains("abstract") -> """
+                    - WAJIB mengikuti format dwibahasa resmi Jurnal Baitul Hikmah (Institut KH Abu Zairi) dengan urutan PERSIS seperti berikut:
+                      Abstract:
+                      [1 paragraf bahasa Inggris akademik formal, maksimal 250 kata, memuat purpose of research, issue/problem, method, dan result of research]
+
+                      Keywords: keyword 1, keyword 2, keyword 3, keyword 4
+
+                      Abstrak:
+                      [1 paragraf Bahasa Indonesia baku EYD V, maksimal 250 kata, memuat tujuan penelitian, rumusan masalah, metode penelitian, dan hasil penelitian]
+
+                      Kata Kunci: kata kunci 1, kata kunci 2, kata kunci 3, kata kunci 4
+                    - Pilih 3–5 kata atau frase paling relevan untuk Keywords dan Kata Kunci.
+                    - Jangan menambah subjudul lain, simbol Markdown (** / ###), atau kalimat pengantar di luar format di atas.
+                """.trimIndent()
+                lowerTitle.contains("pendahuluan") -> """
+                    - Tulis Pendahuluan artikel Jurnal Baitul Hikmah secara jelas dan padat (4–6 paragraf substansial):
+                      1. Latar belakang masalah & konteks isu terkini.
+                      2. Permasalahan yang dikaji dan tujuan penelitian secara eksplisit.
+                      3. Tinjauan penelitian terdahulu dari sumber primer/jurnal relevan (gunakan HANYA daftar referensi terverifikasi di atas dengan sitasi APA!).
+                      4. Penegasan kesenjangan penelitian (research gap), urgensi, dan kebaruan (novelty).
+                """.trimIndent()
+                lowerTitle.contains("metode") -> """
+                    - Tulis bagian Metode Penelitian secara sistematis sebagai bab tersendiri (2–4 paragraf substansial) sesuai standar Jurnal Baitul Hikmah (Abu Zairi College of Sharia Sciences):
+                      * Jelaskan jenis penelitian (penelitian hukum normatif/yuridis-normatif atau kajian pustaka syariah, atau penelitian empiris/lapangan sesuai topik).
+                      * Sebutkan metode pendekatan (misalnya pendekatan perundang-undangan, konseptual, kasus, historis, atau komparatif; atau studi dokumen & lapangan).
+                      * Jelaskan sumber bahan hukum/data (primer, sekunder, tersier), teknik pengumpulan, serta metode analisis data/bahan hukum.
+                """.trimIndent()
+                lowerTitle.contains("hasil") || lowerTitle.contains("pembahasan") -> """
+                    - Tulis bagian Hasil dan Pembahasan secara ilmiah, analitis, kritis, dan deskriptif (minimal 5–7 paragraf substansial, boleh dipecah menjadi subjudul 1., 2., 3. mengikuti urutan permasalahan!).
+                    - Elaborasi teori yang relevan dan penelitian terdahulu dari daftar referensi terverifikasi dengan sitasi APA wajib: (Penulis, Tahun) atau (Penulis & Penulis, Tahun).
+                    - Jika menampilkan ringkasan data/perbandingan, boleh sertakan 1 tabel teks rapi dengan judul "Table 1. Judul Tabel" dan baris "Sumber: ..." di bawahnya, lalu diikuti ulasan analisis peneliti.
+                    - Jangan mengarang pasal, ayat, penulis, tahun, atau DOI fiktif.
+                """.trimIndent()
+                lowerTitle.contains("kesimpulan") -> """
+                    - Tulis Kesimpulan sesuai standar Jurnal Baitul Hikmah (1–3 paragraf padat atau poin 1., 2., 3.):
+                      * Memuat intisari penelitian sekaligus jawaban langsung atas urutan permasalahan dan relevan dengan tujuan.
+                      * TIDAK BOLEH memunculkan pembahasan baru atau sitasi baru yang belum dibahas pada Hasil dan Pembahasan.
+                      * Boleh diakhiri rekomendasi ringkas penulis jika relevan.
+                """.trimIndent()
+                else -> "- Susun bagian ini sesuai gaya selingkung resmi Jurnal Baitul Hikmah (Institut KH Abu Zairi) dengan sitasi APA wajib."
+            }
+        } else when {
             lowerTitle.contains("kata pengantar") -> """
                 - Tulis Kata Pengantar memakai gaya bahasa mahasiswa Indonesia yang alami, jujur, sederhana, sopan, dan hangat (sudut pandang "saya") dengan PERSIS 3 paragraf singkat seperti contoh ini:
                   * Paragraf 1: "Puji syukur saya panjatkan kepada Tuhan Yang Maha Esa karena atas rahmat-Nya makalah ini dapat saya selesaikan." Lalu jelaskan secara singkat mengapa saya memilih topik "${doc.title}" dan apa yang ingin saya pahami melalui makalah ini.
@@ -242,12 +286,17 @@ class GeminiAcademicRepository {
             else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah."
         }
 
+        val journalHeaderNote = if (isJournal) {
+            "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA (American Psychological Association)."
+        } else ""
+
         val prompt = """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
+            $journalHeaderNote
             Ketentuan wajib:
             - Bahasa Indonesia baku sesuai EYD V, alami, runtut, dan tanpa frasa klise AI.
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
-            - Gunakan sitasi ${doc.parsedCitationStyle.label} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
+            - Gunakan sitasi ${if (isJournal) "APA 7 (Wajib Jurnal Baitul Hikmah)" else doc.parsedCitationStyle.label} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
             $refContext
             $sectionSpecificGuidance
             - Jika ada kutipan langsung, sertakan nomor halaman asli bila tersedia; bila belum tersedia, beri catatan bahwa halaman belum tersedia pada metadata sumber.

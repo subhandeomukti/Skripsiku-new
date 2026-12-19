@@ -277,9 +277,15 @@ class SkripsiViewModel(
     fun createNewDocument(doc: AcademicDocument, onCreated: () -> Unit) {
         viewModelScope.launch {
             runCatching {
-                val docId = repository.createDocumentWithSections(currentUserId, doc)
+                val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
+                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+                val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 _selectedDocId.value = docId
-                _bannerMessage.value = "Naskah ${doc.parsedDocType.shortLabel} berhasil dibuat."
+                _bannerMessage.value = if (normalized.parsedDocType == DocumentType.JURNAL) {
+                    "Jurnal Baitul Hikmah (Institut KH Abu Zairi) berhasil dibuat."
+                } else {
+                    "Naskah ${normalized.parsedDocType.shortLabel} berhasil dibuat."
+                }
                 onCreated()
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal membuat naskah.") }
         }
@@ -288,7 +294,9 @@ class SkripsiViewModel(
     fun updateDocumentMetadata(doc: AcademicDocument) {
         viewModelScope.launch {
             runCatching {
-                repository.updateDocumentMetadata(currentUserId, doc)
+                val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
+                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+                repository.updateDocumentMetadata(currentUserId, normalized)
                 _bannerMessage.value = "Pengaturan dokumen disimpan."
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal menyimpan pengaturan.") }
         }
@@ -622,7 +630,17 @@ class SkripsiViewModel(
 
             val batches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
-            val docTypeLabel = if (parsed.detectedDocType == DocumentType.MAKALAH) "makalah (tanpa Abstrak)" else "artikel jurnal"
+            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL) CitationStyle.APA7 else citationStyle
+            val docTypeLabel = if (parsed.detectedDocType == DocumentType.MAKALAH) {
+                "makalah (tanpa Abstrak)"
+            } else {
+                "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
+            }
+            val layoutNote = if (parsed.detectedDocType == DocumentType.JURNAL) {
+                "Template wajib Jurnal Baitul Hikmah · APA 7 · Abstract EN/ID"
+            } else {
+                "Bahasa baku EYD V · Format A4 (4-3-3-3 cm)"
+            }
 
             val initialSteps = listOf(
                 ElicitAgentStep(
@@ -646,7 +664,7 @@ class SkripsiViewModel(
                 ElicitAgentStep(
                     id = "write",
                     title = "Merangkai laporan dengan sitasi sumber",
-                    detail = "Bahasa baku EYD V · Format A4 (4-3-3-3 cm)",
+                    detail = layoutNote,
                     status = ElicitStepStatus.PENDING
                 )
             )
@@ -656,7 +674,7 @@ class SkripsiViewModel(
                 rawPrompt = trimmed,
                 cleanTitle = parsed.cleanTitle,
                 docType = parsed.detectedDocType,
-                citationStyle = citationStyle,
+                citationStyle = effectiveCitationStyle,
                 keywordsUsed = keywords,
                 searchBatches = batches,
                 totalSearches = batches.size,
@@ -796,11 +814,16 @@ class SkripsiViewModel(
         chosenResults: List<AcademicSearchResult>
     ) {
         val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
+        val isJournal = docType == DocumentType.JURNAL
         _elicitState.value = _elicitState.value.copy(
             stage = ElicitStage.CREATING_DOC,
             foundResults = chosenResults,
             selectedKeys = selectedKeys,
-            statusText = "Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
+            statusText = if (isJournal) {
+                "Menyiapkan Template Wajib Jurnal Baitul Hikmah (Institut KH Abu Zairi)..."
+            } else {
+                "Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
+            }
         )
         updateElicitStep(
             stepId = "screen",
@@ -809,10 +832,11 @@ class SkripsiViewModel(
         )
 
         val profile = (profileState.value as? UiState.Success)?.data
-        val newDoc = AcademicDocument(
+        val rawNewDoc = AcademicDocument(
             docType = docType.name,
             title = cleanTitle,
             authorName = profile?.displayName.orEmpty(),
+            authorEmail = profile?.email.orEmpty(),
             nim = profile?.nim.orEmpty(),
             studyProgram = profile?.studyProgram.orEmpty(),
             campusName = campusName.trim().ifBlank { profile?.university.orEmpty() },
@@ -821,7 +845,11 @@ class SkripsiViewModel(
             marginLeftCm = 3.0,
             marginRightCm = 3.0,
             marginBottomCm = 3.0,
-            targetWords = if (docType == DocumentType.JURNAL) 3500L else 2800L
+            targetWords = if (isJournal) 5000L else 2800L
+        )
+        val newDoc = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(
+            doc = rawNewDoc,
+            fallbackEmail = profile?.email.orEmpty()
         )
         val docId = repository.createDocumentWithSections(currentUserId, newDoc)
         val createdDoc = newDoc.copy(id = docId)

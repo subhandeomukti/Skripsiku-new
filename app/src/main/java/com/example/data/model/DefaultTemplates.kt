@@ -19,6 +19,17 @@ data class SectionTemplate(
 
 object DefaultTemplates {
     val campusPresets: List<CampusPreset> = listOf(
+        CampusPreset(
+            id = BaitulHikmahJournalHelper.TEMPLATE_ID,
+            name = "Jurnal Baitul Hikmah — Institut KH Abu Zairi",
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Book Antiqua",
+            fontSizePt = 11L,
+            lineSpacing = 1.15
+        ),
         CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UGM", "Universitas Gadjah Mada", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 2.0),
@@ -38,12 +49,13 @@ object DefaultTemplates {
             SectionTemplate("BAB III PENUTUP", "3.1 Kesimpulan"),
             SectionTemplate("BAB III PENUTUP", "3.2 Saran")
         )
+        // Struktur wajib Jurnal Baitul Hikmah — Institut KH Abu Zairi (Bondowoso)
         DocumentType.JURNAL -> listOf(
-            SectionTemplate("ABSTRAK", "Abstrak dan Kata Kunci"),
+            SectionTemplate("ABSTRAK", "Abstract & Abstrak"),
             SectionTemplate("PENDAHULUAN", "Pendahuluan"),
             SectionTemplate("METODE PENELITIAN", "Metode Penelitian"),
             SectionTemplate("HASIL DAN PEMBAHASAN", "Hasil dan Pembahasan"),
-            SectionTemplate("KESIMPULAN DAN SARAN", "Kesimpulan dan Saran")
+            SectionTemplate("KESIMPULAN", "Kesimpulan")
         )
         DocumentType.SKRIPSI -> listOf(
             SectionTemplate("AWAL", "Abstrak"),
@@ -67,7 +79,7 @@ object DefaultTemplates {
 
     fun defaultTargetWords(docType: DocumentType): Long = when (docType) {
         DocumentType.MAKALAH -> 2500L
-        DocumentType.JURNAL -> 4000L
+        DocumentType.JURNAL -> BaitulHikmahJournalHelper.TARGET_WORDS_MIN
         DocumentType.SKRIPSI -> 12000L
     }
 }

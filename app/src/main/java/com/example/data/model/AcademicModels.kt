@@ -13,7 +13,7 @@ enum class DocumentType(val label: String, val shortLabel: String, val descripti
     JURNAL(
         label = "Artikel Jurnal Ilmiah",
         shortLabel = "Jurnal",
-        description = "Abstrak · Metode · Hasil · Template 1/2 Kolom"
+        description = "Wajib Template Jurnal Baitul Hikmah · Institut KH Abu Zairi · APA"
     ),
     SKRIPSI(
         label = "Skripsi Lengkap",
@@ -74,6 +74,7 @@ data class AcademicDocument(
     val subtitle: String = "",
     val courseName: String = "",
     val authorName: String = "",
+    val authorEmail: String = "",
     val nim: String = "",
     val lecturerName: String = "",
     val studyProgram: String = "",

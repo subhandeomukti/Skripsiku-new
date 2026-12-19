@@ -2,6 +2,8 @@ package com.example.export
 
 import android.content.Context
 import com.example.data.model.AcademicDocument
+import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.MakalahStructureHelper
@@ -21,87 +23,137 @@ object HtmlShareExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.html")
 
-        val html = buildString {
+        val html = if (doc.parsedDocType == DocumentType.JURNAL) {
+            buildBaitulHikmahHtml(doc, sections, references)
+        } else {
+            buildStandardHtml(doc, sections, references)
+        }
+        outFile.writeText(html, Charsets.UTF_8)
+        return outFile
+    }
+
+    private fun buildBaitulHikmahHtml(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): String {
+        val norm = BaitulHikmahJournalHelper.enforceDefaults(doc)
+        val author = norm.authorName.trim().ifBlank { "Nama Penulis" }
+        val affiliation = norm.campusName.trim().ifBlank { BaitulHikmahJournalHelper.AFFILIATION_DEFAULT }
+        val email = norm.authorEmail.trim().ifBlank { BaitulHikmahJournalHelper.EMAIL_PLACEHOLDER }
+        val abstractSec = sections.firstOrNull { BaitulHikmahJournalHelper.isAbstractSection(it) }
+        val absParts = BaitulHikmahJournalHelper.parseAbstractParts(abstractSec?.content.orEmpty())
+        val bodySections = sections.filterNot { BaitulHikmahJournalHelper.isAbstractSection(it) }
+
+        return buildString {
             appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
             appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
-            appendLine("""<title>${esc(doc.title)}</title>""")
-            appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}p{text-align:justify;text-indent:1.27cm}</style></head><body>""")
-            appendLine("""<h1>${esc(doc.title)}</h1>""")
-            if (doc.authorName.isNotBlank()) {
-                appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) " (${esc(doc.nim)})" else ""}</p>""")
+            appendLine("""<title>${esc(norm.title)}</title>""")
+            appendLine("""<style>body{font-family:"Book Antiqua",Georgia,serif;max-width:790px;margin:28px auto;padding:0 24px;color:#000;line-height:1.3}.bh-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:4px double #006B00;padding-bottom:12px;margin-bottom:22px}.bh-meta{color:#005C00;font-size:13px}.bh-meta h2{margin:0;font-size:21px;color:#005C00}.bh-meta strong{font-size:14px}.issn{background:#006B00;color:#fff;padding:10px 14px;font-size:12px;line-height:1.5;border-radius:2px;white-space:nowrap}h1.jtitle{text-align:center;color:#005C00;font-size:19px;margin:18px 0 12px}.author{text-align:center;font-size:14px;margin:0 0 20px}.abs{font-family:Georgia,serif;font-style:italic;font-size:13px;margin:8px 34px;text-align:justify;line-height:1.22}.abs-label{text-align:center;font-weight:bold;font-size:13px;margin:12px 0 4px}.kw{font-family:Georgia,serif;font-size:13px;margin:4px 34px 12px}.corr{display:flex;justify-content:space-between;font-size:12px;border-top:1px solid #d1d5db;padding-top:10px;margin:18px 0 26px}h3{color:#005C00;margin-top:22px;margin-bottom:6px;font-size:15px}p{text-align:justify;text-indent:1.2cm;margin:0 0 8px}p.hang{text-indent:-0.8cm;margin-left:0.8cm}p.cap{text-align:center;text-indent:0;font-weight:bold}</style></head><body>""")
+            appendLine("""<div class="bh-head"><div class="bh-meta"><h2>${esc(BaitulHikmahJournalHelper.JOURNAL_NAME)}</h2><strong>${esc(BaitulHikmahJournalHelper.INSTITUTION_EN)}</strong><br/><em>${esc(BaitulHikmahJournalHelper.volumeLine(norm.year))}</em><br/><em>${esc(BaitulHikmahJournalHelper.DOI_LINE)}</em><br/>${esc(BaitulHikmahJournalHelper.ADDRESS_LINE)}<br/>${esc(BaitulHikmahJournalHelper.PHONE_LINE)}</div><div class="issn">${esc(BaitulHikmahJournalHelper.E_ISSN_LINE)}<br/>${esc(BaitulHikmahJournalHelper.P_ISSN_LINE)}</div></div>""")
+            appendLine("""<h1 class="jtitle">${esc(norm.title.uppercase())}</h1>""")
+            appendLine("""<div class="author"><strong>${esc(author)}&sup1;</strong><br/><em>${esc(affiliation)}</em><br/><em>email: ${esc(email)}</em></div>""")
+            if (absParts.abstractEn.isNotBlank()) {
+                appendLine("""<div class="abs-label">Abstract:</div><div class="abs">${esc(absParts.abstractEn)}</div>""")
+                if (absParts.keywordsEn.isNotBlank()) appendLine("""<div class="kw"><strong>Keywords:</strong> ${esc(absParts.keywordsEn)}</div>""")
             }
-            if (doc.parsedDocType != DocumentType.JURNAL) {
-                val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
-                val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
-                frontSections.forEach { sec ->
-                    val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
-                    appendLine("""<h2>${esc(if (isKataPengantar) "Kata Pengantar" else sec.sectionTitle.uppercase())}</h2>""")
-                    if (isKataPengantar) {
-                        val parts = MakalahStructureHelper.splitKataPengantar(sec.content, doc.authorName, doc.nim)
-                        AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { b ->
-                            when (b) {
-                                is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
-                                is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
-                                is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
-                            }
-                        }
-                        appendLine("""<p style="text-align:right;text-indent:0;margin-top:28px;margin-bottom:44px">${esc(parts.dateLine)}</p>""")
-                        appendLine("""<p style="text-align:right;text-indent:0;margin:0">${esc(parts.authorLine)}</p>""")
-                        if (parts.nimLine.isNotBlank()) {
-                            appendLine("""<p style="text-align:right;text-indent:0;margin:4px 0 0"><strong>${esc(parts.nimLine)}</strong></p>""")
-                        }
-                    } else {
-                        AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                            when (b) {
-                                is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
-                                is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
-                                is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
-                            }
-                        }
-                    }
-                }
-                appendLine("""<h2>DAFTAR ISI</h2>""")
-                MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
-                    val style = if (isMajor) "font-weight:bold;text-indent:0;margin:6px 0 2px" else "text-indent:0;margin:2px 0 2px 24px"
-                    appendLine("""<p style="$style">${esc(label)}</p>""")
-                }
-                var lastChapter = ""
-                bodySections.forEach { sec ->
-                    if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
-                        appendLine("""<h2>${esc(sec.chapterGroup.uppercase())}</h2>""")
-                        lastChapter = sec.chapterGroup
-                    }
-                    appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
-                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                        when (b) {
-                            is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
-                            is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
-                            is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
-                        }
-                    }
-                }
-            } else {
-                sections.forEach { sec ->
-                    appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
-                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                        when (b) {
-                            is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
-                            is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
-                            is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+            if (absParts.abstractId.isNotBlank()) {
+                appendLine("""<div class="abs-label">Abstrak:</div><div class="abs">${esc(absParts.abstractId)}</div>""")
+                if (absParts.keywordsId.isNotBlank()) appendLine("""<div class="kw"><strong>Kata Kunci:</strong> ${esc(absParts.keywordsId)}</div>""")
+            }
+            appendLine("""<div class="corr"><div>Korespondensi Penulis email: <a href="mailto:${esc(email)}">${esc(email)}</a></div><div><strong>CC BY-NC-ND</strong></div></div>""")
+            bodySections.forEach { sec ->
+                appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> appendLine("""<h3 style="color:#000;font-size:14px">${esc(b.text)}</h3>""")
+                        is AcademicBlock.ListItem -> appendLine("""<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Paragraph -> {
+                            val cls = if (BaitulHikmahJournalHelper.isTableCaption(b.text) || BaitulHikmahJournalHelper.isFigureCaption(b.text)) """ class="cap"""" else ""
+                            appendLine("""<p$cls>${esc(b.text)}</p>""")
                         }
                     }
                 }
             }
             if (references.isNotEmpty()) {
-                appendLine("""<h2>DAFTAR PUSTAKA</h2>""")
-                references.forEachIndexed { idx, ref ->
-                    appendLine("""<p style="text-indent:-0.8cm;margin-left:0.8cm">${esc(CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1))}</p>""")
+                appendLine("""<h3>Daftar Pustaka</h3>""")
+                references.sortedBy { it.authors.lowercase() }.forEachIndexed { idx, ref ->
+                    appendLine("""<p class="hang">${esc(CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1))}</p>""")
                 }
             }
             appendLine("</body></html>")
         }
-        outFile.writeText(html, Charsets.UTF_8)
-        return outFile
+    }
+
+    private fun buildStandardHtml(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): String = buildString {
+        appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
+        appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
+        appendLine("""<title>${esc(doc.title)}</title>""")
+        appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}p{text-align:justify;text-indent:1.27cm}</style></head><body>""")
+        appendLine("""<h1>${esc(doc.title)}</h1>""")
+        if (doc.authorName.isNotBlank()) {
+            appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) " (${esc(doc.nim)})" else ""}</p>""")
+        }
+        val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+        val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+        frontSections.forEach { sec ->
+            val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
+            appendLine("""<h2>${esc(if (isKataPengantar) "Kata Pengantar" else sec.sectionTitle.uppercase())}</h2>""")
+            if (isKataPengantar) {
+                val parts = MakalahStructureHelper.splitKataPengantar(sec.content, doc.authorName, doc.nim)
+                AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                        is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                    }
+                }
+                appendLine("""<p style="text-align:right;text-indent:0;margin-top:28px;margin-bottom:44px">${esc(parts.dateLine)}</p>""")
+                appendLine("""<p style="text-align:right;text-indent:0;margin:0">${esc(parts.authorLine)}</p>""")
+                if (parts.nimLine.isNotBlank()) {
+                    appendLine("""<p style="text-align:right;text-indent:0;margin:4px 0 0"><strong>${esc(parts.nimLine)}</strong></p>""")
+                }
+            } else {
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                        is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                    }
+                }
+            }
+        }
+        appendLine("""<h2>DAFTAR ISI</h2>""")
+        MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+            val style = if (isMajor) "font-weight:bold;text-indent:0;margin:6px 0 2px" else "text-indent:0;margin:2px 0 2px 24px"
+            appendLine("""<p style="$style">${esc(label)}</p>""")
+        }
+        var lastChapter = ""
+        bodySections.forEach { sec ->
+            if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
+                appendLine("""<h2>${esc(sec.chapterGroup.uppercase())}</h2>""")
+                lastChapter = sec.chapterGroup
+            }
+            appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
+            AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                when (b) {
+                    is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                    is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                    is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                }
+            }
+        }
+        if (references.isNotEmpty()) {
+            appendLine("""<h2>DAFTAR PUSTAKA</h2>""")
+            references.forEachIndexed { idx, ref ->
+                appendLine("""<p style="text-indent:-0.8cm;margin-left:0.8cm">${esc(CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1))}</p>""")
+            }
+        }
+        appendLine("</body></html>")
     }
 
     private fun esc(s: String): String = s

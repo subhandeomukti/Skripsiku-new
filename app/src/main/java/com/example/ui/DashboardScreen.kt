@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,11 +57,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
@@ -104,6 +108,7 @@ fun DashboardScreen(
     prayerSchedule: DailyPrayerSchedule? = null,
     onOpenPrayer: () -> Unit = {},
     onOpenElicit: () -> Unit = {},
+    onOpenIazJournal: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
@@ -467,6 +472,59 @@ fun DashboardScreen(
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        }
+
+        // Khusus Mahasiswa Institut KH Abu Zairi — Jurnal Baitul Hikmah (Wajib)
+        item {
+            LiquidGlassCard(
+                shape = RoundedCornerShape(26.dp),
+                padding = 13.dp,
+                onClick = onOpenIazJournal,
+                modifier = Modifier.testTag("open_iaz_journal_button")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .padding(3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
+                            contentDescription = "Logo Jurnal Baitul Hikmah Institut KH Abu Zairi",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mahasiswa Institut KH Abu Zairi",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Otomatis rapi template wajib Jurnal Baitul Hikmah",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlowingActionPill(
+                        text = "IAZ",
+                        active = true
                     )
                 }
             }
