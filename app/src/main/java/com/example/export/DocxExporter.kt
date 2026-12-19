@@ -364,12 +364,27 @@ object DocxExporter {
             // 1. Front matter (Abstrak jika Skripsi, Kata Pengantar untuk Makalah & Skripsi)
             frontSections.forEachIndexed { idx, sec ->
                 if (idx > 0) sb.appendLine(pageBreakPara())
-                sb.appendLine(centeredPara(sec.sectionTitle.uppercase(), true, halfPt + 2, font, 160))
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-                    when (block) {
-                        is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
-                        is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
-                        is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
+                sb.appendLine(centeredPara(if (isKataPengantar) "Kata Pengantar" else sec.sectionTitle.uppercase(), true, halfPt + 2, font, 160))
+                if (isKataPengantar) {
+                    val parts = MakalahStructureHelper.splitKataPengantar(sec.content, doc.authorName, doc.nim)
+                    AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { block ->
+                        when (block) {
+                            is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
+                            is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                            is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                        }
+                    }
+                    sb.appendLine(rightPara(parts.dateLine, false, halfPt, font, 720, 320))
+                    sb.appendLine(rightPara(parts.authorLine, false, halfPt, font, 40, 0))
+                    if (parts.nimLine.isNotBlank()) sb.appendLine(rightPara(parts.nimLine, true, halfPt, font, 60, 0))
+                } else {
+                    AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+                        when (block) {
+                            is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
+                            is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                            is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                        }
                     }
                 }
             }
@@ -448,6 +463,9 @@ object DocxExporter {
 
     private fun centeredPara(text: String, bold: Boolean, halfPt: Int, font: String, spaceAfter: Int): String =
         """<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="$spaceAfter"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun rightPara(text: String, bold: Boolean, halfPt: Int, font: String, spaceAfter: Int, spaceBefore: Int): String =
+        """<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="$spaceBefore" w:after="$spaceAfter"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun leftBoldHeadingPara(text: String, halfPt: Int, font: String): String =
         """<w:p><w:pPr><w:jc w:val="left"/><w:ind w:firstLine="0"/><w:spacing w:before="160" w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""

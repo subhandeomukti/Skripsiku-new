@@ -150,13 +150,37 @@ object PdfExporter {
             // 1. Kata Pengantar (dan Abstrak jika Skripsi)
             frontSections.forEachIndexed { idx, sec ->
                 if (idx > 0) newPage()
-                canvas.drawText(sec.sectionTitle.uppercase(), PAGE_W / 2f, y, titlePaint)
+                val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
+                canvas.drawText(if (isKataPengantar) "Kata Pengantar" else sec.sectionTitle.uppercase(), PAGE_W / 2f, y, titlePaint)
                 y += 24f
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                    when (b) {
-                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
-                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
-                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                if (isKataPengantar) {
+                    val parts = MakalahStructureHelper.splitKataPengantar(sec.content, doc.authorName, doc.nim)
+                    AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { b ->
+                        when (b) {
+                            is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
+                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                        }
+                    }
+                    val rightBody = Paint(bodyPaint).apply { textAlign = Paint.Align.RIGHT }
+                    val rightBold = Paint(headingPaint).apply { textAlign = Paint.Align.RIGHT }
+                    val rightEdge = PAGE_W - marginR
+                    y += 22f
+                    if (y + 90f > PAGE_H - marginB) newPage()
+                    canvas.drawText(parts.dateLine, rightEdge, y, rightBody)
+                    y += 52f
+                    canvas.drawText(parts.authorLine, rightEdge, y, rightBody)
+                    if (parts.nimLine.isNotBlank()) {
+                        y += 18f
+                        canvas.drawText(parts.nimLine, rightEdge, y, rightBold)
+                    }
+                } else {
+                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                        when (b) {
+                            is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
+                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                        }
                     }
                 }
             }

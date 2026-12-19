@@ -29,10 +29,10 @@ object MakalahStructureHelper {
         val prefixes = listOf(
             Regex("(?i)^bagaimanakah\\s+"),
             Regex("(?i)^bagaimana\\s+"),
+            Regex("(?i)^apa\\s+yang\\s+dimaksud\\s+dengan\\s+"),
             Regex("(?i)^apa\\s+sajakah\\s+"),
             Regex("(?i)^apa\\s+saja\\s+"),
             Regex("(?i)^apakah\\s+"),
-            Regex("(?i)^apa\\s+yang\\s+dimaksud\\s+dengan\\s+"),
             Regex("(?i)^apa\\s+"),
             Regex("(?i)^mengapakah\\s+"),
             Regex("(?i)^mengapa\\s+"),
@@ -44,6 +44,7 @@ object MakalahStructureHelper {
 
         return questions.mapIndexed { idx, q ->
             var cleaned = q.trim().trimEnd('?', '.', ';', ':').trim()
+            cleaned = cleaned.replace(Regex("(?i)\\s+apa\\s+(?:saja\\s+)?yang\\s+"), " yang ")
             for (rx in prefixes) {
                 val stripped = cleaned.replaceFirst(rx, "").trim()
                 if (stripped.length >= 8) {
@@ -51,10 +52,44 @@ object MakalahStructureHelper {
                     break
                 }
             }
-            cleaned = cleaned.replaceFirstChar { ch ->
+            cleaned = cleaned.replace(Regex("\\s+"), " ").replaceFirstChar { ch ->
                 if (ch.isLowerCase()) ch.titlecase() else ch.toString()
             }.take(95)
             "2.${idx + 1} $cleaned"
+        }
+    }
+
+    data class KataPengantarParts(
+        val bodyParagraphs: String,
+        val dateLine: String,
+        val authorLine: String,
+        val nimLine: String
+    )
+
+    fun splitKataPengantar(raw: String, fallbackAuthor: String, fallbackNim: String): KataPengantarParts {
+        val cleaned = raw.replace("[BLANK]", "").trim()
+        val rawLines = cleaned.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val datePattern = Regex("(?:Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)", RegexOption.IGNORE_CASE)
+        val dateIdx = rawLines.indexOfLast { it.length <= 45 && datePattern.containsMatchIn(it) }
+
+        return if (dateIdx >= 0 && dateIdx >= rawLines.size - 4) {
+            val body = rawLines.subList(0, dateIdx).joinToString("\n\n")
+            val dateLine = rawLines[dateIdx]
+            val trailing = rawLines.subList(dateIdx + 1, rawLines.size)
+            val nimLine = trailing.firstOrNull { it.startsWith("NIM", ignoreCase = true) }
+                ?: if (fallbackNim.isNotBlank()) "NIM: $fallbackNim" else ""
+            val authorLine = trailing.firstOrNull { !it.startsWith("NIM", ignoreCase = true) }
+                ?: fallbackAuthor.ifBlank { "Penyusun" }
+            KataPengantarParts(body, dateLine, authorLine, nimLine)
+        } else {
+            val body = rawLines.joinToString("\n\n")
+            val fallbackDate = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("id", "ID")).format(java.util.Date())
+            KataPengantarParts(
+                bodyParagraphs = body,
+                dateLine = fallbackDate,
+                authorLine = fallbackAuthor.ifBlank { "Penyusun" },
+                nimLine = if (fallbackNim.isNotBlank()) "NIM: $fallbackNim" else ""
+            )
         }
     }
 

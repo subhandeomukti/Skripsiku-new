@@ -179,7 +179,7 @@ fun ElicitAutoWriterScreen(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Agen Penelitian",
+                    text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Subhan Deo Mukti AI",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = TextOnDark,

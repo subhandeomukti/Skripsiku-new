@@ -180,32 +180,46 @@ class GeminiAcademicRepository {
             }.joinToString("\n")
         }
 
+        val currentIndoDate = java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("id", "ID")).format(java.util.Date())
+        val authorDisplay = doc.authorName.ifBlank { "Penyusun" }
+        val courseDisplay = doc.courseName.ifBlank { "mata kuliah terkait" }
+        val lecturerDisplay = if (doc.lecturerName.isNotBlank()) "dosen pengampu mata kuliah $courseDisplay (${doc.lecturerName})" else "dosen pengampu mata kuliah $courseDisplay"
+        val refCountNote = if (references.isNotEmpty()) "${references.size} artikel penelitian" else "literatur akademik yang tersedia"
+
         val lowerTitle = section.sectionTitle.lowercase()
         val sectionSpecificGuidance = when {
             lowerTitle.contains("kata pengantar") -> """
-                - Tulis Kata Pengantar formal akademik Indonesia (3–4 paragraf singkat dan sopan) untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
-                - Sebutkan rasa syukur, tujuan penyusunan makalah, ucapan terima kasih kepada dosen pengampu${if (doc.lecturerName.isNotBlank()) " (${doc.lecturerName})" else ""} serta pihak pendukung, dan harapan kritik/saran membangun.
-                - Akhiri dengan penutup penyusun${if (doc.authorName.isNotBlank()) " (${doc.authorName})" else ""} dan tahun ${doc.year.ifBlank { "2026" }}.
+                - Tulis Kata Pengantar memakai gaya bahasa mahasiswa Indonesia yang alami, jujur, sederhana, sopan, dan hangat (sudut pandang "saya") dengan PERSIS 3 paragraf singkat seperti contoh ini:
+                  * Paragraf 1: "Puji syukur saya panjatkan kepada Tuhan Yang Maha Esa karena atas rahmat-Nya makalah ini dapat saya selesaikan." Lalu jelaskan secara singkat mengapa saya memilih topik "${doc.title}" dan apa yang ingin saya pahami melalui makalah ini.
+                  * Paragraf 2: Ceritakan singkat hal utama yang saya pelajari saat menyusun makalah ini, lalu ucapkan terima kasih kepada $lecturerDisplay atas arahan yang diberikan serta semua pihak yang membantu menyelesaikan tugas ini.
+                  * Paragraf 3: "Saya menyadari makalah ini masih memiliki kekurangan. Saya berharap saran dan kritik dari pembaca dapat membantu saya belajar menulis dengan lebih baik. Semoga makalah ini bermanfaat, khususnya bagi mahasiswa ..."
+                - Di akhir (setelah baris kosong), tulis blok tanda tangan dengan format persis:
+                  $currentIndoDate
+                  [BLANK]
+                  $authorDisplay
+                  ${if (doc.nim.isNotBlank()) "NIM: ${doc.nim}" else ""}
+                - Jangan menambahkan judul "Kata Pengantar" lagi di dalam isi teks.
             """.trimIndent()
             lowerTitle.contains("latar belakang") -> """
                 - Tulis latar belakang akademik yang kuat, mengalir dari konteks umum menuju isu spesifik sesuai judul "${doc.title}" (3–5 paragraf substansial).
                 - Sertakan urgensi masalah dan sitasi dari daftar referensi terverifikasi.
             """.trimIndent()
             lowerTitle.contains("rumusan masalah") -> """
-                - Tulis kalimat pengantar 1 paragraf singkat, lalu sajikan TEPAT 3 poin pertanyaan penelitian bernomor (1., 2., 3.) yang tajam, spesifik, dan langsung diturunkan dari judul "${doc.title}".
-                - Gunakan format persis satu pertanyaan per baris:
-                  1. Bagaimana ...?
-                  2. Apa saja ...?
-                  3. Bagaimana ...?
-                - Jangan menambahkan subjudul lain. Setiap poin akan langsung menjadi subbab 2.1, 2.2, dan 2.3 pada BAB II Pembahasan.
+                - LANGSUNG tulis TEPAT 3 poin pertanyaan penelitian bernomor (1., 2., 3.) TANPA kalimat atau paragraf pengantar sebelumnya.
+                - Buat pertanyaan yang ringkas, jelas, dan alami seperti contoh ini:
+                  1. Apa yang dimaksud dengan ...?
+                  2. Bentuk-bentuk/faktor-faktor apa yang ditemukan ...?
+                  3. Bagaimana mahasiswa/pihak terkait ...?
+                - Satu pertanyaan per baris, diakhiri tanda tanya (?). Setiap poin otomatis menjadi subbab 2.1, 2.2, dan 2.3 pada BAB II Pembahasan.
             """.trimIndent()
             lowerTitle.contains("tujuan penulisan") || lowerTitle.contains("tujuan penelitian") -> """
-                - Tulis kalimat pengantar 1 paragraf singkat, lalu sajikan 3 poin tujuan bernomor (1., 2., 3.) yang sejajar 1-banding-1 dengan setiap pertanyaan pada 1.2 Rumusan Masalah.
-                - Awali tiap poin dengan kata kerja operasional (mis. "Untuk menjelaskan...", "Untuk mengidentifikasi...", "Untuk menganalisis...").
+                - LANGSUNG tulis TEPAT 3 poin tujuan bernomor (1., 2., 3.) TANPA kalimat atau paragraf pengantar sebelumnya.
+                - Setiap poin sejajar 1-banding-1 dengan 1.2 Rumusan Masalah, langsung diawali kata kerja operasional seperti "Menjelaskan ...", "Menguraikan ...", atau "Menganalisis ..." (BUKAN "Untuk ..."), dan diakhiri titik (.).
             """.trimIndent()
             lowerTitle.contains("metode penulisan") -> """
-                - Tulis Metode Penulisan secara ringkas, jelas, dan jujur (2–3 paragraf): jelaskan bahwa makalah ini menggunakan metode studi pustaka (kajian literatur / library research).
-                - Jelaskan secara transparan bahwa sumber dikumpulkan dari basis data akademik publik (OpenAlex, Crossref, SINTA/Garuda), disaring berdasarkan relevansi judul dan ketersediaan DOI/abstrak, lalu dianalisis secara deskriptif-kualitatif dan disintesis sesuai bahasa baku EYD V.
+                - Tulis Metode Penulisan dalam 1 paragraf ringkas, lugas, dan jujur seperti contoh ini:
+                  "Makalah ini disusun dengan studi pustaka sederhana. Pembahasan menggunakan $refCountNote yang relevan dengan topik "${doc.title}". Makalah ini tidak melakukan survei sendiri, sehingga kesimpulannya terbatas pada sumber yang dibahas dan tidak mewakili seluruh populasi."
+                - Sesuaikan kalimat secara alami dengan topik dan jumlah referensi asli yang benar-benar tersedia di atas.
             """.trimIndent()
             lowerTitle.contains("penelitian terdahulu") -> """
                 - Sajikan daftar penelitian terdahulu yang relevan secara terstruktur per studi dengan komponen: Peneliti, Tahun, Judul, Metode, Hasil/Temuan, dan Sumber/DOI.
@@ -454,6 +468,7 @@ class GeminiAcademicRepository {
 
     private fun cleanMarkdown(s: String): String = s
         .replace(Regex("^#{1,6}\\s*", RegexOption.MULTILINE), "")
+        .replace("[BLANK]", "")
         .replace("**", "")
         .replace("__", "")
         .replace("```", "")

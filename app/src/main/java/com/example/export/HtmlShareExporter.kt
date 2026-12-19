@@ -34,12 +34,29 @@ object HtmlShareExporter {
                 val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
                 val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
                 frontSections.forEach { sec ->
-                    appendLine("""<h2>${esc(sec.sectionTitle.uppercase())}</h2>""")
-                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                        when (b) {
-                            is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
-                            is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
-                            is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                    val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
+                    appendLine("""<h2>${esc(if (isKataPengantar) "Kata Pengantar" else sec.sectionTitle.uppercase())}</h2>""")
+                    if (isKataPengantar) {
+                        val parts = MakalahStructureHelper.splitKataPengantar(sec.content, doc.authorName, doc.nim)
+                        AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { b ->
+                            when (b) {
+                                is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                                is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                                is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                            }
+                        }
+                        appendLine("""<p style="text-align:right;text-indent:0;margin-top:28px;margin-bottom:44px">${esc(parts.dateLine)}</p>""")
+                        appendLine("""<p style="text-align:right;text-indent:0;margin:0">${esc(parts.authorLine)}</p>""")
+                        if (parts.nimLine.isNotBlank()) {
+                            appendLine("""<p style="text-align:right;text-indent:0;margin:4px 0 0"><strong>${esc(parts.nimLine)}</strong></p>""")
+                        }
+                    } else {
+                        AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                            when (b) {
+                                is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                                is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                                is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                            }
                         }
                     }
                 }

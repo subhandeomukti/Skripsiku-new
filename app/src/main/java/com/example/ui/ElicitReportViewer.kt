@@ -254,19 +254,43 @@ fun ElicitReportViewer(
 
                     // 1. Kata Pengantar
                     items(frontSections, key = { "front_${it.id.ifBlank { it.sectionTitle }}" }) { section ->
+                        val isKataPengantar = section.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = section.sectionTitle.uppercase(),
+                                text = if (isKataPengantar) "Kata Pengantar" else section.sectionTitle.uppercase(),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Black
+                                color = Color.Black,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
                             )
-                            section.content.split(Regex("\\n{2,}"))
-                                .map { it.trim() }
-                                .filter { it.isNotBlank() }
-                                .forEach { para ->
-                                    InlineCitationParagraph(para, references, citationStyle) { ref -> selectedRef = ref }
+                            if (isKataPengantar) {
+                                val parts = MakalahStructureHelper.splitKataPengantar(section.content, "", "")
+                                parts.bodyParagraphs.split(Regex("\\n{2,}"))
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .forEach { para ->
+                                        InlineCitationParagraph(para, references, citationStyle) { ref -> selectedRef = ref }
+                                    }
+                                Spacer(Modifier.height(10.dp))
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(parts.dateLine, style = MaterialTheme.typography.bodySmall, color = Color.Black)
+                                    Spacer(Modifier.height(28.dp))
+                                    Text(parts.authorLine, style = MaterialTheme.typography.bodySmall, color = Color.Black)
+                                    if (parts.nimLine.isNotBlank()) {
+                                        Text(parts.nimLine, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    }
                                 }
+                            } else {
+                                section.content.split(Regex("\\n{2,}"))
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .forEach { para ->
+                                        InlineCitationParagraph(para, references, citationStyle) { ref -> selectedRef = ref }
+                                    }
+                            }
                         }
                     }
 

@@ -360,7 +360,7 @@ fun DashboardScreen(
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(24.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Agen Penelitian (Mode Elicit AI)",
+                            text = "Subhan Deo Mukti AI",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = InkDarkTeal
