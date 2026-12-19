@@ -18,6 +18,7 @@ import com.example.data.model.DiagramItem
 import com.example.data.model.DiagramType
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.model.UserProfile
 import com.example.data.network.AcademicSearchRepository
@@ -402,14 +403,28 @@ class SkripsiViewModel(
             }
             _draftAiState.value = AiTaskState.Loading("Menyusun seluruh naskah otomatis...")
             try {
-                sections.forEachIndexed { idx, sec ->
+                val workingSections = sections.toMutableList()
+                var rumusanText = workingSections.firstOrNull {
+                    it.sectionTitle.contains("rumusan masalah", ignoreCase = true)
+                }?.content.orEmpty()
+                var idx = 0
+                var expandedMakalah = false
+
+                while (idx < workingSections.size) {
+                    val sec = workingSections[idx]
                     _draftAiState.value = AiTaskState.Loading("Menulis ${sec.sectionTitle}...")
+                    val alignedInstruction = buildAlignedSectionInstruction(
+                        docType = doc.parsedDocType,
+                        section = sec,
+                        rumusanText = rumusanText,
+                        baseExtra = "Lengkapi secara mendalam, runtut, dan saling terhubung."
+                    )
                     var latest = ""
                     aiRepository.streamSectionDraft(
                         doc,
                         sec,
                         referencesState.value,
-                        "Lengkapi secara mendalam, runtut, dan saling terhubung."
+                        alignedInstruction
                     ).collect {
                         latest = it
                         _draftAiState.value = AiTaskState.Streaming(sec.sectionTitle, it)
@@ -417,8 +432,30 @@ class SkripsiViewModel(
                     if (latest.isNotBlank()) {
                         recordAiWords(latest)
                         repository.saveSection(currentUserId, doc.id, sec.id, latest, true)
+                        workingSections[idx] = sec.copy(content = latest, completed = true)
+
+                        if (doc.parsedDocType == DocumentType.MAKALAH &&
+                            sec.sectionTitle.contains("rumusan masalah", ignoreCase = true) &&
+                            !expandedMakalah
+                        ) {
+                            rumusanText = latest
+                            val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(latest)
+                            if (subheadings.isNotEmpty()) {
+                                val nextList = rebuildMakalahSectionsWithSubheadings(
+                                    current = workingSections,
+                                    subheadings = subheadings,
+                                    docId = doc.id,
+                                    uid = currentUserId
+                                )
+                                val persisted = repository.replaceDocumentSections(currentUserId, doc.id, nextList)
+                                workingSections.clear()
+                                workingSections.addAll(persisted)
+                                expandedMakalah = true
+                            }
+                        }
                     }
-                    if (idx < sections.lastIndex) {
+                    idx++
+                    if (idx < workingSections.size) {
                         delay(450L)
                     }
                 }
@@ -429,6 +466,52 @@ class SkripsiViewModel(
             } catch (e: Exception) {
                 _draftAiState.value = AiTaskState.Error(e.localizedMessage ?: "Pembuatan otomatis terhenti.")
             }
+        }
+    }
+
+    private fun buildAlignedSectionInstruction(
+        docType: DocumentType,
+        section: DocumentSection,
+        rumusanText: String,
+        baseExtra: String
+    ): String {
+        if (docType != DocumentType.MAKALAH || rumusanText.isBlank()) return baseExtra
+        val lower = section.sectionTitle.lowercase()
+        return when {
+            lower.contains("tujuan penulisan") || lower.contains("tujuan penelitian") ->
+                "$baseExtra\nSelaraskan 1-banding-1 dengan poin 1.2 Rumusan Masalah berikut:\n$rumusanText"
+            section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) ->
+                "$baseExtra\nFokus bahas subbab \"${section.sectionTitle}\" yang menjawab poin terkait pada 1.2 Rumusan Masalah berikut:\n$rumusanText"
+            lower.contains("kesimpulan") ->
+                "$baseExtra\nPastikan kesimpulan menjawab seluruh poin 1.2 Rumusan Masalah berikut:\n$rumusanText"
+            else -> baseExtra
+        }
+    }
+
+    private fun rebuildMakalahSectionsWithSubheadings(
+        current: List<DocumentSection>,
+        subheadings: List<String>,
+        docId: String,
+        uid: String
+    ): List<DocumentSection> {
+        val beforeBab2 = current.filter {
+            !it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) &&
+                !it.chapterGroup.contains("PENUTUP", ignoreCase = true)
+        }
+        val bab3 = current.filter { it.chapterGroup.contains("PENUTUP", ignoreCase = true) }
+        val newBab2 = subheadings.map { heading ->
+            DocumentSection(
+                userId = uid,
+                docId = docId,
+                chapterGroup = "BAB II PEMBAHASAN",
+                sectionTitle = heading,
+                content = "",
+                wordCount = 0L,
+                completed = false
+            )
+        }
+        return (beforeBab2 + newBab2 + bab3).mapIndexed { i, s ->
+            s.copy(orderIndex = i.toLong())
         }
     }
 
@@ -780,8 +863,11 @@ class SkripsiViewModel(
 
         val failed = mutableListOf<String>()
         var completed = 0
+        var rumusanText = ""
+        var expandedMakalah = false
+        var index = 0
 
-        for (index in docSections.indices) {
+        while (index < docSections.size) {
             val sec = docSections[index]
             updateElicitStep(
                 stepId = "write",
@@ -789,6 +875,7 @@ class SkripsiViewModel(
                 detail = "Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
             )
             _elicitState.value = _elicitState.value.copy(
+                totalSections = docSections.size,
                 currentSectionIndex = index + 1,
                 currentSectionTitle = sec.sectionTitle,
                 streamingSnippet = "",
@@ -796,12 +883,19 @@ class SkripsiViewModel(
                 statusText = "Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
             )
             try {
+                val baseInstruction = "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, dan bukti empiris) dari ${savedRefs.size} sumber asli terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, atau DOI di luar daftar sumber."
+                val alignedInstruction = buildAlignedSectionInstruction(
+                    docType = docType,
+                    section = sec,
+                    rumusanText = rumusanText,
+                    baseExtra = baseInstruction
+                )
                 var latest = ""
                 aiRepository.streamSectionDraft(
                     doc = createdDoc,
                     section = sec,
                     references = savedRefs,
-                    extraInstruction = "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, dan bukti empiris) dari ${savedRefs.size} sumber asli terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, atau DOI di luar daftar sumber."
+                    extraInstruction = alignedInstruction
                 ).collect { chunk ->
                     latest = chunk
                     docSections[index] = sec.copy(content = chunk)
@@ -815,6 +909,30 @@ class SkripsiViewModel(
                     repository.saveSection(currentUserId, docId, sec.id, latest, true)
                     docSections[index] = sec.copy(content = latest, completed = true)
                     completed++
+
+                    if (docType == DocumentType.MAKALAH &&
+                        sec.sectionTitle.contains("rumusan masalah", ignoreCase = true) &&
+                        !expandedMakalah
+                    ) {
+                        rumusanText = latest
+                        val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(latest)
+                        if (subheadings.isNotEmpty()) {
+                            val rebuilt = rebuildMakalahSectionsWithSubheadings(
+                                current = docSections,
+                                subheadings = subheadings,
+                                docId = docId,
+                                uid = currentUserId
+                            )
+                            val persisted = repository.replaceDocumentSections(currentUserId, docId, rebuilt)
+                            docSections.clear()
+                            docSections.addAll(persisted)
+                            expandedMakalah = true
+                            _elicitState.value = _elicitState.value.copy(
+                                reportSections = docSections.toList(),
+                                totalSections = docSections.size
+                            )
+                        }
+                    }
                 } else {
                     failed += sec.sectionTitle
                 }
@@ -823,7 +941,8 @@ class SkripsiViewModel(
             } catch (_: Exception) {
                 failed += sec.sectionTitle
             }
-            if (index < docSections.lastIndex) {
+            index++
+            if (index < docSections.size) {
                 delay(400L)
             }
         }

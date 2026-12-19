@@ -11,6 +11,8 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
+import com.example.data.model.DocumentType
+import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.File
@@ -141,16 +143,67 @@ object PdfExporter {
             }
 
         newPage()
-        sections.forEach { sec ->
-            drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
-            AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                when (b) {
-                    is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
-                    is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
-                    is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+        if (doc.parsedDocType != DocumentType.JURNAL) {
+            val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+            val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+
+            // 1. Kata Pengantar (dan Abstrak jika Skripsi)
+            frontSections.forEachIndexed { idx, sec ->
+                if (idx > 0) newPage()
+                canvas.drawText(sec.sectionTitle.uppercase(), PAGE_W / 2f, y, titlePaint)
+                y += 24f
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
+                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                    }
                 }
             }
-            y += 8f
+
+            // 2. Daftar Isi
+            if (frontSections.isNotEmpty()) newPage()
+            canvas.drawText("DAFTAR ISI", PAGE_W / 2f, y, titlePaint)
+            y += 24f
+            MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+                if (isMajor) {
+                    drawWrapped(label, headingPaint, indent = 0f, extraAfter = 3f)
+                } else {
+                    drawWrapped(label, bodyPaint, indent = 18f, extraAfter = 3f)
+                }
+            }
+
+            // 3. BAB I, BAB II, BAB III
+            var lastChapter = ""
+            bodySections.forEach { sec ->
+                if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
+                    newPage()
+                    canvas.drawText(sec.chapterGroup.uppercase(), PAGE_W / 2f, y, titlePaint)
+                    y += 24f
+                    lastChapter = sec.chapterGroup
+                }
+                drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
+                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                    }
+                }
+                y += 8f
+            }
+        } else {
+            sections.forEach { sec ->
+                drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
+                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                    }
+                }
+                y += 8f
+            }
         }
 
         if (references.isNotEmpty()) {

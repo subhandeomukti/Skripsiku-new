@@ -257,6 +257,45 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
         recomputeDocumentStats(uid, docId)
     }
 
+    suspend fun replaceDocumentSections(
+        uid: String,
+        docId: String,
+        newSections: List<DocumentSection>
+    ): List<DocumentSection> {
+        val existing = sectionsRef(uid, docId).get().await()
+        val newIds = newSections.indices.map { "sec_$it" }.toSet()
+        val batch = db.batch()
+        for (snap in existing.documents) {
+            if (snap.id !in newIds) {
+                batch.delete(snap.reference)
+            }
+        }
+        val persisted = mutableListOf<DocumentSection>()
+        newSections.forEachIndexed { idx, sec ->
+            val newId = "sec_$idx"
+            val ref = sectionsRef(uid, docId).document(newId)
+            val trimmed = sec.content.take(150000)
+            val words = countWords(trimmed)
+            val data = hashMapOf<String, Any>(
+                "userId" to uid,
+                "docId" to docId,
+                "orderIndex" to idx.toLong(),
+                "chapterGroup" to sec.chapterGroup.take(100),
+                "sectionTitle" to sec.sectionTitle.take(150),
+                "content" to trimmed,
+                "wordCount" to words,
+                "completed" to sec.completed,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            batch.set(ref, data)
+            persisted += sec.copy(id = newId, orderIndex = idx.toLong(), wordCount = words)
+        }
+        batch.commit().await()
+        recomputeDocumentStats(uid, docId)
+        return persisted
+    }
+
     suspend fun recomputeDocumentStats(uid: String, docId: String) {
         val secSnap = sectionsRef(uid, docId).get().await()
         var totalWords = 0L

@@ -5,6 +5,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.LogoPosition
+import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.File
@@ -357,27 +358,65 @@ object DocxExporter {
         }
 
         if (doc.parsedDocType != DocumentType.JURNAL) {
-            sb.appendLine(centeredPara("DAFTAR ISI", true, halfPt + 2, font, 180))
-            sections.forEachIndexed { idx, s ->
-                sb.appendLine(tocLinePara("${idx + 1}. ${s.sectionTitle}", halfPt, font))
-            }
-            sb.appendLine(tocLinePara("DAFTAR PUSTAKA", halfPt, font))
-            sb.appendLine(pageBreakPara())
-        }
+            val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+            val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
 
-        var lastChapter = ""
-        sections.forEach { sec ->
-            if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter && sec.chapterGroup != "AWAL") {
-                if (lastChapter.isNotBlank()) sb.appendLine(pageBreakPara())
-                sb.appendLine(centeredPara(sec.chapterGroup.uppercase(), true, halfPt + 2, font, 160))
-                lastChapter = sec.chapterGroup
+            // 1. Front matter (Abstrak jika Skripsi, Kata Pengantar untuk Makalah & Skripsi)
+            frontSections.forEachIndexed { idx, sec ->
+                if (idx > 0) sb.appendLine(pageBreakPara())
+                sb.appendLine(centeredPara(sec.sectionTitle.uppercase(), true, halfPt + 2, font, 160))
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+                    when (block) {
+                        is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
+                        is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                        is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                    }
+                }
             }
-            sb.appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font))
-            AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-                when (block) {
-                    is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
-                    is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
-                    is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+            if (frontSections.isNotEmpty()) sb.appendLine(pageBreakPara())
+
+            // 2. Daftar Isi tepat setelah Kata Pengantar dan sebelum BAB I
+            sb.appendLine(centeredPara("DAFTAR ISI", true, halfPt + 2, font, 180))
+            MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+                if (isMajor) {
+                    sb.appendLine(leftBoldHeadingPara(label, halfPt, font))
+                } else {
+                    sb.appendLine(tocLinePara("    $label", halfPt, font))
+                }
+            }
+            sb.appendLine(pageBreakPara())
+
+            // 3. BAB I, BAB II (2.1+ mengikuti Rumusan Masalah), BAB III
+            var lastChapter = ""
+            bodySections.forEach { sec ->
+                if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
+                    if (lastChapter.isNotBlank()) sb.appendLine(pageBreakPara())
+                    sb.appendLine(centeredPara(sec.chapterGroup.uppercase(), true, halfPt + 2, font, 160))
+                    lastChapter = sec.chapterGroup
+                }
+                sb.appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font))
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+                    when (block) {
+                        is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
+                        is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                        is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                    }
+                }
+            }
+        } else {
+            var lastChapter = ""
+            sections.forEach { sec ->
+                if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter && sec.chapterGroup != "AWAL") {
+                    sb.appendLine(centeredPara(sec.chapterGroup.uppercase(), true, halfPt + 2, font, 140))
+                    lastChapter = sec.chapterGroup
+                }
+                sb.appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font))
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+                    when (block) {
+                        is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
+                        is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                        is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                    }
                 }
             }
         }

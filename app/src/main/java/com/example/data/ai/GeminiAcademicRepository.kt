@@ -182,6 +182,31 @@ class GeminiAcademicRepository {
 
         val lowerTitle = section.sectionTitle.lowercase()
         val sectionSpecificGuidance = when {
+            lowerTitle.contains("kata pengantar") -> """
+                - Tulis Kata Pengantar formal akademik Indonesia (3–4 paragraf singkat dan sopan) untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
+                - Sebutkan rasa syukur, tujuan penyusunan makalah, ucapan terima kasih kepada dosen pengampu${if (doc.lecturerName.isNotBlank()) " (${doc.lecturerName})" else ""} serta pihak pendukung, dan harapan kritik/saran membangun.
+                - Akhiri dengan penutup penyusun${if (doc.authorName.isNotBlank()) " (${doc.authorName})" else ""} dan tahun ${doc.year.ifBlank { "2026" }}.
+            """.trimIndent()
+            lowerTitle.contains("latar belakang") -> """
+                - Tulis latar belakang akademik yang kuat, mengalir dari konteks umum menuju isu spesifik sesuai judul "${doc.title}" (3–5 paragraf substansial).
+                - Sertakan urgensi masalah dan sitasi dari daftar referensi terverifikasi.
+            """.trimIndent()
+            lowerTitle.contains("rumusan masalah") -> """
+                - Tulis kalimat pengantar 1 paragraf singkat, lalu sajikan TEPAT 3 poin pertanyaan penelitian bernomor (1., 2., 3.) yang tajam, spesifik, dan langsung diturunkan dari judul "${doc.title}".
+                - Gunakan format persis satu pertanyaan per baris:
+                  1. Bagaimana ...?
+                  2. Apa saja ...?
+                  3. Bagaimana ...?
+                - Jangan menambahkan subjudul lain. Setiap poin akan langsung menjadi subbab 2.1, 2.2, dan 2.3 pada BAB II Pembahasan.
+            """.trimIndent()
+            lowerTitle.contains("tujuan penulisan") || lowerTitle.contains("tujuan penelitian") -> """
+                - Tulis kalimat pengantar 1 paragraf singkat, lalu sajikan 3 poin tujuan bernomor (1., 2., 3.) yang sejajar 1-banding-1 dengan setiap pertanyaan pada 1.2 Rumusan Masalah.
+                - Awali tiap poin dengan kata kerja operasional (mis. "Untuk menjelaskan...", "Untuk mengidentifikasi...", "Untuk menganalisis...").
+            """.trimIndent()
+            lowerTitle.contains("metode penulisan") -> """
+                - Tulis Metode Penulisan secara ringkas, jelas, dan jujur (2–3 paragraf): jelaskan bahwa makalah ini menggunakan metode studi pustaka (kajian literatur / library research).
+                - Jelaskan secara transparan bahwa sumber dikumpulkan dari basis data akademik publik (OpenAlex, Crossref, SINTA/Garuda), disaring berdasarkan relevansi judul dan ketersediaan DOI/abstrak, lalu dianalisis secara deskriptif-kualitatif dan disintesis sesuai bahasa baku EYD V.
+            """.trimIndent()
             lowerTitle.contains("penelitian terdahulu") -> """
                 - Sajikan daftar penelitian terdahulu yang relevan secara terstruktur per studi dengan komponen: Peneliti, Tahun, Judul, Metode, Hasil/Temuan, dan Sumber/DOI.
                 - Gunakan hanya data dari daftar referensi terverifikasi di atas; bila metode, halaman, atau kota penerbit belum tersedia di metadata, tulis jujur bahwa data belum tersedia dan JANGAN mengarang DOI.
@@ -189,9 +214,16 @@ class GeminiAcademicRepository {
             lowerTitle.contains("rekomendasi penelitian") -> """
                 - Berikan rekomendasi penelitian relevan berdasarkan judul naskah, sintesis celah penelitian (research gap), dan cantumkan Peneliti, Tahun, Judul, Metode, Hasil, serta Sumber/DOI yang dapat diperiksa dari daftar referensi terverifikasi.
             """.trimIndent()
-            lowerTitle.contains("pembahasan") || lowerTitle.contains("analisis") -> """
-                - Tulis pembahasan secara mendalam, luas, dan runtut (minimal 4–6 paragraf substansial), tidak terlalu singkat.
-                - Hubungkan langsung setiap argumen dengan judul "${doc.title}", rumusan masalah, teori, serta bukti referensi yang tersedia.
+            lowerTitle.contains("kesimpulan") -> """
+                - Tulis kesimpulan secara padat, tegas, dan objektif (boleh paragraf ringkas diikuti poin 1., 2., 3.) yang langsung menjawab seluruh poin pada 1.2 Rumusan Masalah.
+                - Jangan memperkenalkan fakta atau sitasi baru yang belum dibahas pada BAB II Pembahasan.
+            """.trimIndent()
+            lowerTitle.contains("saran") -> """
+                - Tulis saran yang konkret, realistis, dan aplikatif (3–4 poin bernomor) bagi mahasiswa, dosen/institusi pendidikan, serta peneliti berikutnya yang relevan dengan judul "${doc.title}".
+            """.trimIndent()
+            section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") || lowerTitle.contains("analisis") -> """
+                - Bahas subbab "${section.sectionTitle}" secara mendalam, luas, dan runtut (3–5 paragraf substansial), tidak terlalu singkat.
+                - Jawab langsung poin rumusan masalah yang sesuai dengan subbab ini, hubungkan dengan teori, bukti empiris, manfaat maupun tantangan/risiko, serta sertakan sitasi hanya dari daftar referensi terverifikasi.
             """.trimIndent()
             else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah."
         }

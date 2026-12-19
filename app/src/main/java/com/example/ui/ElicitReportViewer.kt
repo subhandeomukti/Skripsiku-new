@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import com.example.ui.theme.DockActivePill
@@ -244,26 +245,91 @@ fun ElicitReportViewer(
                         )
                     }
                 } else {
-                    items(nonEmptySections, key = { it.id.ifBlank { it.sectionTitle } }) { section ->
+                    val frontSections = if (docType != DocumentType.JURNAL) {
+                        nonEmptySections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+                    } else emptyList()
+                    val bodySections = if (docType != DocumentType.JURNAL) {
+                        nonEmptySections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+                    } else nonEmptySections
+
+                    // 1. Kata Pengantar
+                    items(frontSections, key = { "front_${it.id.ifBlank { it.sectionTitle }}" }) { section ->
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = section.sectionTitle,
+                                text = section.sectionTitle.uppercase(),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
-                            val paragraphs = section.content
-                                .split(Regex("\\n{2,}"))
+                            section.content.split(Regex("\\n{2,}"))
                                 .map { it.trim() }
                                 .filter { it.isNotBlank() }
-                            paragraphs.forEach { para ->
-                                InlineCitationParagraph(
-                                    text = para,
-                                    references = references,
-                                    citationStyle = citationStyle,
-                                    onCitationClick = { ref -> selectedRef = ref }
+                                .forEach { para ->
+                                    InlineCitationParagraph(para, references, citationStyle) { ref -> selectedRef = ref }
+                                }
+                        }
+                    }
+
+                    // 2. Daftar Isi tepat setelah Kata Pengantar untuk Makalah & Skripsi
+                    if (docType != DocumentType.JURNAL && sections.isNotEmpty()) {
+                        item {
+                            HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
+                            Surface(
+                                color = Color(0xFFF8FAFC),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "DAFTAR ISI",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                    MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+                                        Text(
+                                            text = if (isMajor) label else "    $label",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (isMajor) FontWeight.Bold else FontWeight.Normal,
+                                            color = Color.Black
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. BAB I, BAB II (2.1+ mengikuti Rumusan Masalah), BAB III
+                    itemsIndexed(bodySections, key = { idx, it -> "body_${idx}_${it.id.ifBlank { it.sectionTitle }}" }) { idx, section ->
+                        val prevChapter = if (idx > 0) bodySections[idx - 1].chapterGroup else ""
+                        val showChapterBanner = section.chapterGroup.isNotBlank() &&
+                            section.chapterGroup != prevChapter &&
+                            !section.chapterGroup.equals("AWAL", ignoreCase = true)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (showChapterBanner) {
+                                HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
+                                Text(
+                                    text = section.chapterGroup.uppercase(),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black
                                 )
                             }
+                            Text(
+                                text = section.sectionTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black
+                            )
+                            section.content.split(Regex("\\n{2,}"))
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .forEach { para ->
+                                    InlineCitationParagraph(para, references, citationStyle) { ref -> selectedRef = ref }
+                                }
                         }
                     }
                 }

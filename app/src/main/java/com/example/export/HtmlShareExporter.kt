@@ -3,6 +3,8 @@ package com.example.export
 import android.content.Context
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
+import com.example.data.model.DocumentType
+import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.File
@@ -28,13 +30,48 @@ object HtmlShareExporter {
             if (doc.authorName.isNotBlank()) {
                 appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) " (${esc(doc.nim)})" else ""}</p>""")
             }
-            sections.forEach { sec ->
-                appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                    when (b) {
-                        is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
-                        is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
-                        is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+            if (doc.parsedDocType != DocumentType.JURNAL) {
+                val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+                val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+                frontSections.forEach { sec ->
+                    appendLine("""<h2>${esc(sec.sectionTitle.uppercase())}</h2>""")
+                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                        when (b) {
+                            is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                            is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                            is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                        }
+                    }
+                }
+                appendLine("""<h2>DAFTAR ISI</h2>""")
+                MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+                    val style = if (isMajor) "font-weight:bold;text-indent:0;margin:6px 0 2px" else "text-indent:0;margin:2px 0 2px 24px"
+                    appendLine("""<p style="$style">${esc(label)}</p>""")
+                }
+                var lastChapter = ""
+                bodySections.forEach { sec ->
+                    if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
+                        appendLine("""<h2>${esc(sec.chapterGroup.uppercase())}</h2>""")
+                        lastChapter = sec.chapterGroup
+                    }
+                    appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
+                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                        when (b) {
+                            is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                            is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                            is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                        }
+                    }
+                }
+            } else {
+                sections.forEach { sec ->
+                    appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
+                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                        when (b) {
+                            is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                            is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                            is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
+                        }
                     }
                 }
             }

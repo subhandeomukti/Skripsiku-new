@@ -33,10 +33,8 @@ object DefaultTemplates {
             SectionTemplate("BAB I PENDAHULUAN", "1.1 Latar Belakang"),
             SectionTemplate("BAB I PENDAHULUAN", "1.2 Rumusan Masalah"),
             SectionTemplate("BAB I PENDAHULUAN", "1.3 Tujuan Penulisan"),
-            SectionTemplate("BAB II PEMBAHASAN", "2.1 Landasan Teori dan Kajian Pustaka"),
-            SectionTemplate("BAB II PEMBAHASAN", "2.2 Penelitian Terdahulu"),
-            SectionTemplate("BAB II PEMBAHASAN", "2.3 Rekomendasi Penelitian yang Relevan"),
-            SectionTemplate("BAB II PEMBAHASAN", "2.4 Analisis Pembahasan Sesuai Judul"),
+            SectionTemplate("BAB I PENDAHULUAN", "1.4 Metode Penulisan"),
+            SectionTemplate("BAB II PEMBAHASAN", "2.1 Pembahasan"),
             SectionTemplate("BAB III PENUTUP", "3.1 Kesimpulan"),
             SectionTemplate("BAB III PENUTUP", "3.2 Saran")
         )
