@@ -286,6 +286,8 @@ class SkripsiViewModel(
                 val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 _selectedDocId.value = docId
                 _bannerMessage.value = when {
+                    com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(normalized) ->
+                        "Artikel ABDI UNISAP berhasil dibuat."
                     com.example.data.model.IchesJournalHelper.isIches(normalized) ->
                         "Artikel ICHES berhasil dibuat."
                     normalized.parsedDocType == DocumentType.JURNAL ->
@@ -639,15 +641,19 @@ class SkripsiViewModel(
 
             val initialBatches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
+            val isAbdiRun = parsed.detectedDocType == DocumentType.JURNAL &&
+                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
             val isIchesRun = parsed.detectedDocType == DocumentType.JURNAL &&
                 com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
             val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL) CitationStyle.APA7 else citationStyle
             val docTypeLabel = when {
                 parsed.detectedDocType == DocumentType.MAKALAH -> "makalah (tanpa Abstrak)"
+                isAbdiRun -> "artikel ABDI UNISAP (Pengabdian Masyarakat)"
                 isIchesRun -> "artikel ICHES Conference"
                 else -> "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
             }
             val layoutNote = when {
+                isAbdiRun -> "Template ABDI UNISAP · Times New Roman 11 pt · Abstrak ID 150–200 kata · APA 7"
                 isIchesRun -> "Template ICHES · Cambria 12 pt · Abstract EN/ID 150–200 kata · Innote APA"
                 parsed.detectedDocType == DocumentType.JURNAL -> "Template wajib Jurnal Baitul Hikmah · APA 7 · Abstract EN/ID"
                 else -> "Bahasa baku EYD V · Format A4 (4-3-3-3 cm)"
@@ -868,6 +874,7 @@ class SkripsiViewModel(
     ) {
         val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
         val isJournal = docType == DocumentType.JURNAL
+        val isAbdi = isJournal && com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
         val isIches = isJournal && com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
         _elicitState.value = _elicitState.value.copy(
             stage = ElicitStage.CREATING_DOC,
@@ -875,6 +882,7 @@ class SkripsiViewModel(
             foundResults = chosenResults,
             selectedKeys = selectedKeys,
             statusText = when {
+                isAbdi -> "Menyiapkan Template ABDI UNISAP (Pengabdian Masyarakat)..."
                 isIches -> "Menyiapkan Template ICHES (Cambria 12 pt, A/B/C/D)..."
                 isJournal -> "Menyiapkan Template Wajib Jurnal Baitul Hikmah (Institut KH Abu Zairi)..."
                 else -> "Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
@@ -902,21 +910,16 @@ class SkripsiViewModel(
             marginRightCm = 3.0,
             marginBottomCm = 3.0,
             targetWords = when {
+                isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.TARGET_WORDS_MIN
                 isIches -> com.example.data.model.IchesJournalHelper.TARGET_WORDS_MIN
                 isJournal -> com.example.data.model.BaitulHikmahJournalHelper.TARGET_WORDS_MIN
                 else -> 2800L
             }
         )
-        val newDoc = if (isIches) {
-            com.example.data.model.IchesJournalHelper.enforceDefaults(
-                doc = rawNewDoc,
-                fallbackEmail = profile?.email.orEmpty()
-            )
-        } else {
-            com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(
-                doc = rawNewDoc,
-                fallbackEmail = profile?.email.orEmpty()
-            )
+        val newDoc = when {
+            isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
+            isIches -> com.example.data.model.IchesJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
+            else -> com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
         }
         val docId = repository.createDocumentWithSections(currentUserId, newDoc)
         val createdDoc = newDoc.copy(id = docId)
@@ -1025,6 +1028,26 @@ class SkripsiViewModel(
                 val isJournalConclusion = docType == DocumentType.JURNAL &&
                     (sec.sectionTitle.contains("kesimpulan", ignoreCase = true) || sec.sectionTitle.contains("simpulan", ignoreCase = true))
                 val baseInstruction = when {
+                    isAbdi && isJournalAbstract ->
+                        "Susun 1 paragraf Abstrak Bahasa Indonesia 150-200 kata (maks 200 kata), TANPA sitasi/penomoran/tabel/gambar, memuat tujuan pengabdian, metode pelaksanaan, hasil/temuan utama, dan kesimpulan/dampak. Sertakan 3-5 Kata Kunci dipisahkan titik koma."
+                    isAbdi && isJournalIntro ->
+                        "Susun Pendahuluan ABDI UNISAP memuat latar belakang & akar masalah mitra, urgensi, kajian literatur terdahulu (state of the art) minimal 10 rujukan jurnal mutakhir dari ${savedRefs.size} sumber asli terlampir dengan sitasi APA 7, kebaruan, tujuan kegiatan, dan manfaat bagi mitra."
+                    isAbdi && isJournalMethod ->
+                        "Susun Metode Pelaksanaan memuat subjek/mitra, waktu & lokasi (jujur bila belum diberikan), tahapan pelaksanaan sistematis, metode penilaian efektivitas, instrumen evaluasi, indikator keberhasilan, serta catatan Persetujuan Etik/informed consent bila relevan."
+                    isAbdi && isJournalDiscussion ->
+                        "Susun Hasil dan Pembahasan terpadu memuat capaian/perubahan/dampak faktual, perbandingan sebelum-sesudah bila ada, interpretasi & keterkaitan dengan literatur (APA 7), luaran kegiatan, serta tabel/gambar bernomor ('Tabel 1. ...', 'Gambar 1. ...') bila relevan."
+                    isAbdi && sec.sectionTitle.contains("penutup", ignoreCase = true) ->
+                        "Susun Penutup dalam bentuk paragraf naratif (BUKAN penomoran) yang menjawab tujuan kegiatan, merangkum temuan utama tanpa mengulang Hasil dan Pembahasan, dampak bagi mitra, dan rekomendasi keberlanjutan."
+                    isAbdi && sec.sectionTitle.contains("ucapan terima kasih", ignoreCase = true) ->
+                        "Susun Ucapan Terima Kasih singkat, formal, proporsional tanpa mengarang nama lembaga atau hibah."
+                    isAbdi && sec.sectionTitle.contains("penggunaan ai", ignoreCase = true) ->
+                        "Susun Pernyataan Penggunaan AI wajib sesuai template ABDI UNISAP."
+                    isAbdi && sec.sectionTitle.contains("kontribusi penulis", ignoreCase = true) ->
+                        "Susun Kontribusi Penulis wajib sesuai template ABDI UNISAP."
+                    isAbdi && sec.sectionTitle.contains("pendanaan", ignoreCase = true) ->
+                        "Susun Pendanaan wajib sesuai template ABDI UNISAP."
+                    isAbdi && sec.sectionTitle.contains("konflik kepentingan", ignoreCase = true) ->
+                        "Susun Konflik Kepentingan wajib sesuai template ABDI UNISAP."
                     isIches && isJournalAbstract ->
                         "Susun Abstract (Inggris) dan Abstrak (Indonesia) 150-200 kata per bahasa (maks 200 kata), TANPA sitasi dalam teks, memuat isu/fokus penelitian secara singkat, tujuan, metode, hasil, dan kesimpulan. Keywords dan Kata Kunci 3-5 kata."
                     isIches && isJournalIntro ->

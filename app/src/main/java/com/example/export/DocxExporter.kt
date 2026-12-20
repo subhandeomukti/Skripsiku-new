@@ -40,11 +40,14 @@ object DocxExporter {
         if (tplFile != null && tplFile.exists()) {
             injectIntoTemplate(tplFile, outFile, doc, sections, references)
         } else if (doc.parsedDocType == DocumentType.JURNAL) {
-            // Routing template jurnal resmi (ICHES atau Jurnal Baitul Hikmah)
-            if (com.example.data.model.IchesJournalHelper.isIches(doc)) {
-                IchesDocxBuilder.build(context, outFile, doc, sections, references)
-            } else {
-                BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
+            // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
+            when {
+                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
+                    AbdiUnisapDocxBuilder.build(context, outFile, doc, sections, references)
+                com.example.data.model.IchesJournalHelper.isIches(doc) ->
+                    IchesDocxBuilder.build(context, outFile, doc, sections, references)
+                else ->
+                    BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
             }
         } else {
             val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null)

@@ -41,6 +41,17 @@ object DefaultTemplates {
             fontSizePt = 12L,
             lineSpacing = 1.0
         ),
+        CampusPreset(
+            id = AbdiUnisapJournalHelper.TEMPLATE_ID,
+            name = AbdiUnisapJournalHelper.DISPLAY_NAME,
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Times New Roman",
+            fontSizePt = 11L,
+            lineSpacing = 1.15
+        ),
         CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UGM", "Universitas Gadjah Mada", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 2.0),
@@ -98,11 +109,27 @@ object DefaultTemplates {
         SectionTemplate("D. KESIMPULAN/ CONCLUSION", "D. Kesimpulan/ Conclusion")
     )
 
+    // Struktur resmi template ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat
+    fun abdiUnisapJournalSections(): List<SectionTemplate> = listOf(
+        SectionTemplate("ABSTRAK", "Abstrak"),
+        SectionTemplate("PENDAHULUAN", "Pendahuluan"),
+        SectionTemplate("METODE PELAKSANAAN", "Metode Pelaksanaan"),
+        SectionTemplate("HASIL DAN PEMBAHASAN", "Hasil dan Pembahasan"),
+        SectionTemplate("PENUTUP", "Penutup"),
+        SectionTemplate("UCAPAN TERIMA KASIH", "Ucapan Terima Kasih"),
+        SectionTemplate("PERNYATAAN", "Pernyataan Penggunaan AI"),
+        SectionTemplate("PERNYATAAN", "Kontribusi Penulis"),
+        SectionTemplate("PERNYATAAN", "Pendanaan"),
+        SectionTemplate("PERNYATAAN", "Konflik Kepentingan")
+    )
+
     fun sectionsForDocument(docType: DocumentType, campusTemplate: String): List<SectionTemplate> =
-        if (docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate)) {
-            ichesJournalSections()
-        } else {
-            sectionsFor(docType)
+        when {
+            docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
+                abdiUnisapJournalSections()
+            docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate) ->
+                ichesJournalSections()
+            else -> sectionsFor(docType)
         }
 
     fun defaultTargetWords(docType: DocumentType): Long = when (docType) {

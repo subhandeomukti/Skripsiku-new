@@ -1,6 +1,7 @@
 package com.example.export
 
 import android.content.Context
+import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
@@ -25,6 +26,7 @@ object HtmlShareExporter {
         val outFile = File(dir, "$safeName.html")
 
         val html = when {
+            AbdiUnisapJournalHelper.isAbdiUnisap(doc) -> buildAbdiUnisapHtml(doc, sections, references)
             IchesJournalHelper.isIches(doc) -> buildIchesHtml(doc, sections, references)
             doc.parsedDocType == DocumentType.JURNAL -> buildBaitulHikmahHtml(doc, sections, references)
             else -> buildStandardHtml(doc, sections, references)
@@ -160,6 +162,62 @@ object HtmlShareExporter {
                 }
             }
             appendLine("""<div class="iches-foot">${esc(IchesJournalHelper.FOOTER_LINE)}</div>""")
+            appendLine("</body></html>")
+        }
+    }
+
+    private fun buildAbdiUnisapHtml(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): String {
+        val norm = AbdiUnisapJournalHelper.enforceDefaults(doc)
+        val author = norm.authorName.trim().ifBlank { "Nama Penulis" }
+        val affiliation = norm.campusName.trim().ifBlank { AbdiUnisapJournalHelper.AFFILIATION_DEFAULT }
+        val email = norm.authorEmail.trim().ifBlank { AbdiUnisapJournalHelper.EMAIL_PLACEHOLDER }
+        val volumeLine = AbdiUnisapJournalHelper.volumeLine(norm.year)
+        val cleanYear = norm.year.trim().ifBlank { "2026" }
+        val absSec = sections.firstOrNull { BaitulHikmahJournalHelper.isAbstractSection(it) }
+        val absParts = AbdiUnisapJournalHelper.parseAbstractParts(absSec?.content.orEmpty())
+        val kwList = absParts.keywords.ifEmpty { listOf("Pengabdian", "Mitra", "Pemberdayaan") }
+        val bodySections = sections.filterNot { BaitulHikmahJournalHelper.isAbstractSection(it) }
+
+        return buildString {
+            appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
+            appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
+            appendLine("""<title>${esc(norm.title)}</title>""")
+            appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:790px;margin:26px auto;padding:0 26px;color:#000;line-height:1.25;font-size:11pt}.au-head{display:flex;align-items:center;gap:14px;border-bottom:1.5px solid #212529;padding-bottom:10px;margin-bottom:22px}.au-badge{border:1px solid #424949;border-bottom:4px solid #D4A017;padding:8px 6px;font-size:10px;font-weight:bold;color:#00798C;text-align:center;line-height:1.15;white-space:nowrap}.au-meta{font-size:11.5px;line-height:1.35}.au-meta strong{font-size:14px;display:block}h1.atitle{text-align:center;color:#000;font-size:14pt;font-weight:bold;text-transform:uppercase;margin:14px 0 12px}.author{text-align:center;font-size:10.5pt;margin:0 0 18px}.abs-grid{display:grid;grid-template-columns:165px 1fr;gap:18px;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:10px 0}.abs-head{font-weight:bold;font-size:10pt;text-align:center;border-bottom:1px solid #777;padding-bottom:4px;margin-bottom:8px}.info-col{font-size:9.5pt;line-height:1.35}.abs-col p{font-size:10pt;line-height:1.15;text-align:justify;text-indent:0;margin:0}.lic{text-align:right;font-style:italic;font-size:9pt;margin:8px 0 22px}.lic span{background:#000;color:#fff;font-style:normal;font-weight:bold;padding:1px 6px;margin-left:6px;font-size:8.5pt}h3{color:#000;margin:18px 0 6px;font-size:11pt;font-weight:bold;text-transform:uppercase}p{text-align:justify;text-indent:0.85cm;margin:0 0 7px}p.hang{text-indent:-0.8cm;margin-left:0.8cm}p.cap{text-align:center;text-indent:0;margin:10px 0 3px;font-size:10pt}p.src{text-align:left;text-indent:0;font-style:italic;font-size:9.5pt;margin:2px 0 8px}table.acad{width:100%;border-collapse:collapse;margin:4px 0 8px;font-size:10pt;border-top:1.5px solid #000;border-bottom:1.5px solid #000}table.acad th{border-bottom:1px solid #000;padding:5px 7px;text-align:left;font-weight:bold;color:#000}table.acad td{padding:5px 7px;text-align:left;vertical-align:top;color:#000}.au-foot{text-align:right;font-size:9pt;color:#4B5563;margin-top:32px;border-top:1px solid #e5e7eb;padding-top:8px}</style></head><body>""")
+            appendLine("""<div class="au-head"><div class="au-badge">ABDI<br/>UNISAP</div><div class="au-meta"><strong>${esc(AbdiUnisapJournalHelper.JOURNAL_TITLE)}</strong>${esc(volumeLine)}<br/>${esc(AbdiUnisapJournalHelper.ISSN_LINE)}<br/>${esc(AbdiUnisapJournalHelper.WEBSITE_LINE)}<br/>${esc(AbdiUnisapJournalHelper.EMAIL_LINE)}</div></div>""")
+            appendLine("""<h1 class="atitle">${esc(norm.title.uppercase())}</h1>""")
+            appendLine("""<div class="author"><strong>${esc(author)}&sup1;*</strong><br/>${esc(affiliation)}&sup1;<br/>${esc(email)}<br/>Nomor WA: [Mohon Diisi untuk Kepentingan Korespondensi]</div>""")
+            appendLine("""<div class="abs-grid"><div class="info-col"><div class="abs-head">Info Artikel</div><strong>Histori Artikel:</strong><br/><strong>Masuk:</strong><br/>-- Desember ${esc(cleanYear)}<br/><strong>Diterima:</strong><br/>-- Desember ${esc(cleanYear)}<br/><strong>Diterbitkan:</strong><br/>-- Desember ${esc(cleanYear)}<br/><br/><strong>Kata Kunci:</strong><br/>${kwList.mapIndexed { i, k -> esc(k) + if (i == kwList.lastIndex) "." else ";" }.joinToString("<br/>")}</div><div class="abs-col"><div class="abs-head">ABSTRAK</div><p>${esc(absParts.abstractId)}</p></div></div>""")
+            appendLine("""<div class="lic">${esc(AbdiUnisapJournalHelper.LICENSE_LINE)}<span>CC BY-SA</span></div>""")
+            bodySections.forEach { sec ->
+                appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.').uppercase())}</h3>""")
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> appendLine("""<h3 style="text-transform:none">${esc(b.text)}</h3>""")
+                        is AcademicBlock.ListItem -> appendLine("""<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
+                        is AcademicBlock.Paragraph -> {
+                            val cls = when {
+                                BaitulHikmahJournalHelper.isTableCaption(b.text) || BaitulHikmahJournalHelper.isFigureCaption(b.text) -> """ class="cap""""
+                                BaitulHikmahJournalHelper.isSourceLine(b.text) -> """ class="src""""
+                                else -> ""
+                            }
+                            appendLine("""<p$cls>${esc(b.text)}</p>""")
+                        }
+                    }
+                }
+            }
+            if (references.isNotEmpty()) {
+                appendLine("""<h3>DAFTAR PUSTAKA</h3>""")
+                val citedSorted = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+                citedSorted.forEachIndexed { idx, ref ->
+                    appendLine("""<p class="hang">${esc(CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1))}</p>""")
+                }
+            }
+            appendLine("""<div class="au-foot">${esc("${AbdiUnisapJournalHelper.JOURNAL_TITLE} | $volumeLine")}</div>""")
             appendLine("</body></html>")
         }
     }

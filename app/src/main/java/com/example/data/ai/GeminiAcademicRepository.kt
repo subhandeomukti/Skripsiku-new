@@ -402,10 +402,84 @@ class GeminiAcademicRepository {
 
         val lowerTitle = section.sectionTitle.lowercase()
         val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
+        val isAbdiUnisap = com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc)
         val isIches = com.example.data.model.IchesJournalHelper.isIches(doc)
         val isJournalAbstract = isJournal && (lowerTitle.contains("abstrak") || lowerTitle.contains("abstract"))
-        val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion"))
-        val sectionSpecificGuidance = if (isIches) {
+        val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion") || lowerTitle.contains("penutup"))
+        val sectionSpecificGuidance = if (isAbdiUnisap) {
+            when {
+                isJournalAbstract -> """
+                    - WAJIB mengikuti format resmi template **ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat** dengan urutan PERSIS seperti berikut (HANYA Bahasa Indonesia, 1 paragraf):
+                      Abstrak:
+                      [1 paragraf Bahasa Indonesia baku EYD V, 150–200 kata (MAKSIMAL 200 kata), TANPA penomoran, tabel, gambar, kutipan, maupun referensi pustaka. Wajib memuat secara ringkas dan informatif: (1) tujuan kegiatan Pengabdian kepada Masyarakat, (2) metode atau pendekatan pelaksanaan, (3) hasil atau temuan utama berupa capaian/perubahan/dampak nyata, dan (4) kesimpulan atau dampak kegiatan.]
+
+                      Kata Kunci: kata kunci satu; kata kunci dua; kata kunci tiga; kata kunci empat; kata kunci lima
+                    - ATURAN KETAT BEBAS SITASI: DILARANG mencantumkan sitasi dalam teks, nama penulis rujukan, tahun terbit, DOI, atau nomor halaman di dalam Abstrak.
+                    - Hindari uraian latar belakang terlalu panjang, istilah terlalu umum, dan pengulangan informasi dari judul.
+                    - Jangan menambah simbol Markdown (** / * / ###) atau blok bahasa Inggris.
+                """.trimIndent()
+                lowerTitle.contains("pendahuluan") -> """
+                    - Tulis bagian **PENDAHULUAN** sesuai template **ABDI UNISAP** (target ~700–1.000 kata dalam 4–6 paragraf mengalir, tanpa simbol Markdown) yang WAJIB memuat keenam unsur berikut secara utuh:
+                      1. Latar belakang dan akar masalah faktual yang dihadapi masyarakat atau mitra berdasarkan observasi/data/sumber ilmiah.
+                      2. Urgensi kegiatan Pengabdian kepada Masyarakat.
+                      3. Kajian literatur terdahulu (state of the art) yang didukung minimal 10 rujukan artikel jurnal relevan dan mutakhir dari daftar referensi terverifikasi di atas dengan sitasi APA 7 wajib (Penulis, Tahun).
+                      4. Argumentasi ilmiah dan kebaruan kegiatan pengabdian dibanding pendekatan sebelumnya (tunjukkan kesenjangan kebutuhan mitra).
+                      5. Tujuan pelaksanaan kegiatan pengabdian secara jelas.
+                      6. Manfaat kegiatan bagi masyarakat, mitra, lembaga, atau pihak terkait.
+                    - DILARANG mengarang penulis, tahun, angka statistik, lokasi mitra fiktif, atau DOI di luar daftar referensi terverifikasi.
+                """.trimIndent()
+                lowerTitle.contains("metode") -> """
+                    - Tulis bagian **METODE PELAKSANAAN** sesuai template **ABDI UNISAP** (3–5 paragraf mengalir, tanpa simbol Markdown) yang WAJIB memuat unsur-unsur berikut secara sistematis:
+                      1. Subjek, kelompok sasaran, atau mitra kegiatan.
+                      2. Waktu dan lokasi kegiatan (nyatakan secara jujur bila data lapangan spesifik belum diberikan).
+                      3. Langkah atau tahapan pelaksanaan kegiatan secara sistematis untuk memecahkan masalah mitra.
+                      4. Metode atau pendekatan untuk menilai efektivitas atau keberhasilan program.
+                      5. Instrumen atau teknik evaluasi apabila digunakan (angket, tes, lembar observasi, wawancara).
+                      6. Penjelasan singkat bila diagram alir pelaksanaan diperlukan.
+                      7. Indikator keberhasilan kegiatan.
+                      8. Catatan Persetujuan Etik (Ethical Clearance), informed consent, dan perlindungan data pribadi/kerahasiaan identitas peserta bila relevan.
+                    - DILARANG mengarang nomor surat etik, jumlah responden, tanggal pelaksanaan, atau nama komite fiktif.
+                """.trimIndent()
+                lowerTitle.contains("hasil") || lowerTitle.contains("pembahasan") -> """
+                    - Tulis bagian **HASIL DAN PEMBAHASAN** secara terpadu sesuai template **ABDI UNISAP** (target ~1.400–2.200 kata agar naskah utuh dan mendalam, tanpa simbol Markdown) yang WAJIB mencakup:
+                      1. Hasil atau temuan utama kegiatan (bukan sekadar kronologis daftar aktivitas, tetapi capaian, perubahan, dan dampak).
+                      2. Data pendukung capaian kegiatan yang faktual.
+                      3. Ketercapaian tujuan kegiatan.
+                      4. Perbandingan kondisi mitra sebelum dan sesudah kegiatan apabila data tersedia.
+                      5. Analisis dan interpretasi makna temuan.
+                      6. Keterkaitan temuan dengan teori, hasil penelitian, atau kegiatan pengabdian terdahulu menggunakan sitasi APA 7 hanya dari daftar referensi terverifikasi.
+                      7. Luaran atau dampak kegiatan (produk, modul, media, teknologi, peningkatan pengetahuan/keterampilan/kapasitas mitra).
+                      8. Jika menyajikan tabel pendukung, gunakan format Markdown baku (tanpa baris kosong antarbaris tabel!) dengan judul "Tabel 1. Judul Tabel" di atas tabel dan rujuk/jelaskan tabel di dalam teks; untuk dokumentasi gambar/grafik gunakan keterangan "Gambar 1. Judul Gambar".
+                    - DILARANG mengarang angka statistik, persentase peningkatan fiktif, atau DOI di luar referensi terverifikasi.
+                """.trimIndent()
+                isJournalConclusion -> """
+                    - Tulis bagian **PENUTUP** sesuai template **ABDI UNISAP**:
+                      1. WAJIB ditulis dalam **bentuk paragraf naratif** (1–3 paragraf padat, **BUKAN dalam bentuk penomoran/daftar poin**).
+                      2. Menjawab tujuan kegiatan pengabdian secara langsung.
+                      3. Ringkasan temuan utama tanpa mengulang uraian panjang Hasil dan Pembahasan.
+                      4. Menggambarkan dampak atau perubahan yang diperoleh mitra atau masyarakat sasaran.
+                      5. Mencantumkan inovasi/model/produk/praktik baik bila relevan serta rekomendasi/tindak lanjut keberlanjutan bagi mitra.
+                      6. TIDAK BOLEH menambahkan pembahasan baru, data baru, atau sitasi baru.
+                """.trimIndent()
+                lowerTitle.contains("ucapan terima kasih") -> """
+                    - Tulis bagian **UCAPAN TERIMA KASIH** secara ringkas, formal, dan proporsional (1 paragraf singkat) untuk menyampaikan penghargaan kepada mitra kegiatan, lembaga/institusi pendukung, dan pihak yang berkontribusi namun tidak memenuhi kriteria penulis.
+                    - Jangan mengarang nama lembaga atau nomor hibah fiktif; gunakan penanda [Nama Mitra/Lembaga] bila belum ditentukan pengguna.
+                """.trimIndent()
+                lowerTitle.contains("penggunaan ai") -> """
+                    - Tulis **PERNYATAAN PENGGUNAAN AI** wajib sesuai template ABDI UNISAP (1 paragraf singkat): sebutkan secara transparan bahwa penulis menggunakan perangkat Kecerdasan Artifisial generatif [nama dan versi perangkat AI] sebagai alat bantu [tujuan penggunaan, misalnya penelusuran kerangka literatur dan penyuntingan bahasa], seluruh keluaran telah diperiksa dan diverifikasi oleh penulis, penulis bertanggung jawab penuh atas keakuratan, orisinalitas, dan integritas artikel, serta perangkat AI tidak dicantumkan sebagai penulis.
+                """.trimIndent()
+                lowerTitle.contains("kontribusi penulis") -> """
+                    - Tulis **KONTRIBUSI PENULIS** wajib sesuai template ABDI UNISAP (1 paragraf singkat) dengan format ringkas: "Penulis 1: konseptualisasi, pelaksanaan kegiatan, analisis, dan penyusunan naskah. [Penulis 2: pengumpulan data, validasi, dan penyuntingan naskah jika ada]. Seluruh penulis telah membaca dan menyetujui versi akhir artikel."
+                """.trimIndent()
+                lowerTitle.contains("pendanaan") -> """
+                    - Tulis **PENDANAAN** wajib sesuai template ABDI UNISAP (1 paragraf singkat): nyatakan secara eksplisit bahwa apabila kegiatan tidak menerima pendanaan khusus maka "Kegiatan ini tidak menerima pendanaan khusus dari lembaga pendanaan publik, komersial, maupun nirlaba." (atau cantumkan placeholder [Nama Lembaga/Program/Nomor Kontrak] jika didanai).
+                """.trimIndent()
+                lowerTitle.contains("konflik kepentingan") -> """
+                    - Tulis **KONFLIK KEPENTINGAN** wajib sesuai template ABDI UNISAP (1 paragraf singkat): "Penulis menyatakan tidak terdapat konflik kepentingan yang berkaitan dengan pelaksanaan kegiatan maupun penerbitan artikel ini."
+                """.trimIndent()
+                else -> "- Susun bagian ini sesuai template resmi ABDI UNISAP (Bahasa Indonesia baku EYD V, sitasi APA 7)."
+            }
+        } else if (isIches) {
             when {
                 isJournalAbstract -> """
                     - WAJIB mengikuti format dwibahasa resmi template ICHES (International Conference on Humanity Education and Social) dengan urutan PERSIS seperti berikut:
@@ -593,11 +667,15 @@ class GeminiAcademicRepository {
         }
 
         val journalHeaderNote = when {
+            isAbdiUnisap -> "Naskah ini WAJIB mengikuti template resmi ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat (Volume 4, Nomor 2, Desember 2026) dengan Times New Roman 11 pt spasi 1,15, sitasi APA 7th Edition, dan judul Bahasa Indonesia maksimal 15 kata."
             isIches -> "Naskah ini WAJIB mengikuti template resmi ICHES (International Conference on Humanity Education and Social) dengan sitasi innote APA (Penulis, Tahun), transliterasi Arab Library of Congress (jika ada), font Cambria 12 pt, dan target total artikel 4.000–6.000 kata."
             isJournal -> "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA 7 (American Psychological Association) dan target total artikel 5.000–7.000 kata."
             else -> ""
         }
         val journalBibliographyNote = when {
+            isAbdiUnisap && !isJournalAbstract && !isJournalConclusion -> """
+                - Ketentuan rujukan ABDI UNISAP: minimal 10–15 sumber referensi, minimal 80% sumber primer (artikel jurnal ilmiah) dengan prioritas publikasi 10 tahun terakhir. Setiap sumber yang dikutip wajib tercantum di Daftar Pustaka APA 7th Edition secara alfabetis (A–Z) beserta DOI aktif bila tersedia.
+            """.trimIndent()
             isIches && !isJournalAbstract && !isJournalConclusion -> """
                 - Ketentuan rujukan ICHES: sumber bacaan dalam penulisan wajib menggunakan **innote** gaya APA (Penulis, Tahun). **Hanya rujukan yang benar-benar dikutip di dalam artikel** yang akan otomatis masuk ke Daftar Pustaka/ References dan diurutkan secara **alfabetis (A–Z)**.
             """.trimIndent()
@@ -612,12 +690,12 @@ class GeminiAcademicRepository {
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
             $journalHeaderNote
             Ketentuan wajib:
-            - Abstrak ditulis dalam 2 bahasa (Inggris lalu Indonesia baku EYD V), ringkas, ilmiah, dan tanpa frasa klise AI.
+            - ${if (isAbdiUnisap) "Abstrak ditulis dalam 1 paragraf Bahasa Indonesia baku EYD V (150–200 kata), informatif, dan tanpa frasa klise AI." else "Abstrak ditulis dalam 2 bahasa (Inggris lalu Indonesia baku EYD V), ringkas, ilmiah, dan tanpa frasa klise AI."}
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** / * / ###).
             - DILARANG KERAS menuliskan sitasi, nama penulis rujukan, tahun terbit, DOI, tautan, atau nomor halaman di dalam Abstract maupun Abstrak. Gunakan konteks riset berikut hanya sebagai latar pengetahuan untuk merangkum tujuan, rumusan masalah, metode, dan hasil secara orisinal:
             $refContext
             $sectionSpecificGuidance
-            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { if (isIches) "Susun abstrak dwibahasa 150–200 kata per bahasa, tanpa sitasi." else "Susun abstrak dwibahasa yang padat, utuh, maksimal 250 kata per bahasa, tanpa sitasi." }}
+            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { if (isAbdiUnisap || isIches) "Susun abstrak 150–200 kata tanpa sitasi." else "Susun abstrak dwibahasa yang padat, utuh, maksimal 250 kata per bahasa, tanpa sitasi." }}
             """.trimIndent()
             isJournalConclusion -> """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
@@ -628,7 +706,7 @@ class GeminiAcademicRepository {
             - Gunakan konteks penelitian berikut HANYA untuk menjaga konsistensi istilah dengan pembahasan yang sudah ada — JANGAN menambahkan pembahasan baru, komentar baru, teori baru, kutipan langsung baru, atau sitasi baru:
             $refContext
             $sectionSpecificGuidance
-            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun kesimpulan sebagai intisari dan jawaban berurutan atas permasalahan yang dikaji sesuai tujuan penelitian." }}
+            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { if (isAbdiUnisap) "Susun penutup dalam bentuk paragraf naratif (bukan penomoran) yang menjawab tujuan kegiatan dan dampak bagi mitra." else "Susun kesimpulan sebagai intisari dan jawaban berurutan atas permasalahan yang dikaji sesuai tujuan penelitian." }}
             """.trimIndent()
             else -> """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
@@ -636,7 +714,7 @@ class GeminiAcademicRepository {
             Ketentuan wajib:
             - Bahasa Indonesia baku sesuai EYD V, alami, runtut, dan tanpa frasa klise AI.
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
-            - Gunakan sitasi ${when { isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
+            - Gunakan sitasi ${when { isAbdiUnisap -> "APA 7th Edition (Wajib ABDI UNISAP)"; isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
             $refContext
             $sectionSpecificGuidance
             $journalBibliographyNote

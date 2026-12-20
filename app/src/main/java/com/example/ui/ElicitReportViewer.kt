@@ -76,6 +76,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ai.EvidenceMatrixRow
+import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
@@ -435,12 +436,21 @@ fun ElicitReportViewer(
                             val isJournalAbstract = docType == DocumentType.JURNAL &&
                                 BaitulHikmahJournalHelper.isAbstractSection(section)
                             if (isJournalAbstract) {
+                                val isAbdi = AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
                                 val isIches = IchesJournalHelper.isIchesTemplateId(journalTemplateId)
-                                val absParts = remember(section.content, isIches) {
-                                    BaitulHikmahJournalHelper.parseAbstractParts(
-                                        rawContent = section.content,
-                                        maxWords = if (isIches) IchesJournalHelper.ABSTRACT_MAX_WORDS else 250
-                                    )
+                                val absParts = remember(section.content, isIches, isAbdi) {
+                                    if (isAbdi) {
+                                        val au = AbdiUnisapJournalHelper.parseAbstractParts(section.content)
+                                        com.example.data.model.BaitulHikmahAbstractParts(
+                                            abstractId = au.abstractId,
+                                            keywordsId = au.keywords.joinToString("; ")
+                                        )
+                                    } else {
+                                        BaitulHikmahJournalHelper.parseAbstractParts(
+                                            rawContent = section.content,
+                                            maxWords = if (isIches) IchesJournalHelper.ABSTRACT_MAX_WORDS else 250
+                                        )
+                                    }
                                 }
                                 if (absParts.abstractEn.isNotBlank()) {
                                     Text(

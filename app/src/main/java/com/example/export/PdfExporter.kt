@@ -33,12 +33,15 @@ object PdfExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.pdf")
 
-        // Routing template jurnal resmi (ICHES atau Jurnal Baitul Hikmah)
+        // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
         if (doc.parsedDocType == DocumentType.JURNAL) {
-            return if (com.example.data.model.IchesJournalHelper.isIches(doc)) {
-                IchesPdfRenderer.export(context, outFile, doc, sections, references)
-            } else {
-                BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
+            return when {
+                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
+                    AbdiUnisapPdfRenderer.export(context, outFile, doc, sections, references)
+                com.example.data.model.IchesJournalHelper.isIches(doc) ->
+                    IchesPdfRenderer.export(context, outFile, doc, sections, references)
+                else ->
+                    BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
             }
         }
 

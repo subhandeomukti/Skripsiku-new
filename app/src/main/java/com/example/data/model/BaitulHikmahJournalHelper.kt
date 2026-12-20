@@ -56,6 +56,9 @@ object BaitulHikmahJournalHelper {
      */
     fun enforceDefaults(doc: AcademicDocument, fallbackEmail: String = ""): AcademicDocument {
         if (doc.parsedDocType != DocumentType.JURNAL) return doc
+        if (AbdiUnisapJournalHelper.isAbdiUnisap(doc)) {
+            return AbdiUnisapJournalHelper.enforceDefaults(doc, fallbackEmail)
+        }
         if (IchesJournalHelper.isIches(doc)) {
             return IchesJournalHelper.enforceDefaults(doc, fallbackEmail)
         }
