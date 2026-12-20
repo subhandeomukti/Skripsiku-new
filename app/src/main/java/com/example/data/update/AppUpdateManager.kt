@@ -106,8 +106,10 @@ class AdminSettingsStore(private val context: Context) {
 fun isAdminUser(
     email: String?,
     remoteAdmins: Set<String> = emptySet(),
-    localExtraAdmins: Set<String> = emptySet()
+    localExtraAdmins: Set<String> = emptySet(),
+    isCloudAdmin: Boolean = false
 ): Boolean {
+    if (isCloudAdmin) return true
     val normalized = email?.trim()?.lowercase().orEmpty()
     if (normalized.isBlank()) return false
     return normalized in AdminDefaults.BUILTIN_ADMINS ||
@@ -117,8 +119,8 @@ fun isAdminUser(
 
 class AppUpdateManager {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -178,66 +180,120 @@ class AppUpdateManager {
         }
     }
 
+    private fun computeSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(16 * 1024)
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     suspend fun downloadApk(
         context: Context,
         version: RemoteAppVersion,
         onProgress: (Float, Long, Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
-        val targetUrl = version.apkUrl.ifBlank { version.releaseUrl }
-        if (!targetUrl.startsWith("https://") && !targetUrl.startsWith("http://")) {
+        val candidates = listOf(version.apkUrl, version.releaseUrl)
+            .map { it.trim() }
+            .filter { it.startsWith("https://") || it.startsWith("http://") }
+            .distinct()
+        if (candidates.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("Tautan unduhan APK tidak valid."))
         }
-        try {
-            val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-            dir.listFiles()?.forEach { existing ->
-                if (existing.isFile && existing.name.endsWith(".apk") && existing.name != "SkripsiKu-v${version.versionCode}.apk") {
-                    existing.delete()
-                }
+
+        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val targetName = "SkripsiKu-v${version.versionCode}.apk"
+        dir.listFiles()?.forEach { existing ->
+            if (existing.isFile && existing.name != targetName) {
+                existing.delete()
             }
-            val outFile = File(dir, "SkripsiKu-v${version.versionCode}.apk")
-            val request = Request.Builder()
-                .url(targetUrl)
-                .cacheControl(CacheControl.FORCE_NETWORK)
-                .build()
-            client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext Result.failure(IllegalStateException("Gagal mengunduh APK (HTTP ${resp.code})."))
-                }
-                val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Isi APK kosong."))
-                val total = if (body.contentLength() > 0L) body.contentLength() else version.sizeBytes
-                val digest = MessageDigest.getInstance("SHA-256")
-                var downloaded = 0L
-                val buffer = ByteArray(16 * 1024)
-                body.byteStream().use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            digest.update(buffer, 0, read)
-                            downloaded += read
-                            val ratio = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                            onProgress(ratio, downloaded, total)
-                        }
-                        output.flush()
-                    }
-                }
-                if (version.sha256.isNotBlank()) {
-                    val computed = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (!computed.equals(version.sha256, ignoreCase = true)) {
-                        outFile.delete()
-                        return@withContext Result.failure(
-                            IllegalStateException("Verifikasi SHA-256 gagal. File unduhan dibatalkan demi keamanan.")
-                        )
-                    }
-                }
-            }
-            Result.success(outFile)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.localizedMessage ?: "Gagal mengunduh pembaruan APK.", e))
         }
+
+        val outFile = File(dir, targetName)
+        if (outFile.exists() && outFile.length() > 100_000L && version.sha256.isNotBlank()) {
+            val cachedHash = runCatching { computeSha256(outFile) }.getOrNull()
+            if (cachedHash != null && cachedHash.equals(version.sha256, ignoreCase = true)) {
+                val len = outFile.length()
+                onProgress(1f, len, len)
+                return@withContext Result.success(outFile)
+            } else {
+                outFile.delete()
+            }
+        }
+
+        var lastError: Throwable? = null
+        for (url in candidates) {
+            val tmpFile = File(dir, "$targetName.tmp")
+            if (tmpFile.exists()) tmpFile.delete()
+            try {
+                val request = Request.Builder()
+                    .url(url)
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .build()
+                client.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("Gagal mengunduh APK (HTTP ${resp.code}).")
+                    }
+                    val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                    if (contentType.contains("text/html")) {
+                        throw IllegalStateException("Server mengembalikan halaman HTML, bukan file APK.")
+                    }
+                    val body = resp.body ?: throw IllegalStateException("Isi APK kosong.")
+                    val total = if (body.contentLength() > 0L) body.contentLength() else version.sizeBytes
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var downloaded = 0L
+                    val buffer = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(tmpFile).use { output ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                digest.update(buffer, 0, read)
+                                downloaded += read
+                                val ratio = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                onProgress(ratio, downloaded, total)
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (tmpFile.length() < 100_000L) {
+                        tmpFile.delete()
+                        throw IllegalStateException("Ukuran file APK terlalu kecil atau rusak.")
+                    }
+                    if (version.sha256.isNotBlank()) {
+                        val computed = digest.digest().joinToString("") { "%02x".format(it) }
+                        if (!computed.equals(version.sha256, ignoreCase = true)) {
+                            tmpFile.delete()
+                            throw IllegalStateException("Verifikasi SHA-256 gagal. File unduhan dibatalkan demi keamanan.")
+                        }
+                    }
+                }
+                if (outFile.exists()) outFile.delete()
+                if (!tmpFile.renameTo(outFile)) {
+                    tmpFile.copyTo(outFile, overwrite = true)
+                    tmpFile.delete()
+                }
+                return@withContext Result.success(outFile)
+            } catch (e: CancellationException) {
+                tmpFile.delete()
+                throw e
+            } catch (e: Exception) {
+                tmpFile.delete()
+                lastError = e
+            }
+        }
+        Result.failure(
+            IllegalStateException(
+                lastError?.localizedMessage ?: "Gagal mengunduh pembaruan APK.",
+                lastError
+            )
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -313,7 +369,8 @@ class AppUpdateManager {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_RETURN_RESULT, false)
             }
             if (intent.resolveActivity(context.packageManager) == null) {
                 return Result.failure(IllegalStateException("Tidak ditemukan aplikasi pemasang APK di perangkat ini."))
@@ -322,6 +379,17 @@ class AppUpdateManager {
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.localizedMessage ?: "Gagal membuka pemasang APK Android.", e))
+        }
+    }
+
+    fun openFallbackBrowserDownload(context: Context, url: String) {
+        val clean = url.trim()
+        if (!clean.startsWith("https://") && !clean.startsWith("http://")) return
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         }
     }
 }

@@ -49,17 +49,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.model.AcademicDocument
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.UserProfile
 import com.example.data.network.AcademicSourceFilter
 import com.example.ui.theme.DockActivePill
@@ -230,12 +229,15 @@ fun IazMakalahScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(10.dp))
-                        Image(
-                            painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
-                            contentDescription = "Logo Resmi Institut Kiai Haji Abu Zairi",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(92.dp)
-                        )
+                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                        if (logoBmp != null) {
+                            Image(
+                                bitmap = logoBmp,
+                                contentDescription = "Logo Resmi Institut Kiai Haji Abu Zairi",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(92.dp)
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         Text(
                             text = "Disusun oleh:",

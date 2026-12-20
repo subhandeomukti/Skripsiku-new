@@ -1,12 +1,12 @@
 package com.example.export
 
 import android.content.Context
-import com.example.R
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.File
@@ -33,15 +33,7 @@ object IazMakalahDocxBuilder {
         val norm = IazMakalahHelper.enforceDefaults(doc)
         val logoBytes = doc.logoLocalPath.takeIf { it.isNotBlank() && File(it).exists() }
             ?.let { runCatching { File(it).readBytes() }.getOrNull() }
-            ?: runCatching {
-                val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.img_iaz_makalah_logo)
-                if (bmp != null) {
-                    java.io.ByteArrayOutputStream().use { out ->
-                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                        out.toByteArray()
-                    }
-                } else null
-            }.getOrNull()
+            ?: runCatching { IazMakalahLogoProvider.loadPngBytes(context) }.getOrNull()
 
         val logoAspectRatio = logoBytes?.let { bytes ->
             runCatching {

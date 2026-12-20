@@ -130,6 +130,19 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "docId", "title", "diagramType", "svgContent", "nodesCount", "createdAt", "updatedAt"]
+    },
+    "AppAdmin": {
+      "title": "AppAdmin",
+      "description": "Daftar Gmail admin yang disinkronkan via Cloud Firestore ke semua perangkat.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Alamat Gmail admin huruf kecil (sama dengan ID dokumen)." },
+        "addedByUid": { "type": "string", "description": "UID admin yang menambahkan." },
+        "addedByEmail": { "type": "string", "description": "Email admin yang menambahkan." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": ["email", "addedByUid", "addedByEmail", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -152,6 +165,10 @@
     "/users/{userId}/documents/{docId}/diagrams/{diagramId}": {
       "schema": { "$ref": "#/entities/DiagramItem" },
       "description": "Diagram kerangka pemikiran dan alur penelitian per dokumen"
+    },
+    "/app_admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AppAdmin" },
+      "description": "Registrasi email Gmail admin aplikasi yang aktif di seluruh perangkat pengguna"
     }
   }
 }

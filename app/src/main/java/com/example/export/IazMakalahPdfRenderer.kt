@@ -7,12 +7,12 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import com.example.R
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.File
@@ -285,7 +285,7 @@ object IazMakalahPdfRenderer {
         // Official logo from template PDF (or custom uploaded logo if user replaced it)
         val logoBitmap = doc.logoLocalPath.takeIf { it.isNotBlank() && File(it).exists() }
             ?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
-            ?: runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.img_iaz_makalah_logo) }.getOrNull()
+            ?: runCatching { IazMakalahLogoProvider.loadBitmap(context) }.getOrNull()
         if (logoBitmap != null) {
             val targetH = 148f
             val aspect = logoBitmap.width.toFloat() / logoBitmap.height.coerceAtLeast(1).toFloat()

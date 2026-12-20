@@ -25,9 +25,6 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -37,8 +34,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -52,12 +49,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.ai.GeminiAcademicRepository
+import com.example.data.firebase.AdminCloudRepository
 import com.example.data.firebase.SkripsiRepository
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.authStateFlow
@@ -71,11 +72,13 @@ import com.example.data.prayer.DailyPrayerSchedule
 import com.example.data.prayer.PrayerRepository
 import com.example.data.prayer.PrayerScheduler
 import com.example.data.prayer.PrayerSettings
+import com.example.data.update.AdminDefaults
 import com.example.data.update.AdminSettings
 import com.example.data.update.AdminSettingsStore
 import com.example.data.update.AppUpdateManager
 import com.example.data.update.isAdminUser
 import com.example.ui.AdminScreen
+import com.example.ui.AppUpdateDialog
 import com.example.ui.AuthScreen
 import com.example.ui.DashboardScreen
 import com.example.ui.DocumentSetupScreen
@@ -289,8 +292,12 @@ private fun AuthenticatedSkripsiApp(
 
     val coroutineScope = rememberCoroutineScope()
     val adminStore = remember { AdminSettingsStore(context.applicationContext) }
+    val adminCloudRepo = remember(firestoreDbId) {
+        AdminCloudRepository(FirebaseFirestore.getInstance(firestoreDbId))
+    }
     val updateManager = remember { AppUpdateManager() }
     val adminSettings by adminStore.settingsFlow.collectAsStateWithLifecycle(initialValue = AdminSettings())
+    val isCloudAdmin by adminCloudRepo.observeIsEmailCloudAdmin(userEmail).collectAsStateWithLifecycle(initialValue = false)
 
     val prayerRepo = remember { PrayerRepository(context.applicationContext) }
     val prayerSettings by prayerRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = PrayerSettings())
@@ -374,14 +381,34 @@ private fun AuthenticatedSkripsiApp(
     var updateCheckState by remember { mutableStateOf<UpdateCheckUiState>(UpdateCheckUiState.Idle) }
     var updateDownloadState by remember { mutableStateOf<UpdateDownloadUiState>(UpdateDownloadUiState.Idle) }
     var showUpdatePromptDialog by remember { mutableStateOf(false) }
+    var isUpdatingCloudAdmin by remember { mutableStateOf(false) }
 
     val latestVersion = (updateCheckState as? UpdateCheckUiState.Checked)?.version
     val hasAppUpdate = latestVersion?.isUpdateAvailable == true
     val isAdmin = isAdminUser(
         email = userEmail,
         remoteAdmins = latestVersion?.adminEmails.orEmpty(),
-        localExtraAdmins = adminSettings.extraAdminEmails
+        localExtraAdmins = adminSettings.extraAdminEmails,
+        isCloudAdmin = isCloudAdmin
     )
+    val cloudAdminRecords by adminCloudRepo.observeCloudAdmins(enabled = isAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val cloudAdminEmails = remember(cloudAdminRecords) {
+        cloudAdminRecords.map { it.email }.toSet()
+    }
+
+    // Sinkronisasi sekali untuk email admin lama yang tersimpan lokal sebelum update ini
+    var didSyncLegacyAdmins by remember(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(isAdmin, adminSettings.extraAdminEmails, cloudAdminEmails) {
+        if (isAdmin && !didSyncLegacyAdmins && adminSettings.extraAdminEmails.isNotEmpty() && userEmail.isNotBlank()) {
+            didSyncLegacyAdmins = true
+            adminSettings.extraAdminEmails
+                .filter { it !in AdminDefaults.BUILTIN_ADMINS && it !in cloudAdminEmails }
+                .forEach { legacyEmail ->
+                    adminCloudRepo.addCloudAdmin(legacyEmail, currentUserId, userEmail)
+                }
+        }
+    }
 
     fun triggerUpdateCheck(showError: Boolean) {
         coroutineScope.launch {
@@ -389,7 +416,7 @@ private fun AuthenticatedSkripsiApp(
             updateManager.fetchLatestVersion(adminSettings.updateUrl)
                 .onSuccess { remote ->
                     updateCheckState = UpdateCheckUiState.Checked(remote)
-                    if (remote.isUpdateAvailable && isAdminUser(userEmail, remote.adminEmails, adminSettings.extraAdminEmails)) {
+                    if (remote.isUpdateAvailable) {
                         showUpdatePromptDialog = true
                     }
                 }
@@ -420,6 +447,24 @@ private fun AuthenticatedSkripsiApp(
         if (!isAdmin) showAdminScreen = false
     }
 
+    fun installDownloadedApk(path: String, launchSettingsIfNeeded: Boolean) {
+        val file = File(path)
+        if (!file.exists()) {
+            updateDownloadState = UpdateDownloadUiState.Error("File APK tidak ditemukan. Silakan unduh ulang.")
+        } else if (!updateManager.canInstallPackages(context)) {
+            updateDownloadState = UpdateDownloadUiState.PermissionNeeded(path)
+            if (launchSettingsIfNeeded) {
+                updateManager.openInstallPermissionSettings(context)
+            }
+        } else {
+            updateManager.launchApkInstaller(context, file).onSuccess {
+                updateDownloadState = UpdateDownloadUiState.ReadyToInstall(path)
+            }.onFailure { err ->
+                updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
+            }
+        }
+    }
+
     fun startApkDownloadAndInstall(remote: com.example.data.update.RemoteAppVersion) {
         coroutineScope.launch {
             updateDownloadState = UpdateDownloadUiState.Downloading(0f, 0L, remote.sizeBytes)
@@ -442,6 +487,21 @@ private fun AuthenticatedSkripsiApp(
             }
         }
     }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, updateDownloadState) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && updateDownloadState is UpdateDownloadUiState.PermissionNeeded) {
+                val path = (updateDownloadState as UpdateDownloadUiState.PermissionNeeded).filePath
+                if (updateManager.canInstallPackages(context)) {
+                    installDownloadedApk(path, launchSettingsIfNeeded = false)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     var setupModeDocType by remember { mutableStateOf<DocumentType?>(null) }
     var editingSetupDoc by remember { mutableStateOf<AcademicDocument?>(null) }
     var localSnackTrigger by remember { mutableStateOf<String?>(null) }
@@ -454,32 +514,20 @@ private fun AuthenticatedSkripsiApp(
         }
     }
 
-    if (showUpdatePromptDialog && latestVersion != null && isAdmin) {
-        AlertDialog(
-            onDismissRequest = { showUpdatePromptDialog = false },
-            title = { Text("Update APK Tersedia") },
-            text = {
-                Text(
-                    "Versi terbaru SkripsiKu v${latestVersion.versionName} (Build #${latestVersion.versionCode}) siap dipasang dari Menu Admin."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showUpdatePromptDialog = false
-                        showAdminScreen = true
-                        startApkDownloadAndInstall(latestVersion)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White)
-                ) {
-                    Text("Unduh & Pasang")
+    if (showUpdatePromptDialog && latestVersion != null) {
+        AppUpdateDialog(
+            latestVersion = latestVersion,
+            downloadState = updateDownloadState,
+            onStartDownload = { remote -> startApkDownloadAndInstall(remote) },
+            onOpenInstallPermission = { updateManager.openInstallPermissionSettings(context) },
+            onInstallDownloaded = { path -> installDownloadedApk(path, launchSettingsIfNeeded = true) },
+            onResumeCheckPermission = { path ->
+                if (updateManager.canInstallPackages(context)) {
+                    installDownloadedApk(path, launchSettingsIfNeeded = false)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showUpdatePromptDialog = false }) {
-                    Text("Nanti")
-                }
-            }
+            onOpenBrowserFallback = { url -> updateManager.openFallbackBrowserDownload(context, url) },
+            onDismiss = { showUpdatePromptDialog = false }
         )
     }
 
@@ -594,26 +642,14 @@ private fun AuthenticatedSkripsiApp(
                                 totalDocs = docs.size,
                                 totalWords = totalWords,
                                 adminSettings = adminSettings,
+                                cloudAdminEmails = cloudAdminEmails,
+                                isUpdatingCloudAdmin = isUpdatingCloudAdmin,
                                 updateCheckState = updateCheckState,
                                 updateDownloadState = updateDownloadState,
                                 onCheckUpdate = { triggerUpdateCheck(showError = true) },
                                 onDownloadAndInstall = { remote -> startApkDownloadAndInstall(remote) },
                                 onOpenInstallPermission = { updateManager.openInstallPermissionSettings(context) },
-                                onInstallDownloaded = { path ->
-                                    val file = File(path)
-                                    if (!file.exists()) {
-                                        updateDownloadState = UpdateDownloadUiState.Error("File APK tidak ditemukan. Silakan unduh ulang.")
-                                    } else if (!updateManager.canInstallPackages(context)) {
-                                        updateDownloadState = UpdateDownloadUiState.PermissionNeeded(path)
-                                        updateManager.openInstallPermissionSettings(context)
-                                    } else {
-                                        updateManager.launchApkInstaller(context, file).onSuccess {
-                                            updateDownloadState = UpdateDownloadUiState.ReadyToInstall(path)
-                                        }.onFailure { err ->
-                                            updateDownloadState = UpdateDownloadUiState.Error(err.localizedMessage ?: "Gagal membuka installer.")
-                                        }
-                                    }
-                                },
+                                onInstallDownloaded = { path -> installDownloadedApk(path, launchSettingsIfNeeded = true) },
                                 onSaveUpdateUrl = { newUrl ->
                                     coroutineScope.launch {
                                         adminStore.saveUpdateUrl(newUrl)
@@ -628,14 +664,30 @@ private fun AuthenticatedSkripsiApp(
                                 },
                                 onAddAdminEmail = { newEmail ->
                                     coroutineScope.launch {
-                                        adminStore.addAdminEmail(newEmail)
-                                        localSnackTrigger = "$newEmail ditambahkan sebagai admin."
+                                        isUpdatingCloudAdmin = true
+                                        adminCloudRepo.addCloudAdmin(newEmail, currentUserId, userEmail)
+                                            .onSuccess {
+                                                adminStore.addAdminEmail(newEmail)
+                                                localSnackTrigger = "$newEmail tersinkron di Cloud Firestore sebagai admin di semua HP."
+                                            }
+                                            .onFailure { err ->
+                                                localSnackTrigger = err.localizedMessage ?: "Gagal menambahkan admin ke Cloud Firestore."
+                                            }
+                                        isUpdatingCloudAdmin = false
                                     }
                                 },
                                 onRemoveAdminEmail = { removed ->
                                     coroutineScope.launch {
+                                        isUpdatingCloudAdmin = true
                                         adminStore.removeAdminEmail(removed)
-                                        localSnackTrigger = "$removed dihapus dari daftar admin."
+                                        adminCloudRepo.removeCloudAdmin(removed)
+                                            .onSuccess {
+                                                localSnackTrigger = "$removed dihapus dari daftar admin."
+                                            }
+                                            .onFailure { err ->
+                                                localSnackTrigger = err.localizedMessage ?: "Gagal menghapus admin dari Cloud Firestore."
+                                            }
+                                        isUpdatingCloudAdmin = false
                                     }
                                 },
                                 onBack = { showAdminScreen = false }
@@ -802,6 +854,8 @@ private fun AuthenticatedSkripsiApp(
                                     onSignOut = onSignOut,
                                     isAdmin = isAdmin,
                                     hasAppUpdate = hasAppUpdate,
+                                    latestVersionName = latestVersion?.versionName,
+                                    onOpenAppUpdate = { showUpdatePromptDialog = true },
                                     onOpenAdmin = {
                                         showAdminScreen = true
                                         if (updateCheckState is UpdateCheckUiState.Idle) {

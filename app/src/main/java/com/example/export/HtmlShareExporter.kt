@@ -1,10 +1,7 @@
 package com.example.export
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.util.Base64
-import com.example.R
 import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
@@ -12,11 +9,11 @@ import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 object HtmlShareExporter {
@@ -237,13 +234,8 @@ object HtmlShareExporter {
     ): String {
         val norm = IazMakalahHelper.enforceDefaults(doc)
         val logoB64 = runCatching {
-            val bmp = BitmapFactory.decodeResource(context.resources, R.drawable.img_iaz_makalah_logo)
-            if (bmp != null) {
-                ByteArrayOutputStream().use { out ->
-                    bmp.compress(Bitmap.CompressFormat.PNG, 95, out)
-                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                }
-            } else ""
+            val bytes = IazMakalahLogoProvider.loadPngBytes(context)
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
         }.getOrDefault("")
         val bab1 = sections.filter { it.chapterGroup.equals(IazMakalahHelper.BAB_I_GROUP, ignoreCase = true) }
         val bab2 = sections.filter { it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) }

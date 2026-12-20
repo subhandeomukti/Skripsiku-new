@@ -101,6 +101,8 @@ fun AdminScreen(
     totalDocs: Int,
     totalWords: Long,
     adminSettings: AdminSettings,
+    cloudAdminEmails: Set<String> = emptySet(),
+    isUpdatingCloudAdmin: Boolean = false,
     updateCheckState: UpdateCheckUiState,
     updateDownloadState: UpdateDownloadUiState,
     onCheckUpdate: () -> Unit,
@@ -395,19 +397,20 @@ fun AdminScreen(
                     Text("Akses Admin", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                 }
                 Text(
-                    text = "Admin lain dapat ditambahkan di sini (perangkat ini) atau di variabel GitHub ADMIN_EMAILS agar otomatis aktif di semua HP.",
+                    text = "Email Gmail admin yang ditambahkan di sini otomatis tersimpan ke Cloud Firestore dan langsung mengaktifkan menu Admin di HP yang login dengan Gmail tersebut.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMutedOnDark,
                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
                 )
 
-                val allAdmins = remember(remoteAdmins, adminSettings.extraAdminEmails) {
-                    (AdminDefaults.BUILTIN_ADMINS + remoteAdmins + adminSettings.extraAdminEmails).sorted()
+                val allAdmins = remember(cloudAdminEmails, remoteAdmins, adminSettings.extraAdminEmails) {
+                    (AdminDefaults.BUILTIN_ADMINS + cloudAdminEmails + remoteAdmins + adminSettings.extraAdminEmails).sorted()
                 }
                 allAdmins.forEach { email ->
                     val isBuiltIn = email == AdminDefaults.PRIMARY_ADMIN_EMAIL
+                    val isFromCloud = email in cloudAdminEmails
                     val isFromRemote = email in remoteAdmins
-                    val canRemove = !isBuiltIn && email in adminSettings.extraAdminEmails
+                    val canRemove = !isBuiltIn && (isFromCloud || email in adminSettings.extraAdminEmails)
                     Surface(
                         color = Color.White.copy(alpha = 0.08f),
                         shape = RoundedCornerShape(12.dp),
@@ -422,8 +425,9 @@ fun AdminScreen(
                                 Text(
                                     text = when {
                                         isBuiltIn -> "Owner Utama"
+                                        isFromCloud -> "Aktif di semua HP (Cloud Firestore)"
                                         isFromRemote -> "Dari server version.json"
-                                        else -> "Admin lokal"
+                                        else -> "Admin perangkat ini"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MintGlow
@@ -432,6 +436,7 @@ fun AdminScreen(
                             if (canRemove) {
                                 IconButton(
                                     onClick = { onRemoveAdminEmail(email) },
+                                    enabled = !isUpdatingCloudAdmin,
                                     modifier = Modifier.testTag("remove_admin_email_button")
                                 ) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Hapus admin $email", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
@@ -468,13 +473,20 @@ fun AdminScreen(
                             newAdminDraft = ""
                         }
                     },
+                    enabled = !isUpdatingCloudAdmin,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_admin_email_button")
                 ) {
-                    Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Tambah Email Admin", fontWeight = FontWeight.Bold)
+                    if (isUpdatingCloudAdmin) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = InkDarkTeal, strokeWidth = 2.dp)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Menyinkronkan ke Cloud…", fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Tambah Email Admin", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

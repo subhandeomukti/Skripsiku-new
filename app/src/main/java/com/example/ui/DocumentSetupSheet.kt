@@ -67,6 +67,7 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.LogoPosition
 import com.example.export.ImportedTemplateResult
@@ -231,12 +232,15 @@ fun DocumentSetupScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
-                                contentDescription = "Logo Institut KH. Abu Zairi",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(48.dp)
-                            )
+                            val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                            if (logoBmp != null) {
+                                Image(
+                                    bitmap = logoBmp,
+                                    contentDescription = "Logo Institut KH. Abu Zairi",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Template Wajib Institut KH. Abu Zairi",

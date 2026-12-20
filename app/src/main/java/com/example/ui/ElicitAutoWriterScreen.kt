@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
@@ -346,12 +347,15 @@ fun ElicitAutoWriterScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
-                                            contentDescription = "Logo Institut KH. Abu Zairi",
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(44.dp)
-                                        )
+                                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                        if (logoBmp != null) {
+                                            Image(
+                                                bitmap = logoBmp,
+                                                contentDescription = "Logo Institut KH. Abu Zairi",
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.size(44.dp)
+                                            )
+                                        }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = "Makalah Wajib Institut KH. Abu Zairi",

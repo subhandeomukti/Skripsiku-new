@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +73,7 @@ import com.example.R
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.UserProfile
 import com.example.data.prayer.DailyPrayerSchedule
 import com.example.data.prayer.PrayerRepository
@@ -107,6 +109,8 @@ fun DashboardScreen(
     onSignOut: () -> Unit,
     isAdmin: Boolean = false,
     hasAppUpdate: Boolean = false,
+    latestVersionName: String? = null,
+    onOpenAppUpdate: () -> Unit = {},
     onOpenAdmin: () -> Unit = {},
     prayerSettings: PrayerSettings = PrayerSettings(),
     prayerSchedule: DailyPrayerSchedule? = null,
@@ -232,6 +236,60 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .testTag("search_docs_input")
             )
+        }
+
+        if (hasAppUpdate) {
+            item {
+                LiquidGlassCard(
+                    shape = RoundedCornerShape(24.dp),
+                    padding = 12.dp,
+                    onClick = onOpenAppUpdate,
+                    modifier = Modifier.testTag("dashboard_app_update_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MintGlow),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Pembaruan Aplikasi Tersedia",
+                                tint = Color(0xFF0A2E2B),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Update SkripsiKu ${latestVersionName?.let { "v$it " } ?: ""}Tersedia",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TextOnDark,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Ketuk untuk pasang pembaruan langsung tanpa hapus aplikasi",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MintGlow,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MintGlow
+                        )
+                    }
+                }
+            }
         }
 
         // Prayer Reminder Glass Pill Card
@@ -597,12 +655,15 @@ fun DashboardScreen(
                             .padding(3.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
-                            contentDescription = "Logo Makalah Wajib Institut KH Abu Zairi",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                        if (logoBmp != null) {
+                            Image(
+                                bitmap = logoBmp,
+                                contentDescription = "Logo Makalah Wajib Institut KH Abu Zairi",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
