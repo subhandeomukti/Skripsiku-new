@@ -190,15 +190,19 @@ fun ElicitAutoWriterScreen(
         selectedLabelColor = InkDarkTeal
     )
 
-    val quickPrompts = remember(defaultIazJournalMode, docType) {
-        if (defaultIazJournalMode || docType == DocumentType.JURNAL) {
-            listOf(
+    val quickPrompts = remember(defaultIazJournalMode, docType, isIazMakalahSelected) {
+        when {
+            defaultIazJournalMode || docType == DocumentType.JURNAL -> listOf(
                 "Buatkan artikel jurnal hukum ekonomi syariah tentang transaksi paylater di kalangan mahasiswa",
                 "Buatkan artikel jurnal fikih kontemporer tentang akad murabahah pada perbankan syariah",
                 "Buatkan artikel jurnal tentang literasi keuangan syariah mahasiswa Indonesia"
             )
-        } else {
-            listOf(
+            isIazMakalahSelected -> listOf(
+                "Buatkan makalah berjudul Peran Ekonomi Syariah dalam Pemberdayaan UMKM Lokal",
+                "Buatkan makalah berjudul Etika Transaksi Digital Perspektif Hukum Islam",
+                "Buatkan makalah berjudul Strategi Literasi Keuangan Syariah Mahasiswa"
+            )
+            else -> listOf(
                 "Buatkan saya makalah yang berjudul pengaruh AI di era mahasiswa",
                 "Buatkan artikel jurnal tentang literasi digital mahasiswa Indonesia",
                 "Buatkan makalah dampak media sosial terhadap kesehatan mental remaja"

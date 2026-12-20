@@ -43,7 +43,23 @@ object IazMakalahDocxBuilder {
                 } else null
             }.getOrNull()
 
-        val bodyXml = buildBodyXml(norm, sections, references, hasLogo = logoBytes != null)
+        val logoAspectRatio = logoBytes?.let { bytes ->
+            runCatching {
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                if (opts.outWidth > 0 && opts.outHeight > 0) {
+                    opts.outWidth.toDouble() / opts.outHeight.toDouble()
+                } else null
+            }.getOrNull()
+        } ?: (402.0 / 483.0)
+
+        val bodyXml = buildBodyXml(
+            doc = norm,
+            sections = sections,
+            references = references,
+            hasLogo = logoBytes != null,
+            logoAspectRatio = logoAspectRatio
+        )
 
         val topTwips = cmToTwips(norm.marginTopCm)
         val leftTwips = cmToTwips(norm.marginLeftCm)
@@ -133,7 +149,8 @@ object IazMakalahDocxBuilder {
         doc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>,
-        hasLogo: Boolean
+        hasLogo: Boolean,
+        logoAspectRatio: Double
     ): String = buildString {
         // Page 1: Cover
         appendLine(centeredPara("MAKALAH", true, 28, 360, 480))
@@ -142,7 +159,7 @@ object IazMakalahDocxBuilder {
         appendLine(centeredPara(doc.courseName.ifBlank { "[NAMA MATA KULIAH]" }.uppercase(), true, 24, 80, 0))
         appendLine(centeredPara("Dosen Pengampu: ${doc.lecturerName.ifBlank { "[NAMA DOSEN]" }}", false, 24, 480, 0))
         if (hasLogo) {
-            appendLine(buildLogoXml())
+            appendLine(buildLogoXml(logoAspectRatio))
         }
         appendLine(centeredPara("Disusun oleh:", false, 24, 100, 280))
         appendLine(centeredPara(doc.authorName.ifBlank { "Nama penulis" }, true, 24, 60, 0))
@@ -232,9 +249,9 @@ object IazMakalahDocxBuilder {
         }
     }
 
-    private fun buildLogoXml(): String {
+    private fun buildLogoXml(aspectRatio: Double): String {
         val heightEmu = (4.8 * 360000).roundToInt()
-        val widthEmu = (heightEmu * 402.0 / 483.0).roundToInt()
+        val widthEmu = (heightEmu * aspectRatio.coerceIn(0.4, 2.5)).roundToInt()
         return """
             <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="80" w:after="420"/></w:pPr>
             <w:r><w:drawing><wp:inline><wp:extent cx="$widthEmu" cy="$heightEmu"/><wp:docPr id="1" name="LogoIAZ"/>

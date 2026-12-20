@@ -180,7 +180,10 @@ fun ElicitReportViewer(
                                         appendLine()
                                     }
                                     appendLine("Daftar Pustaka")
-                                    val copyRefs = if (docType == DocumentType.JURNAL) {
+                                    val filterCitedOnly = docType == DocumentType.JURNAL ||
+                                        (docType == DocumentType.MAKALAH &&
+                                            com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId))
+                                    val copyRefs = if (filterCitedOnly) {
                                         BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
                                     } else references
                                     copyRefs.forEachIndexed { idx, ref ->
@@ -285,8 +288,11 @@ fun ElicitReportViewer(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
-            val displayRefs = remember(docType, sections, references) {
-                if (docType == DocumentType.JURNAL) {
+            val displayRefs = remember(docType, journalTemplateId, sections, references) {
+                val filterCitedOnly = docType == DocumentType.JURNAL ||
+                    (docType == DocumentType.MAKALAH &&
+                        com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId))
+                if (filterCitedOnly) {
                     BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
                 } else references
             }

@@ -440,6 +440,12 @@ class SkripsiViewModel(
 
                 while (idx < workingSections.size) {
                     val sec = workingSections[idx]
+                    if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc) &&
+                        com.example.data.model.IazMakalahHelper.isLampiranSection(sec)
+                    ) {
+                        idx++
+                        continue
+                    }
                     _draftAiState.value = AiTaskState.Loading("Menulis ${sec.sectionTitle}...")
                     val alignedInstruction = buildAlignedSectionInstruction(
                         docType = doc.parsedDocType,
@@ -1269,10 +1275,19 @@ class SkripsiViewModel(
                 }.takeIf { it >= 0 } ?: current.reportSections.lastIndex
 
                 val targetSec = current.reportSections[targetIndex]
+                val meta = elicitPendingMetadataDoc
                 val doc = AcademicDocument(
                     id = docId,
                     docType = current.docType.name,
                     title = current.cleanTitle,
+                    courseName = meta?.courseName.orEmpty(),
+                    lecturerName = meta?.lecturerName.orEmpty(),
+                    authorName = meta?.authorName.orEmpty(),
+                    authorEmail = meta?.authorEmail.orEmpty(),
+                    nim = meta?.nim.orEmpty(),
+                    studyProgram = meta?.studyProgram.orEmpty(),
+                    campusName = meta?.campusName?.takeIf { it.isNotBlank() } ?: elicitPendingCampus,
+                    campusTemplate = current.journalTemplateId,
                     citationStyle = current.citationStyle.name
                 )
                 var latest = ""
