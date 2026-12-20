@@ -66,6 +66,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.LogoPosition
 import com.example.export.ImportedTemplateResult
@@ -192,6 +193,67 @@ fun DocumentSetupScreen(
                 color = TextOnDark
             )
             Text(text = docType.description, style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
+        }
+
+        if (docType == DocumentType.MAKALAH) {
+            item {
+                val isIazMakalahSelected = IazMakalahHelper.isIazMakalahTemplateId(campusTemplate)
+                FrostedLightCard(padding = 14.dp) {
+                    Text(
+                        text = "Pilih Template Makalah",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = InkDarkTeal
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !isIazMakalahSelected,
+                            onClick = { campusTemplate = "SN-Dikti" },
+                            label = { Text("Standar (SN-Dikti)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp)
+                        )
+                        FilterChip(
+                            selected = isIazMakalahSelected,
+                            onClick = {
+                                campusTemplate = IazMakalahHelper.TEMPLATE_ID
+                                if (campusName.isBlank()) campusName = IazMakalahHelper.AFFILIATION_DEFAULT
+                                if (studyProgram.isBlank()) studyProgram = IazMakalahHelper.DEFAULT_STUDY_PROGRAM
+                            },
+                            label = { Text("Wajib IAZ", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_iaz_makalah")
+                        )
+                    }
+                    if (isIazMakalahSelected) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
+                                contentDescription = "Logo Institut KH. Abu Zairi",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Template Wajib Institut KH. Abu Zairi",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0B6B2E)
+                                )
+                                Text(
+                                    text = "Cover berlogo resmi, Kata Pengantar (ttd Bondowoso), Daftar Isi, BAB I-III, Daftar Pustaka APA 7 & Lampiran opsional.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (docType == DocumentType.JURNAL) {

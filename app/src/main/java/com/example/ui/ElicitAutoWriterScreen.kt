@@ -77,6 +77,7 @@ import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.network.AcademicSourceFilter
 import com.example.data.usage.WordUsageSnapshot
@@ -96,6 +97,7 @@ fun ElicitAutoWriterScreen(
     wordUsage: WordUsageSnapshot,
     isUnlimitedWordQuota: Boolean = false,
     defaultIazJournalMode: Boolean = false,
+    defaultIazMakalahMode: Boolean = false,
     defaultCampus: String,
     onSendPrompt: (
         prompt: String,
@@ -145,18 +147,27 @@ fun ElicitAutoWriterScreen(
     BackHandler { onBack() }
 
     var promptInput by remember { mutableStateOf("") }
-    var docType by remember(defaultIazJournalMode) {
+    var docType by remember(defaultIazJournalMode, defaultIazMakalahMode) {
         mutableStateOf(if (defaultIazJournalMode) DocumentType.JURNAL else DocumentType.MAKALAH)
     }
     var sourceFilter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
     var refCount by remember(defaultIazJournalMode) { mutableIntStateOf(if (defaultIazJournalMode) 10 else 8) }
     var citationStyle by remember(defaultIazJournalMode) { mutableStateOf(CitationStyle.APA7) }
-    var journalTemplateId by remember(defaultIazJournalMode) { mutableStateOf(BaitulHikmahJournalHelper.TEMPLATE_ID) }
+    var journalTemplateId by remember(defaultIazJournalMode, defaultIazMakalahMode) {
+        mutableStateOf(
+            when {
+                defaultIazMakalahMode -> IazMakalahHelper.TEMPLATE_ID
+                else -> BaitulHikmahJournalHelper.TEMPLATE_ID
+            }
+        )
+    }
     var reviewFirst by remember { mutableStateOf(false) }
 
+    val isIazMakalahSelected = docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
     val isAbdiSelected = docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
     val isIchesSelected = docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(journalTemplateId)
     val effectiveCampus = when {
+        isIazMakalahSelected -> IazMakalahHelper.AFFILIATION_DEFAULT
         isAbdiSelected && defaultCampus.isBlank() -> AbdiUnisapJournalHelper.AFFILIATION_DEFAULT
         isIchesSelected && defaultCampus.isBlank() -> IchesJournalHelper.AFFILIATION_DEFAULT
         docType == DocumentType.JURNAL && defaultCampus.isBlank() -> BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
@@ -275,6 +286,9 @@ fun ElicitAutoWriterScreen(
                                         if (t == DocumentType.JURNAL) {
                                             citationStyle = CitationStyle.APA7
                                             if (refCount < 10) refCount = 10
+                                            if (IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)) {
+                                                journalTemplateId = BaitulHikmahJournalHelper.TEMPLATE_ID
+                                            }
                                         }
                                     },
                                     colors = chipColors,
@@ -292,6 +306,64 @@ fun ElicitAutoWriterScreen(
                                 colors = chipColors,
                                 label = { Text("Pilih Sumber Dulu", maxLines = 1) }
                             )
+                        }
+                        if (docType == DocumentType.MAKALAH) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !isIazMakalahSelected,
+                                    onClick = { journalTemplateId = "SN-Dikti" },
+                                    colors = chipColors,
+                                    label = { Text("Makalah Standar", maxLines = 1) }
+                                )
+                                FilterChip(
+                                    selected = isIazMakalahSelected,
+                                    onClick = {
+                                        journalTemplateId = IazMakalahHelper.TEMPLATE_ID
+                                        citationStyle = CitationStyle.APA7
+                                    },
+                                    colors = chipColors,
+                                    label = { Text("Makalah Wajib IAZ", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_template_iaz_makalah")
+                                )
+                            }
+                            if (isIazMakalahSelected) {
+                                Spacer(Modifier.height(8.dp))
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.96f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
+                                            contentDescription = "Logo Institut KH. Abu Zairi",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Makalah Wajib Institut KH. Abu Zairi",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0B6B2E)
+                                            )
+                                            Text(
+                                                text = "Cover resmi berlogo IAZ, Kata Pengantar (ttd Bondowoso), Daftar Isi, BAB I-III, Daftar Pustaka APA 7 & Lampiran opsional.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.Black
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (docType == DocumentType.JURNAL) {
                             Spacer(Modifier.height(6.dp))
@@ -584,9 +656,13 @@ fun ElicitAutoWriterScreen(
                                 Text("Buka Editor", color = InkDarkTeal, fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        if (msg.reportDocType == DocumentType.JURNAL && state.createdDocId.isNotBlank()) {
+                        val isIazMakalahReport = msg.reportDocType == DocumentType.MAKALAH &&
+                            IazMakalahHelper.isIazMakalahTemplateId(state.journalTemplateId)
+                        if ((msg.reportDocType == DocumentType.JURNAL || isIazMakalahReport) && state.createdDocId.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
                             val readyLabel = when {
+                                isIazMakalahReport ->
+                                    "Template Wajib Makalah Institut KH. Abu Zairi siap diekspor:"
                                 AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(state.journalTemplateId) ->
                                     "Template ABDI UNISAP siap diekspor:"
                                 IchesJournalHelper.isIchesTemplateId(state.journalTemplateId) ->

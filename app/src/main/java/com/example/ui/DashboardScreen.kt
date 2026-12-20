@@ -116,6 +116,7 @@ fun DashboardScreen(
     onOpenGuide: () -> Unit = {},
     onOpenElicit: () -> Unit = {},
     onOpenIazJournal: () -> Unit = {},
+    onOpenIazMakalah: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
@@ -569,6 +570,59 @@ fun DashboardScreen(
                     }
                     GlowingActionPill(
                         text = "IAZ",
+                        active = true
+                    )
+                }
+            }
+        }
+
+        // Khusus Mahasiswa Institut KH Abu Zairi — Makalah Wajib (Terhubung Subhan Deo Mukti AI)
+        item {
+            LiquidGlassCard(
+                shape = RoundedCornerShape(26.dp),
+                padding = 13.dp,
+                onClick = onOpenIazMakalah,
+                modifier = Modifier.testTag("open_iaz_makalah_button")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .padding(3.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_iaz_makalah_logo),
+                            contentDescription = "Logo Makalah Wajib Institut KH Abu Zairi",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Makalah Wajib Institut KH Abu Zairi",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Terhubung Subhan Deo Mukti AI > Cover, Daftar Isi & BAB I-III",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlowingActionPill(
+                        text = "WAJIB",
                         active = true
                     )
                 }

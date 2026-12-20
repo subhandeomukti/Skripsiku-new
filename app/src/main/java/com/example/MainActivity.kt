@@ -83,6 +83,7 @@ import com.example.ui.EditorScreen
 import com.example.ui.ElicitAutoWriterScreen
 import com.example.ui.ExportShareScreen
 import com.example.ui.GuideActionTarget
+import com.example.ui.IazMakalahScreen
 import com.example.ui.InteractiveGuideScreen
 import com.example.ui.PrayerScreen
 import com.example.ui.ResearchScreen
@@ -412,6 +413,8 @@ private fun AuthenticatedSkripsiApp(
     var showGuideScreen by remember { mutableStateOf(false) }
     var showElicitScreen by remember { mutableStateOf(false) }
     var openElicitInIazMode by remember { mutableStateOf(false) }
+    var showIazMakalahScreen by remember { mutableStateOf(false) }
+    var openElicitInIazMakalahMode by remember { mutableStateOf(false) }
     LaunchedEffect(isAdmin) {
         viewModel.setUnlimitedWordQuota(isAdmin)
         if (!isAdmin) showAdminScreen = false
@@ -501,10 +504,13 @@ private fun AuthenticatedSkripsiApp(
         BackHandler { showPrayerScreen = false }
     } else if (showGuideScreen) {
         BackHandler { showGuideScreen = false }
+    } else if (showIazMakalahScreen) {
+        BackHandler { showIazMakalahScreen = false }
     } else if (showElicitScreen) {
         BackHandler {
             showElicitScreen = false
             openElicitInIazMode = false
+            openElicitInIazMakalahMode = false
         }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
@@ -524,7 +530,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showElicitScreen) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !showElicitScreen) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -680,6 +686,36 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 }
                             )
+                        } else if (showIazMakalahScreen) {
+                            val profile = (profileState as? UiState.Success)?.data
+                            IazMakalahScreen(
+                                profile = profile,
+                                onGenerateWithAi = { metaDoc, prompt, filter, count, reviewFirst ->
+                                    showIazMakalahScreen = false
+                                    openElicitInIazMode = false
+                                    openElicitInIazMakalahMode = true
+                                    viewModel.resetElicitState()
+                                    showElicitScreen = true
+                                    viewModel.handleElicitPrompt(
+                                        rawPrompt = prompt,
+                                        fallbackDocType = DocumentType.MAKALAH,
+                                        citationStyle = com.example.data.model.CitationStyle.APA7,
+                                        sourceFilter = filter,
+                                        targetCount = count,
+                                        campusName = com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT,
+                                        reviewFirst = reviewFirst,
+                                        journalTemplateId = com.example.data.model.IazMakalahHelper.TEMPLATE_ID,
+                                        metadataDoc = metaDoc
+                                    )
+                                },
+                                onCreateManualDraft = { doc ->
+                                    viewModel.createNewDocument(doc) {
+                                        showIazMakalahScreen = false
+                                        currentTab = TAB_EDITOR
+                                    }
+                                },
+                                onBack = { showIazMakalahScreen = false }
+                            )
                         } else if (showElicitScreen) {
                             val profile = (profileState as? UiState.Success)?.data
                             ElicitAutoWriterScreen(
@@ -687,10 +723,11 @@ private fun AuthenticatedSkripsiApp(
                                 wordUsage = wordUsage,
                                 isUnlimitedWordQuota = isAdmin,
                                 defaultIazJournalMode = openElicitInIazMode,
-                                defaultCampus = if (openElicitInIazMode) {
-                                    com.example.data.model.BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
-                                } else {
-                                    profile?.university.orEmpty()
+                                defaultIazMakalahMode = openElicitInIazMakalahMode,
+                                defaultCampus = when {
+                                    openElicitInIazMode -> com.example.data.model.BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+                                    openElicitInIazMakalahMode -> com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT
+                                    else -> profile?.university.orEmpty()
                                 },
                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId ->
                                     viewModel.handleElicitPrompt(
@@ -744,6 +781,7 @@ private fun AuthenticatedSkripsiApp(
                                 onBack = {
                                     showElicitScreen = false
                                     openElicitInIazMode = false
+                                    openElicitInIazMakalahMode = false
                                 }
                             )
                         } else {
@@ -783,12 +821,17 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenGuide = { showGuideScreen = true },
                                     onOpenElicit = {
                                         openElicitInIazMode = false
+                                        openElicitInIazMakalahMode = false
                                         showElicitScreen = true
                                     },
                                     onOpenIazJournal = {
                                         openElicitInIazMode = true
+                                        openElicitInIazMakalahMode = false
                                         viewModel.resetElicitState()
                                         showElicitScreen = true
+                                    },
+                                    onOpenIazMakalah = {
+                                        showIazMakalahScreen = true
                                     },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }

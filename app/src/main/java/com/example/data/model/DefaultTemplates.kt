@@ -52,6 +52,17 @@ object DefaultTemplates {
             fontSizePt = 11L,
             lineSpacing = 1.15
         ),
+        CampusPreset(
+            id = IazMakalahHelper.TEMPLATE_ID,
+            name = IazMakalahHelper.DISPLAY_NAME,
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = IazMakalahHelper.DEFAULT_FONT,
+            fontSizePt = IazMakalahHelper.DEFAULT_FONT_SIZE_PT,
+            lineSpacing = IazMakalahHelper.DEFAULT_LINE_SPACING
+        ),
         CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UGM", "Universitas Gadjah Mada", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 2.0),
@@ -123,8 +134,25 @@ object DefaultTemplates {
         SectionTemplate("PERNYATAAN", "Konflik Kepentingan")
     )
 
+    // Struktur wajib Makalah Institut KH. Abu Zairi (Bondowoso) — sesuai PDF resmi 8 halaman
+    fun iazMakalahSections(): List<SectionTemplate> = listOf(
+        SectionTemplate("AWAL", "Kata Pengantar"),
+        SectionTemplate(IazMakalahHelper.BAB_I_GROUP, "1.1 Latar Belakang"),
+        SectionTemplate(IazMakalahHelper.BAB_I_GROUP, "1.2 Rumusan Masalah"),
+        SectionTemplate(IazMakalahHelper.BAB_I_GROUP, "1.3 Tujuan Penulisan"),
+        SectionTemplate(IazMakalahHelper.BAB_I_GROUP, "1.4 Metode Penulisan"),
+        SectionTemplate(IazMakalahHelper.BAB_II_GROUP, "2.1 Pembahasan Pertama"),
+        SectionTemplate(IazMakalahHelper.BAB_II_GROUP, "2.2 Pembahasan Kedua"),
+        SectionTemplate(IazMakalahHelper.BAB_II_GROUP, "2.3 Pembahasan Ketiga"),
+        SectionTemplate(IazMakalahHelper.BAB_III_GROUP, "3.1 Kesimpulan"),
+        SectionTemplate(IazMakalahHelper.BAB_III_GROUP, "3.2 Saran"),
+        SectionTemplate(IazMakalahHelper.LAMPIRAN_GROUP, "Lampiran")
+    )
+
     fun sectionsForDocument(docType: DocumentType, campusTemplate: String): List<SectionTemplate> =
         when {
+            docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
+                iazMakalahSections()
             docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
                 abdiUnisapJournalSections()
             docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate) ->

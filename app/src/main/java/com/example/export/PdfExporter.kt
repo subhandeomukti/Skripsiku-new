@@ -33,6 +33,11 @@ object PdfExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.pdf")
 
+        // Routing template wajib Makalah Institut KH. Abu Zairi
+        if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
+            return IazMakalahPdfRenderer.export(context, outFile, doc, sections, references)
+        }
+
         // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
         if (doc.parsedDocType == DocumentType.JURNAL) {
             return when {

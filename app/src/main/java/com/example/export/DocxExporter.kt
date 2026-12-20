@@ -39,6 +39,8 @@ object DocxExporter {
 
         if (tplFile != null && tplFile.exists()) {
             injectIntoTemplate(tplFile, outFile, doc, sections, references)
+        } else if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
+            IazMakalahDocxBuilder.build(context, outFile, doc, sections, references)
         } else if (doc.parsedDocType == DocumentType.JURNAL) {
             // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
             when {

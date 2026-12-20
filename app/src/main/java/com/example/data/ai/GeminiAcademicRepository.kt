@@ -402,11 +402,50 @@ class GeminiAcademicRepository {
 
         val lowerTitle = section.sectionTitle.lowercase()
         val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
+        val isIazMakalah = com.example.data.model.IazMakalahHelper.isIazMakalah(doc)
         val isAbdiUnisap = com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc)
         val isIches = com.example.data.model.IchesJournalHelper.isIches(doc)
         val isJournalAbstract = isJournal && (lowerTitle.contains("abstrak") || lowerTitle.contains("abstract"))
         val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion") || lowerTitle.contains("penutup"))
-        val sectionSpecificGuidance = if (isAbdiUnisap) {
+        val sectionSpecificGuidance = if (isIazMakalah) {
+            when {
+                lowerTitle.contains("kata pengantar") -> """
+                    - Tulis **KATA PENGANTAR** sesuai Template Wajib Makalah **Institut KH. Abu Zairi** (Bondowoso) dengan bahasa mahasiswa Indonesia baku, santun, dan ringkas (3 paragraf):
+                      1. Rasa syukur kepada Tuhan Yang Maha Esa atas terselesaikannya makalah berjudul "${doc.title}" untuk mata kuliah $courseDisplay.
+                      2. Tujuan penulisan makalah dan ucapan terima kasih kepada $lecturerDisplay serta pihak yang membantu di Institut KH. Abu Zairi.
+                      3. Harapan penulis agar makalah bermanfaat serta keterbukaan terhadap kritik dan saran membangun.
+                    - Di akhir (setelah baris kosong), tulis blok tanda tangan kanan dengan format persis:
+                      Bondowoso, $currentIndoDate
+                      Penulis
+                      [BLANK]
+                      $authorDisplay
+                      ${if (doc.nim.isNotBlank()) "NIM ${doc.nim}" else ""}
+                    - Jangan menambah judul "KATA PENGANTAR" lagi di dalam isi teks.
+                """.trimIndent()
+                lowerTitle.contains("latar belakang") -> """
+                    - Tulis **1.1 Latar Belakang** sesuai template wajib Makalah Institut KH. Abu Zairi (3–5 paragraf mengalir): jelaskan alasan topik dipilih, konteks atau fakta yang melatarbelakangi, serta pentingnya topik "${doc.title}" untuk dibahas, didukung sitasi APA 7 dari daftar referensi terverifikasi.
+                """.trimIndent()
+                lowerTitle.contains("rumusan masalah") -> """
+                    - Tulis **1.2 Rumusan Masalah** langsung berupa TEPAT 3 poin pertanyaan bernomor (1., 2., 3.) tanpa paragraf pengantar panjang. Cantumkan batasan masalah singkat di bawahnya jika diperlukan agar pembahasan tetap terarah. Setiap poin otomatis menjadi subjudul 2.1, 2.2, dan 2.3 pada BAB II Teks Utama / Pembahasan.
+                """.trimIndent()
+                lowerTitle.contains("tujuan penulisan") -> """
+                    - Tulis **1.3 Tujuan Penulisan** langsung berupa TEPAT 3 poin bernomor (1., 2., 3.) yang sejajar 1-banding-1 dengan 1.2 Rumusan Masalah, diawali kata kerja operasional seperti "Menjelaskan ...", "Menguraikan ...", atau "Menganalisis ...".
+                """.trimIndent()
+                lowerTitle.contains("metode penulisan") -> """
+                    - Tulis **1.4 Metode Penulisan** (1–2 paragraf jelas) yang menjelaskan metode studi kepustakaan/kajian pustaka yang digunakan untuk membahas "${doc.title}" berdasarkan $refCountNote terverifikasi secara jujur tanpa mengarang survei atau wawancara fiktif.
+                """.trimIndent()
+                lowerTitle.contains("kesimpulan") -> """
+                    - Tulis **3.1 Kesimpulan** sesuai template wajib Makalah Institut KH. Abu Zairi: rangkum hasil pembahasan BAB II dan jawab langsung seluruh masalah/topik pada BAB I (1.2 Rumusan Masalah). **LARANGAN TEGAS: JANGAN memasukkan pembahasan baru, data baru, atau sitasi baru.**
+                """.trimIndent()
+                lowerTitle.contains("saran") -> """
+                    - Tulis **3.2 Saran** berupa saran yang relevan dengan kesimpulan dan topik makalah "${doc.title}" (2–4 poin bernomor yang realistis dan aplikatif bagi mahasiswa, dosen/institusi, serta peneliti berikutnya).
+                """.trimIndent()
+                section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") -> """
+                    - Tulis subjudul "${section.sectionTitle}" dalam **BAB II TEKS UTAMA / PEMBAHASAN** secara sistematis, logis, dan mendalam (3–5 paragraf substansial) berdasarkan kajian pustaka relevan serta data/fakta yang dapat dipertanggungjawabkan dengan sitasi APA 7 (Penulis, Tahun) hanya dari daftar referensi terverifikasi.
+                """.trimIndent()
+                else -> "- Susun bagian ini sesuai Template Wajib Makalah Institut KH. Abu Zairi (EYD V, sitasi APA 7)."
+            }
+        } else if (isAbdiUnisap) {
             when {
                 isJournalAbstract -> """
                     - WAJIB mengikuti format resmi template **ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat** dengan urutan PERSIS seperti berikut (HANYA Bahasa Indonesia, 1 paragraf):
@@ -667,6 +706,7 @@ class GeminiAcademicRepository {
         }
 
         val journalHeaderNote = when {
+            isIazMakalah -> "Naskah ini WAJIB mengikuti Template Makalah Institut KH. Abu Zairi (Bondowoso): Times New Roman 12 pt spasi 1,5, tanpa Abstrak, struktur Kata Pengantar, Daftar Isi, BAB I Pendahuluan, BAB II Teks Utama/Pembahasan, BAB III Penutup, Daftar Pustaka APA 7."
             isAbdiUnisap -> "Naskah ini WAJIB mengikuti template resmi ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat (Volume 4, Nomor 2, Desember 2026) dengan Times New Roman 11 pt spasi 1,15, sitasi APA 7th Edition, dan judul Bahasa Indonesia maksimal 15 kata."
             isIches -> "Naskah ini WAJIB mengikuti template resmi ICHES (International Conference on Humanity Education and Social) dengan sitasi innote APA (Penulis, Tahun), transliterasi Arab Library of Congress (jika ada), font Cambria 12 pt, dan target total artikel 4.000–6.000 kata."
             isJournal -> "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA 7 (American Psychological Association) dan target total artikel 5.000–7.000 kata."

@@ -179,6 +179,7 @@ class SkripsiViewModel(
     private var elicitPendingStyle: CitationStyle = CitationStyle.APA7
     private var elicitPendingDocType: DocumentType = DocumentType.MAKALAH
     private var elicitPendingJournalTemplate: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
+    private var elicitPendingMetadataDoc: AcademicDocument? = null
 
     private val _isUnlimitedWordQuota = MutableStateFlow(false)
     fun setUnlimitedWordQuota(unlimited: Boolean) {
@@ -286,6 +287,8 @@ class SkripsiViewModel(
                 val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 _selectedDocId.value = docId
                 _bannerMessage.value = when {
+                    com.example.data.model.IazMakalahHelper.isIazMakalah(normalized) ->
+                        "Makalah Wajib Institut KH. Abu Zairi berhasil dibuat."
                     com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(normalized) ->
                         "Artikel ABDI UNISAP berhasil dibuat."
                     com.example.data.model.IchesJournalHelper.isIches(normalized) ->
@@ -519,23 +522,28 @@ class SkripsiViewModel(
         docId: String,
         uid: String
     ): List<DocumentSection> {
+        val existingBab2Group = current.firstOrNull {
+            it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true)
+        }?.chapterGroup?.ifBlank { "BAB II PEMBAHASAN" } ?: "BAB II PEMBAHASAN"
         val beforeBab2 = current.filter {
             !it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) &&
-                !it.chapterGroup.contains("PENUTUP", ignoreCase = true)
+                !it.chapterGroup.contains("PENUTUP", ignoreCase = true) &&
+                !com.example.data.model.IazMakalahHelper.isLampiranSection(it)
         }
         val bab3 = current.filter { it.chapterGroup.contains("PENUTUP", ignoreCase = true) }
+        val lampiran = current.filter { com.example.data.model.IazMakalahHelper.isLampiranSection(it) }
         val newBab2 = subheadings.map { heading ->
             DocumentSection(
                 userId = uid,
                 docId = docId,
-                chapterGroup = "BAB II PEMBAHASAN",
+                chapterGroup = existingBab2Group,
                 sectionTitle = heading,
                 content = "",
                 wordCount = 0L,
                 completed = false
             )
         }
-        return (beforeBab2 + newBab2 + bab3).mapIndexed { i, s ->
+        return (beforeBab2 + newBab2 + bab3 + lampiran).mapIndexed { i, s ->
             s.copy(orderIndex = i.toLong())
         }
     }
@@ -584,7 +592,8 @@ class SkripsiViewModel(
         targetCount: Int,
         campusName: String,
         reviewFirst: Boolean,
-        journalTemplateId: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
+        journalTemplateId: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID,
+        metadataDoc: AcademicDocument? = null
     ) {
         val trimmed = rawPrompt.trim()
         if (trimmed.length < 4) return
@@ -604,11 +613,20 @@ class SkripsiViewModel(
             return
         }
 
-        val parsed = parseElicitPrompt(trimmed, fallbackDocType)
+        val rawParsed = parseElicitPrompt(trimmed, fallbackDocType)
+        val parsed = if (metadataDoc != null && com.example.data.model.IazMakalahHelper.isIazMakalah(metadataDoc)) {
+            rawParsed.copy(
+                cleanTitle = metadataDoc.title.trim().ifBlank { rawParsed.cleanTitle },
+                detectedDocType = DocumentType.MAKALAH
+            )
+        } else {
+            rawParsed
+        }
         elicitPendingCampus = campusName
         elicitPendingStyle = citationStyle
         elicitPendingDocType = parsed.detectedDocType
         elicitPendingJournalTemplate = journalTemplateId
+        elicitPendingMetadataDoc = metadataDoc
 
         val userMsg = ElicitChatMessage(
             id = "u_${System.currentTimeMillis()}",
@@ -641,18 +659,22 @@ class SkripsiViewModel(
 
             val initialBatches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
+            val isIazMakalahRun = parsed.detectedDocType == DocumentType.MAKALAH &&
+                com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
             val isAbdiRun = parsed.detectedDocType == DocumentType.JURNAL &&
                 com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
             val isIchesRun = parsed.detectedDocType == DocumentType.JURNAL &&
                 com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
-            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL) CitationStyle.APA7 else citationStyle
+            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL || isIazMakalahRun) CitationStyle.APA7 else citationStyle
             val docTypeLabel = when {
+                isIazMakalahRun -> "makalah wajib Institut KH. Abu Zairi"
                 parsed.detectedDocType == DocumentType.MAKALAH -> "makalah (tanpa Abstrak)"
                 isAbdiRun -> "artikel ABDI UNISAP (Pengabdian Masyarakat)"
                 isIchesRun -> "artikel ICHES Conference"
                 else -> "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
             }
             val layoutNote = when {
+                isIazMakalahRun -> "Template Wajib Makalah IAZ · Cover, Kata Pengantar, Daftar Isi & BAB I-III"
                 isAbdiRun -> "Template ABDI UNISAP · Times New Roman 11 pt · Abstrak ID 150–200 kata · APA 7"
                 isIchesRun -> "Template ICHES · Cambria 12 pt · Abstract EN/ID 150–200 kata · Innote APA"
                 parsed.detectedDocType == DocumentType.JURNAL -> "Template wajib Jurnal Baitul Hikmah · APA 7 · Abstract EN/ID"
@@ -874,6 +896,8 @@ class SkripsiViewModel(
     ) {
         val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
         val isJournal = docType == DocumentType.JURNAL
+        val isIazMakalah = docType == DocumentType.MAKALAH &&
+            com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
         val isAbdi = isJournal && com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
         val isIches = isJournal && com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
         _elicitState.value = _elicitState.value.copy(
@@ -882,6 +906,7 @@ class SkripsiViewModel(
             foundResults = chosenResults,
             selectedKeys = selectedKeys,
             statusText = when {
+                isIazMakalah -> "Menyiapkan Template Wajib Makalah Institut KH. Abu Zairi..."
                 isAbdi -> "Menyiapkan Template ABDI UNISAP (Pengabdian Masyarakat)..."
                 isIches -> "Menyiapkan Template ICHES (Cambria 12 pt, A/B/C/D)..."
                 isJournal -> "Menyiapkan Template Wajib Jurnal Baitul Hikmah (Institut KH Abu Zairi)..."
@@ -895,21 +920,31 @@ class SkripsiViewModel(
         )
 
         val profile = (profileState.value as? UiState.Success)?.data
+        val meta = elicitPendingMetadataDoc
         val rawNewDoc = AcademicDocument(
             docType = docType.name,
             title = cleanTitle,
-            authorName = profile?.displayName.orEmpty(),
-            authorEmail = profile?.email.orEmpty(),
-            nim = profile?.nim.orEmpty(),
-            studyProgram = profile?.studyProgram.orEmpty(),
-            campusName = campusName.trim().ifBlank { profile?.university.orEmpty() },
-            campusTemplate = if (isJournal) journalTemplateId else "SN-Dikti",
-            citationStyle = citationStyle.name,
+            courseName = meta?.courseName.orEmpty(),
+            lecturerName = meta?.lecturerName.orEmpty(),
+            authorName = meta?.authorName?.takeIf { it.isNotBlank() } ?: profile?.displayName.orEmpty(),
+            authorEmail = meta?.authorEmail?.takeIf { it.isNotBlank() } ?: profile?.email.orEmpty(),
+            nim = meta?.nim?.takeIf { it.isNotBlank() } ?: profile?.nim.orEmpty(),
+            studyProgram = meta?.studyProgram?.takeIf { it.isNotBlank() } ?: profile?.studyProgram.orEmpty(),
+            year = meta?.year?.takeIf { it.isNotBlank() } ?: "2026",
+            campusName = meta?.campusName?.takeIf { it.isNotBlank() }
+                ?: campusName.trim().ifBlank { profile?.university.orEmpty() },
+            campusTemplate = when {
+                isIazMakalah -> com.example.data.model.IazMakalahHelper.TEMPLATE_ID
+                isJournal -> journalTemplateId
+                else -> "SN-Dikti"
+            },
+            citationStyle = if (isIazMakalah || isJournal) CitationStyle.APA7.name else citationStyle.name,
             marginTopCm = 4.0,
             marginLeftCm = 3.0,
             marginRightCm = 3.0,
             marginBottomCm = 3.0,
             targetWords = when {
+                isIazMakalah -> com.example.data.model.IazMakalahHelper.TARGET_WORDS_MIN
                 isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.TARGET_WORDS_MIN
                 isIches -> com.example.data.model.IchesJournalHelper.TARGET_WORDS_MIN
                 isJournal -> com.example.data.model.BaitulHikmahJournalHelper.TARGET_WORDS_MIN
@@ -917,6 +952,7 @@ class SkripsiViewModel(
             }
         )
         val newDoc = when {
+            isIazMakalah -> com.example.data.model.IazMakalahHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isIches -> com.example.data.model.IchesJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             else -> com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
@@ -1003,6 +1039,11 @@ class SkripsiViewModel(
 
         while (index < docSections.size) {
             val sec = docSections[index]
+            // Lampiran pada template wajib IAZ bersifat opsional — jangan paksa AI mengisi data fiktif
+            if (isIazMakalah && com.example.data.model.IazMakalahHelper.isLampiranSection(sec)) {
+                index++
+                continue
+            }
             updateElicitStep(
                 stepId = "write",
                 status = ElicitStepStatus.ACTIVE,

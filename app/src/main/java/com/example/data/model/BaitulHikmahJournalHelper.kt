@@ -55,6 +55,9 @@ object BaitulHikmahJournalHelper {
      * - Target kata 5.000 - 7.000 kata (bawaan 5.000)
      */
     fun enforceDefaults(doc: AcademicDocument, fallbackEmail: String = ""): AcademicDocument {
+        if (IazMakalahHelper.isIazMakalah(doc)) {
+            return IazMakalahHelper.enforceDefaults(doc, fallbackEmail)
+        }
         if (doc.parsedDocType != DocumentType.JURNAL) return doc
         if (AbdiUnisapJournalHelper.isAbdiUnisap(doc)) {
             return AbdiUnisapJournalHelper.enforceDefaults(doc, fallbackEmail)
