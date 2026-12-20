@@ -704,6 +704,63 @@ fun PrayerScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Koreksi Waktu (Ihtiyat)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextOnDark,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Sesuaikan ± menit agar sama persis dengan aplikasi Al-Quran/masjid setempat.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val next = (settings.minuteOffset - 1).coerceIn(-10, 10)
+                                onUpdateSettings(settings.copy(minuteOffset = next))
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(48.dp).testTag("prayer_offset_minus_button")
+                        ) {
+                            Text("−1", color = TextOnDark, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = when {
+                                settings.minuteOffset > 0 -> "+${settings.minuteOffset}m"
+                                settings.minuteOffset < 0 -> "${settings.minuteOffset}m"
+                                else -> "0m"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MintGlow,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                val next = (settings.minuteOffset + 1).coerceIn(-10, 10)
+                                onUpdateSettings(settings.copy(minuteOffset = next))
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(48.dp).testTag("prayer_offset_plus_button")
+                        ) {
+                            Text("+1", color = TextOnDark, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
 

@@ -44,6 +44,7 @@ class PrayerRepository(private val context: Context) {
     private val keyLat = doublePreferencesKey("prayer_lat")
     private val keyLon = doublePreferencesKey("prayer_lon")
     private val keyLeadMinutes = intPreferencesKey("prayer_lead_minutes")
+    private val keyMinuteOffset = intPreferencesKey("prayer_minute_offset")
     private val keyEnabledPrayers = stringSetPreferencesKey("prayer_enabled_set")
 
     private val keyCachedDate = stringPreferencesKey("prayer_cached_date")
@@ -73,6 +74,7 @@ class PrayerRepository(private val context: Context) {
             latitude = prefs[keyLat] ?: 0.0,
             longitude = prefs[keyLon] ?: 0.0,
             leadMinutes = prefs[keyLeadMinutes] ?: 0,
+            minuteOffset = (prefs[keyMinuteOffset] ?: 0).coerceIn(-10, 10),
             enabledPrayers = prefs[keyEnabledPrayers] ?: defaultEnabledSet
         )
     }
@@ -124,6 +126,7 @@ class PrayerRepository(private val context: Context) {
             prefs[keyLat] = settings.latitude
             prefs[keyLon] = settings.longitude
             prefs[keyLeadMinutes] = settings.leadMinutes.coerceIn(0, 30)
+            prefs[keyMinuteOffset] = settings.minuteOffset.coerceIn(-10, 10)
             prefs[keyEnabledPrayers] = settings.enabledPrayers
         }
     }
@@ -173,7 +176,7 @@ class PrayerRepository(private val context: Context) {
         var matchedLokasi = ""
         var matchedDaerah = ""
         for (kw in candidates) {
-            val encoded = URLEncoder.encode(kw, "UTF-8")
+            val encoded = URLEncoder.encode(kw, "UTF-8").replace("+", "%20")
             val searchUrl = "https://api.myquran.com/v2/sholat/kota/cari/$encoded"
             val found = runCatching {
                 val req = Request.Builder().url(searchUrl).header("Accept", "application/json").build()
@@ -195,47 +198,59 @@ class PrayerRepository(private val context: Context) {
         }
         if (matchedId.isBlank()) return null
 
-        val tzId = resolveIndonesianTimezone(matchedDaerah, matchedLokasi)
+        val initialTzId = resolveIndonesianTimezone(matchedDaerah, matchedLokasi)
+        val initialDateIso = todayIso(initialTzId)
+        val firstPayload = fetchMyQuranJadwalPayload(matchedId, initialDateIso) ?: return null
+        val actualDaerah = firstPayload.optString("daerah").trim().ifBlank { matchedDaerah }
+        val tzId = resolveIndonesianTimezone(actualDaerah, matchedLokasi)
         val dateIso = todayIso(tzId)
-        val scheduleUrl = "https://api.myquran.com/v2/sholat/jadwal/$matchedId/$dateIso"
+        val data = if (dateIso != initialDateIso) {
+            fetchMyQuranJadwalPayload(matchedId, dateIso) ?: firstPayload
+        } else {
+            firstPayload
+        }
+        val jadwal = data.optJSONObject("jadwal") ?: return null
+
+        val subuh = cleanClock(jadwal.optString("subuh"))
+        val dzuhur = cleanClock(jadwal.optString("dzuhur"))
+        val ashar = cleanClock(jadwal.optString("ashar"))
+        val maghrib = cleanClock(jadwal.optString("maghrib"))
+        val isya = cleanClock(jadwal.optString("isya"))
+        val times = mapOf(
+            PrayerName.SUBUH to subuh,
+            PrayerName.DZUHUR to dzuhur,
+            PrayerName.ASHAR to ashar,
+            PrayerName.MAGHRIB to maghrib,
+            PrayerName.ISYA to isya
+        )
+        if (times.values.any { it.isBlank() || !it.contains(":") }) return null
+
+        val gregorianLabel = jadwal.optString("tanggal").trim().ifBlank { dateIso }
+        val hijriLabel = fetchMyQuranHijriLabel(dateIso)
+        val prettyLocation = formatPrettyLokasi(matchedLokasi, rawCity)
+
+        return DailyPrayerSchedule(
+            dateIso = dateIso,
+            gregorianLabel = gregorianLabel,
+            hijriLabel = hijriLabel,
+            locationLabel = prettyLocation,
+            timezone = tzId,
+            imsak = cleanClock(jadwal.optString("imsak")),
+            sunrise = cleanClock(jadwal.optString("terbit")),
+            times = times,
+            sourceTag = SOURCE_MYQURAN_KEMENAG
+        )
+    }
+
+    private fun fetchMyQuranJadwalPayload(cityId: String, dateIso: String): JSONObject? {
+        val scheduleUrl = "https://api.myquran.com/v2/sholat/jadwal/$cityId/$dateIso"
         val req = Request.Builder().url(scheduleUrl).header("Accept", "application/json").build()
         return runCatching {
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
                 val root = JSONObject(resp.body?.string().orEmpty())
                 if (!root.optBoolean("status", false)) return@runCatching null
-                val data = root.optJSONObject("data") ?: return@runCatching null
-                val jadwal = data.optJSONObject("jadwal") ?: return@runCatching null
-
-                val subuh = cleanClock(jadwal.optString("subuh"))
-                val dzuhur = cleanClock(jadwal.optString("dzuhur"))
-                val ashar = cleanClock(jadwal.optString("ashar"))
-                val maghrib = cleanClock(jadwal.optString("maghrib"))
-                val isya = cleanClock(jadwal.optString("isya"))
-                val times = mapOf(
-                    PrayerName.SUBUH to subuh,
-                    PrayerName.DZUHUR to dzuhur,
-                    PrayerName.ASHAR to ashar,
-                    PrayerName.MAGHRIB to maghrib,
-                    PrayerName.ISYA to isya
-                )
-                if (times.values.any { it.isBlank() || !it.contains(":") }) return@runCatching null
-
-                val gregorianLabel = jadwal.optString("tanggal").trim().ifBlank { dateIso }
-                val hijriLabel = fetchMyQuranHijriLabel(dateIso)
-                val prettyLocation = formatPrettyLokasi(matchedLokasi, rawCity)
-
-                DailyPrayerSchedule(
-                    dateIso = dateIso,
-                    gregorianLabel = gregorianLabel,
-                    hijriLabel = hijriLabel,
-                    locationLabel = prettyLocation,
-                    timezone = tzId,
-                    imsak = cleanClock(jadwal.optString("imsak")),
-                    sunrise = cleanClock(jadwal.optString("terbit")),
-                    times = times,
-                    sourceTag = SOURCE_MYQURAN_KEMENAG
-                )
+                root.optJSONObject("data")
             }
         }.getOrNull()
     }
@@ -347,19 +362,30 @@ class PrayerRepository(private val context: Context) {
     )
 
     private fun normalizeCityQuery(raw: String): NormalizedCityQuery {
-        val lower = raw.trim().lowercase()
-        val preferKab = lower.startsWith("kabupaten ") || lower.startsWith("kab. ") || lower.startsWith("kab ")
-        val preferKota = lower.startsWith("kota ")
+        val lower = raw.trim().substringBefore(",").lowercase()
+        val preferKab = lower.startsWith("kabupaten ") ||
+            lower.startsWith("kab. ") ||
+            lower.startsWith("kab ") ||
+            lower.contains("regency")
+        val preferKota = lower.startsWith("kota ") || lower.endsWith(" city")
         var stripped = lower
             .removePrefix("kabupaten ")
             .removePrefix("kab. ")
             .removePrefix("kab ")
+            .removePrefix("regency of ")
+            .removePrefix("city of ")
             .removePrefix("kota administrasi ")
+            .removePrefix("kotamadya ")
             .removePrefix("kota ")
+            .removePrefix("kecamatan ")
+            .removePrefix("kec. ")
             .removePrefix("daerah khusus ibukota ")
             .removePrefix("dki ")
             .removePrefix("daerah istimewa ")
+            .removeSuffix(" regency")
+            .removeSuffix(" city")
             .replace(Regex("\\b(pusat|utara|selatan|timur|barat)\\b"), "")
+            .replace(Regex("\\s+"), " ")
             .trim()
         if (stripped == "jakarta" || lower.contains("jakarta")) {
             stripped = "jakarta"
@@ -453,6 +479,27 @@ class PrayerRepository(private val context: Context) {
 
         fun isSyncedOfficialSource(tag: String): Boolean =
             tag == SOURCE_MYQURAN_KEMENAG || tag == SOURCE_ALADHAN_TUNED
+
+        fun adjustSchedule(schedule: DailyPrayerSchedule, offsetMinutes: Int): DailyPrayerSchedule {
+            val delta = offsetMinutes.coerceIn(-10, 10)
+            if (delta == 0) return schedule
+            return schedule.copy(
+                imsak = shiftTime(schedule.imsak, delta),
+                sunrise = shiftTime(schedule.sunrise, delta),
+                times = schedule.times.mapValues { (_, value) -> shiftTime(value, delta) }
+            )
+        }
+
+        private fun shiftTime(timeStr: String, offsetMinutes: Int): String {
+            val parts = timeStr.trim().substringBefore(" ").split(":")
+            if (parts.size < 2) return timeStr
+            val hour = parts[0].toIntOrNull() ?: return timeStr
+            val minute = parts[1].toIntOrNull() ?: return timeStr
+            val total = (hour * 60 + minute + offsetMinutes + 1440) % 1440
+            val newH = total / 60
+            val newM = total % 60
+            return String.format(Locale.US, "%02d:%02d", newH, newM)
+        }
 
         fun todayIso(tzId: String = TimeZone.getDefault().id): String {
             val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)

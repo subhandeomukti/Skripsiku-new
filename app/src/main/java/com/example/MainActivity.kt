@@ -296,7 +296,10 @@ private fun AuthenticatedSkripsiApp(
     var livePrayerSchedule by remember { mutableStateOf<DailyPrayerSchedule?>(null) }
     var isPrayerLoading by remember { mutableStateOf(false) }
     var prayerError by remember { mutableStateOf<String?>(null) }
-    val effectivePrayerSchedule = livePrayerSchedule ?: cachedPrayerSchedule
+    val rawPrayerSchedule = livePrayerSchedule ?: cachedPrayerSchedule
+    val effectivePrayerSchedule = remember(rawPrayerSchedule, prayerSettings.minuteOffset) {
+        rawPrayerSchedule?.let { PrayerRepository.adjustSchedule(it, prayerSettings.minuteOffset) }
+    }
 
     fun refreshPrayerSchedule(targetSettings: PrayerSettings, showBannerOnError: Boolean = false) {
         coroutineScope.launch {
@@ -306,7 +309,8 @@ private fun AuthenticatedSkripsiApp(
                 .onSuccess { fetched ->
                     livePrayerSchedule = fetched
                     if (targetSettings.remindersEnabled) {
-                        PrayerScheduler.scheduleAll(context.applicationContext, fetched, targetSettings)
+                        val adjusted = PrayerRepository.adjustSchedule(fetched, targetSettings.minuteOffset)
+                        PrayerScheduler.scheduleAll(context.applicationContext, adjusted, targetSettings)
                     }
                 }
                 .onFailure { err ->
@@ -323,7 +327,7 @@ private fun AuthenticatedSkripsiApp(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            val activeSchedule = livePrayerSchedule ?: cachedPrayerSchedule
+            val activeSchedule = effectivePrayerSchedule
             if (activeSchedule != null && prayerSettings.remindersEnabled) {
                 PrayerScheduler.scheduleAll(context.applicationContext, activeSchedule, prayerSettings)
             }
@@ -346,7 +350,8 @@ private fun AuthenticatedSkripsiApp(
         if (cached != null) {
             livePrayerSchedule = cached
             if (initialSettings.remindersEnabled) {
-                PrayerScheduler.scheduleAll(context.applicationContext, cached, initialSettings)
+                val adjusted = PrayerRepository.adjustSchedule(cached, initialSettings.minuteOffset)
+                PrayerScheduler.scheduleAll(context.applicationContext, adjusted, initialSettings)
             }
         }
         val cityMatches = cached != null && (
@@ -634,9 +639,10 @@ private fun AuthenticatedSkripsiApp(
                                 onUpdateSettings = { updated ->
                                     coroutineScope.launch {
                                         prayerRepo.saveSettings(updated)
-                                        val activeSchedule = effectivePrayerSchedule
-                                        if (updated.remindersEnabled && activeSchedule != null) {
-                                            PrayerScheduler.scheduleAll(context.applicationContext, activeSchedule, updated)
+                                        val baseSchedule = livePrayerSchedule ?: cachedPrayerSchedule
+                                        if (updated.remindersEnabled && baseSchedule != null) {
+                                            val adjusted = PrayerRepository.adjustSchedule(baseSchedule, updated.minuteOffset)
+                                            PrayerScheduler.scheduleAll(context.applicationContext, adjusted, updated)
                                         } else if (!updated.remindersEnabled) {
                                             PrayerScheduler.cancelAll(context.applicationContext)
                                         }

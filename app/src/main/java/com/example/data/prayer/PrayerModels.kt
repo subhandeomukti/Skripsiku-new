@@ -41,6 +41,7 @@ data class PrayerSettings(
     val latitude: Double = 0.0,
     val longitude: Double = 0.0,
     val leadMinutes: Int = 0,
+    val minuteOffset: Int = 0,
     val enabledPrayers: Set<String> = PrayerName.entries.map { it.id }.toSet()
 ) {
     fun isPrayerEnabled(prayer: PrayerName): Boolean = prayer.id in enabledPrayers
@@ -58,16 +59,18 @@ object PrayerDefaults {
     const val ADZAN_FAJR_URL = "https://archive.org/download/adhan.notifications/Fajr%20Adhan%20-%20Mishary%20Rashid%20al-Afasy.mp3"
 
     val POPULAR_INDONESIAN_CITIES = listOf(
+        "Bondowoso",
+        "Jember",
+        "Surabaya",
+        "Malang",
         "Jakarta",
         "Bandung",
-        "Surabaya",
         "Yogyakarta",
         "Semarang",
         "Medan",
         "Makassar",
         "Palembang",
         "Denpasar",
-        "Malang",
         "Solo",
         "Balikpapan",
         "Pontianak",
