@@ -63,6 +63,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentType
+import com.example.data.model.IchesJournalHelper
 import com.example.data.model.LogoPosition
 import com.example.export.ImportedTemplateResult
 import com.example.ui.theme.DockActivePill
@@ -192,38 +193,111 @@ fun DocumentSetupScreen(
 
         if (docType == DocumentType.JURNAL) {
             item {
+                val isIchesSelected = IchesJournalHelper.isIchesTemplateId(campusTemplate)
                 FrostedLightCard(padding = 14.dp) {
+                    Text(
+                        text = "Pilih Template Jurnal",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = InkDarkTeal
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
-                            contentDescription = "Logo Jurnal Baitul Hikmah",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(56.dp)
+                        FilterChip(
+                            selected = !isIchesSelected,
+                            onClick = {
+                                campusTemplate = BaitulHikmahJournalHelper.TEMPLATE_ID
+                                if (campusName.isBlank() || campusName == IchesJournalHelper.AFFILIATION_DEFAULT) {
+                                    campusName = BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+                                }
+                            },
+                            label = { Text("Baitul Hikmah", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_baitul_hikmah")
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Template Wajib: Jurnal Baitul Hikmah",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF005C00)
-                            )
-                            Text(
-                                text = "Institut KH Abu Zairi, Bondowoso · E-ISSN/P-ISSN · Abstract EN & ID · Sitasi APA 7 · Target 5.000–7.000 kata",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.Black
-                            )
-                        }
+                        FilterChip(
+                            selected = isIchesSelected,
+                            onClick = {
+                                campusTemplate = IchesJournalHelper.TEMPLATE_ID
+                                if (campusName == BaitulHikmahJournalHelper.AFFILIATION_DEFAULT) {
+                                    campusName = IchesJournalHelper.AFFILIATION_DEFAULT
+                                }
+                            },
+                            label = { Text("ICHES", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_iches")
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { campusName = BaitulHikmahJournalHelper.AFFILIATION_DEFAULT },
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        Text("Gunakan Afiliasi Institut KH Abu Zairi", color = Color(0xFF005C00), fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    if (isIchesSelected) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = Color(0xFFE8F5E9),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF1B5E20)),
+                                modifier = Modifier.size(56.dp)
+                            ) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "ICHES",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1B5E20)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Template: ICHES Conference",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1B5E20)
+                                )
+                                Text(
+                                    text = "Cambria 12 pt · Abstrak EN/ID 150–200 kata italic 1 spasi · Struktur A, B, C (1–2), D · Innote APA · 4.000–6.000 kata",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
+                                contentDescription = "Logo Jurnal Baitul Hikmah",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Template: Jurnal Baitul Hikmah",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF005C00)
+                                )
+                                Text(
+                                    text = "Institut KH Abu Zairi, Bondowoso · E-ISSN/P-ISSN · Abstract EN & ID · Sitasi APA 7 · Target 5.000–7.000 kata",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { campusName = BaitulHikmahJournalHelper.AFFILIATION_DEFAULT },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Gunakan Afiliasi Institut KH Abu Zairi", color = Color(0xFF005C00), fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -363,8 +437,13 @@ fun DocumentSetupScreen(
                 }
                 if (docType == DocumentType.JURNAL) {
                     Spacer(Modifier.height(8.dp))
+                    val tplName = if (IchesJournalHelper.isIchesTemplateId(campusTemplate)) {
+                        "ICHES (Cambria 12 pt, 1 spasi, innote APA)"
+                    } else {
+                        "Jurnal Baitul Hikmah (Book Antiqua 11 pt, APA 7)"
+                    }
                     Text(
-                        text = "Tata letak 1 kolom A4 & sitasi APA 7 dikunci otomatis sesuai template wajib Jurnal Baitul Hikmah.",
+                        text = "Tata letak 1 kolom A4 & sitasi APA dikunci otomatis sesuai template $tplName.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MintGlow
                     )
@@ -533,7 +612,11 @@ fun DocumentSetupScreen(
                                 lineSpacing = preset.lineSpacing,
                                 targetWords = existingDoc?.targetWords ?: DefaultTemplates.defaultTargetWords(docType)
                             )
-                            val doc = BaitulHikmahJournalHelper.enforceDefaults(rawDoc, authorEmail)
+                            val doc = if (docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate)) {
+                                IchesJournalHelper.enforceDefaults(rawDoc, authorEmail)
+                            } else {
+                                BaitulHikmahJournalHelper.enforceDefaults(rawDoc, authorEmail)
+                            }
                             onSubmit(doc)
                         },
                         shape = CircleShape,

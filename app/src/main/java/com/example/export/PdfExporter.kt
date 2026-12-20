@@ -33,9 +33,13 @@ object PdfExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.pdf")
 
-        // Template wajib Jurnal Baitul Hikmah — Institut KH Abu Zairi untuk semua Jurnal
+        // Routing template jurnal resmi (ICHES atau Jurnal Baitul Hikmah)
         if (doc.parsedDocType == DocumentType.JURNAL) {
-            return BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
+            return if (com.example.data.model.IchesJournalHelper.isIches(doc)) {
+                IchesPdfRenderer.export(context, outFile, doc, sections, references)
+            } else {
+                BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
+            }
         }
 
         val pdf = PdfDocument()

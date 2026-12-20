@@ -692,7 +692,7 @@ private fun AuthenticatedSkripsiApp(
                                 } else {
                                     profile?.university.orEmpty()
                                 },
-                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst ->
+                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId ->
                                     viewModel.handleElicitPrompt(
                                         rawPrompt = prompt,
                                         fallbackDocType = type,
@@ -700,7 +700,8 @@ private fun AuthenticatedSkripsiApp(
                                         sourceFilter = src,
                                         targetCount = count,
                                         campusName = campus,
-                                        reviewFirst = reviewFirst
+                                        reviewFirst = reviewFirst,
+                                        journalTemplateId = journalTemplateId
                                     )
                                 },
                                 onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },

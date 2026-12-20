@@ -56,6 +56,9 @@ object BaitulHikmahJournalHelper {
      */
     fun enforceDefaults(doc: AcademicDocument, fallbackEmail: String = ""): AcademicDocument {
         if (doc.parsedDocType != DocumentType.JURNAL) return doc
+        if (IchesJournalHelper.isIches(doc)) {
+            return IchesJournalHelper.enforceDefaults(doc, fallbackEmail)
+        }
         val email = doc.authorEmail.trim().ifBlank { fallbackEmail.trim() }
         val campus = doc.campusName.trim().ifBlank { AFFILIATION_DEFAULT }
         return doc.copy(
@@ -79,7 +82,7 @@ object BaitulHikmahJournalHelper {
      * Pisahkan isi bagian "Abstract & Abstrak" menjadi 4 blok baku:
      * Abstract (EN), Keywords (EN), Abstrak (ID), dan Kata Kunci (ID).
      */
-    fun parseAbstractParts(rawContent: String): BaitulHikmahAbstractParts {
+    fun parseAbstractParts(rawContent: String, maxWords: Int = 250): BaitulHikmahAbstractParts {
         val text = rawContent
             .replace("\r\n", "\n")
             .replace(Regex("^#{1,6}\\s*", RegexOption.MULTILINE), "")
@@ -127,9 +130,9 @@ object BaitulHikmahJournalHelper {
         val (rawIdBody, rawIdKw) = splitBodyAndKeywords(idChunk, kwIdRegex)
 
         return BaitulHikmahAbstractParts(
-            abstractEn = enforceMaxWords(stripCitationsFromAbstract(rawEnBody), 250),
+            abstractEn = enforceMaxWords(stripCitationsFromAbstract(rawEnBody), maxWords),
             keywordsEn = normalizeKeywords(rawEnKw),
-            abstractId = enforceMaxWords(stripCitationsFromAbstract(rawIdBody), 250),
+            abstractId = enforceMaxWords(stripCitationsFromAbstract(rawIdBody), maxWords),
             keywordsId = normalizeKeywords(rawIdKw)
         )
     }

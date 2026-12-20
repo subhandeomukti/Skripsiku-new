@@ -76,6 +76,7 @@ import com.example.R
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
+import com.example.data.model.IchesJournalHelper
 import com.example.data.network.AcademicSourceFilter
 import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.DockActivePill
@@ -102,7 +103,8 @@ fun ElicitAutoWriterScreen(
         filter: AcademicSourceFilter,
         targetCount: Int,
         campusName: String,
-        reviewFirst: Boolean
+        reviewFirst: Boolean,
+        journalTemplateId: String
     ) -> Unit,
     onToggleSelectRef: (String) -> Unit,
     onProceedSelectedRefs: (campusName: String) -> Unit,
@@ -133,7 +135,8 @@ fun ElicitAutoWriterScreen(
             onNotify = onNotify,
             onClose = onCloseReportViewer,
             evidenceMatrix = state.evidenceMatrix,
-            sourceMetaByKey = state.sourceMetaByKey
+            sourceMetaByKey = state.sourceMetaByKey,
+            journalTemplateId = state.journalTemplateId
         )
         return
     }
@@ -147,14 +150,15 @@ fun ElicitAutoWriterScreen(
     var sourceFilter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
     var refCount by remember(defaultIazJournalMode) { mutableIntStateOf(if (defaultIazJournalMode) 10 else 8) }
     var citationStyle by remember(defaultIazJournalMode) { mutableStateOf(CitationStyle.APA7) }
+    var journalTemplateId by remember(defaultIazJournalMode) { mutableStateOf(BaitulHikmahJournalHelper.TEMPLATE_ID) }
     var reviewFirst by remember { mutableStateOf(false) }
 
-    val effectiveCampus = if (docType == DocumentType.JURNAL && defaultCampus.isBlank()) {
-        BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
-    } else if (defaultIazJournalMode) {
-        BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
-    } else {
-        defaultCampus
+    val isIchesSelected = docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(journalTemplateId)
+    val effectiveCampus = when {
+        isIchesSelected && defaultCampus.isBlank() -> IchesJournalHelper.AFFILIATION_DEFAULT
+        docType == DocumentType.JURNAL && defaultCampus.isBlank() -> BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+        defaultIazJournalMode && !isIchesSelected -> BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+        else -> defaultCampus
     }
 
     val listState = rememberLazyListState()
@@ -273,7 +277,7 @@ fun ElicitAutoWriterScreen(
                                     colors = chipColors,
                                     label = {
                                         Text(
-                                            text = if (t == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else "Jurnal Baitul Hikmah (IAZ)",
+                                            text = if (t == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else "Jurnal Ilmiah",
                                             maxLines = 1
                                         )
                                     }
@@ -287,35 +291,92 @@ fun ElicitAutoWriterScreen(
                             )
                         }
                         if (docType == DocumentType.JURNAL) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = !isIchesSelected,
+                                    onClick = { journalTemplateId = BaitulHikmahJournalHelper.TEMPLATE_ID },
+                                    colors = chipColors,
+                                    label = { Text("Template: Baitul Hikmah", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_template_baitul_hikmah")
+                                )
+                                FilterChip(
+                                    selected = isIchesSelected,
+                                    onClick = { journalTemplateId = IchesJournalHelper.TEMPLATE_ID },
+                                    colors = chipColors,
+                                    label = { Text("Template: ICHES", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_template_iches")
+                                )
+                            }
                             Spacer(Modifier.height(10.dp))
                             Surface(
                                 color = Color.White.copy(alpha = 0.96f),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
-                                        contentDescription = "Logo Jurnal Baitul Hikmah",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size(44.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Khusus Institut KH Abu Zairi · Template Wajib",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF005C00)
+                                if (isIchesSelected) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            color = Color(0xFFE8F5E9),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF1B5E20)),
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "ICHES",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF1B5E20)
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "ICHES: International Conference on Humanity Education & Social",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF1B5E20)
+                                            )
+                                            Text(
+                                                text = "Cambria 12 pt, Abstract EN & ID 150–200 kata italic 1 spasi, struktur A/B/C(1–2)/D, innote APA, 4.000–6.000 kata. Siap ekspor PDF, DOCX & HTML.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.Black
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
+                                            contentDescription = "Logo Jurnal Baitul Hikmah",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(44.dp)
                                         )
-                                        Text(
-                                            text = "Jurnal Baitul Hikmah (E-ISSN/P-ISSN, Abstract EN & ID, APA 7 wajib, header ganda hijau, CC BY-NC-ND). Otomatis rapi siap ekspor PDF & DOCX.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.Black
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Khusus Institut KH Abu Zairi · Template Jurnal Baitul Hikmah",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF005C00)
+                                            )
+                                            Text(
+                                                text = "Jurnal Baitul Hikmah (E-ISSN/P-ISSN, Abstract EN & ID, APA 7 wajib, header ganda hijau, CC BY-NC-ND). Otomatis rapi siap ekspor PDF & DOCX.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.Black
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -374,7 +435,7 @@ fun ElicitAutoWriterScreen(
                                     .fillMaxWidth()
                                     .clickable {
                                         promptInput = sample
-                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst)
+                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId)
                                     }
                             ) {
                                 Row(
@@ -476,8 +537,13 @@ fun ElicitAutoWriterScreen(
                         }
                         if (msg.reportDocType == DocumentType.JURNAL && state.createdDocId.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
+                            val readyLabel = if (IchesJournalHelper.isIchesTemplateId(state.journalTemplateId)) {
+                                "Template ICHES Conference siap diekspor:"
+                            } else {
+                                "Template Jurnal Baitul Hikmah (Institut KH Abu Zairi) siap diekspor:"
+                            }
                             Text(
-                                text = "Template Jurnal Baitul Hikmah (Institut KH Abu Zairi) siap diekspor:",
+                                text = readyLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFF005C00)
@@ -799,7 +865,7 @@ fun ElicitAutoWriterScreen(
                             val clean = promptInput.trim()
                             if (clean.length >= 4) {
                                 promptInput = ""
-                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst)
+                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId)
                             }
                         },
                         enabled = promptInput.trim().length >= 4,

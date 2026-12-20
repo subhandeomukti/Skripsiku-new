@@ -30,6 +30,17 @@ object DefaultTemplates {
             fontSizePt = 11L,
             lineSpacing = 1.15
         ),
+        CampusPreset(
+            id = IchesJournalHelper.TEMPLATE_ID,
+            name = IchesJournalHelper.DISPLAY_NAME,
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Cambria",
+            fontSizePt = 12L,
+            lineSpacing = 1.0
+        ),
         CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UGM", "Universitas Gadjah Mada", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 2.0),
@@ -76,6 +87,23 @@ object DefaultTemplates {
             SectionTemplate("BAB V PENUTUP", "5.2 Saran")
         )
     }
+
+    // Struktur resmi template prosiding ICHES (A, B, C [1 & 2], D)
+    fun ichesJournalSections(): List<SectionTemplate> = listOf(
+        SectionTemplate("ABSTRAK", "Abstract & Abstrak"),
+        SectionTemplate("A. PENDAHULUAN/ INTRODUCTION", "A. Pendahuluan/ Introduction"),
+        SectionTemplate("B. METODE/ RESEARCH METHOD", "B. Metode/ Research Method"),
+        SectionTemplate("C. HASIL DAN PEMBAHASAN/ RESULTS AND DISCUSSION", "1. Hasil/ Results"),
+        SectionTemplate("C. HASIL DAN PEMBAHASAN/ RESULTS AND DISCUSSION", "2. Pembahasan/ Discussion"),
+        SectionTemplate("D. KESIMPULAN/ CONCLUSION", "D. Kesimpulan/ Conclusion")
+    )
+
+    fun sectionsForDocument(docType: DocumentType, campusTemplate: String): List<SectionTemplate> =
+        if (docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate)) {
+            ichesJournalSections()
+        } else {
+            sectionsFor(docType)
+        }
 
     fun defaultTargetWords(docType: DocumentType): Long = when (docType) {
         DocumentType.MAKALAH -> 2500L

@@ -40,8 +40,12 @@ object DocxExporter {
         if (tplFile != null && tplFile.exists()) {
             injectIntoTemplate(tplFile, outFile, doc, sections, references)
         } else if (doc.parsedDocType == DocumentType.JURNAL) {
-            // Template wajib Jurnal Baitul Hikmah — Institut KH Abu Zairi
-            BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
+            // Routing template jurnal resmi (ICHES atau Jurnal Baitul Hikmah)
+            if (com.example.data.model.IchesJournalHelper.isIches(doc)) {
+                IchesDocxBuilder.build(context, outFile, doc, sections, references)
+            } else {
+                BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
+            }
         } else {
             val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null)
             createFreshDocx(outFile, doc, bodyXml, logoBytes)

@@ -178,6 +178,7 @@ class SkripsiViewModel(
     private var elicitPendingCampus: String = ""
     private var elicitPendingStyle: CitationStyle = CitationStyle.APA7
     private var elicitPendingDocType: DocumentType = DocumentType.MAKALAH
+    private var elicitPendingJournalTemplate: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
 
     private val _isUnlimitedWordQuota = MutableStateFlow(false)
     fun setUnlimitedWordQuota(unlimited: Boolean) {
@@ -284,10 +285,13 @@ class SkripsiViewModel(
                 val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
                 val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 _selectedDocId.value = docId
-                _bannerMessage.value = if (normalized.parsedDocType == DocumentType.JURNAL) {
-                    "Jurnal Baitul Hikmah (Institut KH Abu Zairi) berhasil dibuat."
-                } else {
-                    "Naskah ${normalized.parsedDocType.shortLabel} berhasil dibuat."
+                _bannerMessage.value = when {
+                    com.example.data.model.IchesJournalHelper.isIches(normalized) ->
+                        "Artikel ICHES berhasil dibuat."
+                    normalized.parsedDocType == DocumentType.JURNAL ->
+                        "Jurnal Baitul Hikmah (Institut KH Abu Zairi) berhasil dibuat."
+                    else ->
+                        "Naskah ${normalized.parsedDocType.shortLabel} berhasil dibuat."
                 }
                 onCreated()
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal membuat naskah.") }
@@ -577,7 +581,8 @@ class SkripsiViewModel(
         sourceFilter: AcademicSourceFilter,
         targetCount: Int,
         campusName: String,
-        reviewFirst: Boolean
+        reviewFirst: Boolean,
+        journalTemplateId: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
     ) {
         val trimmed = rawPrompt.trim()
         if (trimmed.length < 4) return
@@ -601,6 +606,7 @@ class SkripsiViewModel(
         elicitPendingCampus = campusName
         elicitPendingStyle = citationStyle
         elicitPendingDocType = parsed.detectedDocType
+        elicitPendingJournalTemplate = journalTemplateId
 
         val userMsg = ElicitChatMessage(
             id = "u_${System.currentTimeMillis()}",
@@ -633,16 +639,18 @@ class SkripsiViewModel(
 
             val initialBatches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
+            val isIchesRun = parsed.detectedDocType == DocumentType.JURNAL &&
+                com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
             val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL) CitationStyle.APA7 else citationStyle
-            val docTypeLabel = if (parsed.detectedDocType == DocumentType.MAKALAH) {
-                "makalah (tanpa Abstrak)"
-            } else {
-                "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
+            val docTypeLabel = when {
+                parsed.detectedDocType == DocumentType.MAKALAH -> "makalah (tanpa Abstrak)"
+                isIchesRun -> "artikel ICHES Conference"
+                else -> "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
             }
-            val layoutNote = if (parsed.detectedDocType == DocumentType.JURNAL) {
-                "Template wajib Jurnal Baitul Hikmah · APA 7 · Abstract EN/ID"
-            } else {
-                "Bahasa baku EYD V · Format A4 (4-3-3-3 cm)"
+            val layoutNote = when {
+                isIchesRun -> "Template ICHES · Cambria 12 pt · Abstract EN/ID 150–200 kata · Innote APA"
+                parsed.detectedDocType == DocumentType.JURNAL -> "Template wajib Jurnal Baitul Hikmah · APA 7 · Abstract EN/ID"
+                else -> "Bahasa baku EYD V · Format A4 (4-3-3-3 cm)"
             }
 
             val initialSteps = listOf(
@@ -683,6 +691,7 @@ class SkripsiViewModel(
                 rawPrompt = trimmed,
                 cleanTitle = parsed.cleanTitle,
                 docType = parsed.detectedDocType,
+                journalTemplateId = journalTemplateId,
                 citationStyle = effectiveCitationStyle,
                 keywordsUsed = keywords,
                 searchBatches = initialBatches,
@@ -806,7 +815,8 @@ class SkripsiViewModel(
                     docType = parsed.detectedDocType,
                     citationStyle = citationStyle,
                     campusName = campusName,
-                    chosenResults = ranked
+                    chosenResults = ranked,
+                    journalTemplateId = journalTemplateId
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -834,7 +844,8 @@ class SkripsiViewModel(
                     docType = current.docType,
                     citationStyle = current.citationStyle,
                     campusName = campusName.ifBlank { elicitPendingCampus },
-                    chosenResults = chosen
+                    chosenResults = chosen,
+                    journalTemplateId = current.journalTemplateId.ifBlank { elicitPendingJournalTemplate }
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -852,18 +863,21 @@ class SkripsiViewModel(
         docType: DocumentType,
         citationStyle: CitationStyle,
         campusName: String,
-        chosenResults: List<AcademicSearchResult>
+        chosenResults: List<AcademicSearchResult>,
+        journalTemplateId: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
     ) {
         val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
         val isJournal = docType == DocumentType.JURNAL
+        val isIches = isJournal && com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
         _elicitState.value = _elicitState.value.copy(
             stage = ElicitStage.CREATING_DOC,
+            journalTemplateId = journalTemplateId,
             foundResults = chosenResults,
             selectedKeys = selectedKeys,
-            statusText = if (isJournal) {
-                "Menyiapkan Template Wajib Jurnal Baitul Hikmah (Institut KH Abu Zairi)..."
-            } else {
-                "Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
+            statusText = when {
+                isIches -> "Menyiapkan Template ICHES (Cambria 12 pt, A/B/C/D)..."
+                isJournal -> "Menyiapkan Template Wajib Jurnal Baitul Hikmah (Institut KH Abu Zairi)..."
+                else -> "Menyiapkan naskah ${docType.shortLabel} (A4, margin 4-3-3-3 cm)..."
             }
         )
         updateElicitStep(
@@ -881,17 +895,29 @@ class SkripsiViewModel(
             nim = profile?.nim.orEmpty(),
             studyProgram = profile?.studyProgram.orEmpty(),
             campusName = campusName.trim().ifBlank { profile?.university.orEmpty() },
+            campusTemplate = if (isJournal) journalTemplateId else "SN-Dikti",
             citationStyle = citationStyle.name,
             marginTopCm = 4.0,
             marginLeftCm = 3.0,
             marginRightCm = 3.0,
             marginBottomCm = 3.0,
-            targetWords = if (isJournal) 5000L else 2800L
+            targetWords = when {
+                isIches -> com.example.data.model.IchesJournalHelper.TARGET_WORDS_MIN
+                isJournal -> com.example.data.model.BaitulHikmahJournalHelper.TARGET_WORDS_MIN
+                else -> 2800L
+            }
         )
-        val newDoc = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(
-            doc = rawNewDoc,
-            fallbackEmail = profile?.email.orEmpty()
-        )
+        val newDoc = if (isIches) {
+            com.example.data.model.IchesJournalHelper.enforceDefaults(
+                doc = rawNewDoc,
+                fallbackEmail = profile?.email.orEmpty()
+            )
+        } else {
+            com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(
+                doc = rawNewDoc,
+                fallbackEmail = profile?.email.orEmpty()
+            )
+        }
         val docId = repository.createDocumentWithSections(currentUserId, newDoc)
         val createdDoc = newDoc.copy(id = docId)
         _selectedDocId.value = docId
@@ -999,6 +1025,25 @@ class SkripsiViewModel(
                 val isJournalConclusion = docType == DocumentType.JURNAL &&
                     (sec.sectionTitle.contains("kesimpulan", ignoreCase = true) || sec.sectionTitle.contains("simpulan", ignoreCase = true))
                 val baseInstruction = when {
+                    isIches && isJournalAbstract ->
+                        "Susun Abstract (Inggris) dan Abstrak (Indonesia) 150-200 kata per bahasa (maks 200 kata), TANPA sitasi dalam teks, memuat isu/fokus penelitian secara singkat, tujuan, metode, hasil, dan kesimpulan. Keywords dan Kata Kunci 3-5 kata."
+                    isIches && isJournalIntro ->
+                        "Susun A. Pendahuluan/ Introduction (alasan penelitian, rumusan masalah, manfaat, dan keterbaruan/novelty) menggunakan sitasi innote APA dari ${savedRefs.size} sumber asli terlampir. Gunakan transliterasi Arab Library of Congress jika ada istilah Arab."
+                    isIches && isJournalMethod ->
+                        "Susun B. Metode/ Research Method memuat jenis penelitian, lokasi penelitian, sumber data, teknik pengumpulan data, dan alat analisis data secara jujur tanpa mengarang data lapangan."
+                    isIches && sec.sectionTitle.contains("1. Hasil", ignoreCase = true) ->
+                        "Susun 1. Hasil/ Results memuat data penelitian didukung sumber data valid dari ${savedRefs.size} referensi terlampir (sitasi innote APA). Gunakan format 'Table 1. Judul Tabel' di atas tabel Markdown dan 'Source: ..., 2025' di bawah tabel bila ada tabel."
+                    isIches && sec.sectionTitle.contains("2. Pembahasan", ignoreCase = true) ->
+                        "Susun 2. Pembahasan/ Discussion memuat temuan penelitian, analisis kritis, dan pembahasan mendalam menjawab rumusan masalah dengan sitasi innote APA. Target total naskah 4.000-6.000 kata."
+                    isIches && isJournalConclusion -> {
+                        val discExcerpt = docSections.filter {
+                            it.sectionTitle.contains("hasil", ignoreCase = true) || it.sectionTitle.contains("pembahasan", ignoreCase = true)
+                        }.joinToString("\n") { it.content.take(1500) }
+                        buildString {
+                            append("Susun D. Kesimpulan/ Conclusion berupa intisari dari pembahasan yang ditindaklanjuti dengan rekomendasi ringkas. TIDAK BOLEH ada pembahasan baru atau sitasi baru.")
+                            if (discExcerpt.isNotBlank()) append("\nRujukan intisari dari Hasil & Pembahasan:\n$discExcerpt")
+                        }
+                    }
                     isJournalAbstract ->
                         "Susun abstrak dwibahasa (Abstract Inggris lalu Abstrak Indonesia) TANPA sitasi dalam teks apa pun, tanpa nama penulis rujukan, tanpa tahun, dan tanpa nomor halaman. Masing-masing maksimal 250 kata, wajib memuat tujuan penulisan/penelitian, rumusan masalah, metode penulisan/penelitian, dan hasil penulisan/penelitian. Keywords dan Kata Kunci terdiri dari 3-5 frase (utamakan frase, bukan kalimat panjang)."
                     isJournalIntro ->

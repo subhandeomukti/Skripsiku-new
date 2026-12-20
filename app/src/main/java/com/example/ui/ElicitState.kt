@@ -1,6 +1,7 @@
 package com.example.ui
 
 import com.example.data.ai.EvidenceMatrixRow
+import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
@@ -72,6 +73,7 @@ data class ElicitPipelineState(
     val rawPrompt: String = "",
     val cleanTitle: String = "",
     val docType: DocumentType = DocumentType.MAKALAH,
+    val journalTemplateId: String = BaitulHikmahJournalHelper.TEMPLATE_ID,
     val citationStyle: CitationStyle = CitationStyle.APA7,
     val statusText: String = "",
     val keywordsUsed: String = "",

@@ -80,6 +80,7 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IchesJournalHelper
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.AcademicSearchResult
@@ -111,7 +112,8 @@ fun ElicitReportViewer(
     onNotify: (String) -> Unit,
     onClose: () -> Unit,
     evidenceMatrix: List<EvidenceMatrixRow> = emptyList(),
-    sourceMetaByKey: Map<String, AcademicSearchResult> = emptyMap()
+    sourceMetaByKey: Map<String, AcademicSearchResult> = emptyMap(),
+    journalTemplateId: String = BaitulHikmahJournalHelper.TEMPLATE_ID
 ) {
     BackHandler { onClose() }
 
@@ -433,8 +435,12 @@ fun ElicitReportViewer(
                             val isJournalAbstract = docType == DocumentType.JURNAL &&
                                 BaitulHikmahJournalHelper.isAbstractSection(section)
                             if (isJournalAbstract) {
-                                val absParts = remember(section.content) {
-                                    BaitulHikmahJournalHelper.parseAbstractParts(section.content)
+                                val isIches = IchesJournalHelper.isIchesTemplateId(journalTemplateId)
+                                val absParts = remember(section.content, isIches) {
+                                    BaitulHikmahJournalHelper.parseAbstractParts(
+                                        rawContent = section.content,
+                                        maxWords = if (isIches) IchesJournalHelper.ABSTRACT_MAX_WORDS else 250
+                                    )
                                 }
                                 if (absParts.abstractEn.isNotBlank()) {
                                     Text(

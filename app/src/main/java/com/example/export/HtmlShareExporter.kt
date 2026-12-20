@@ -6,6 +6,7 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IchesJournalHelper
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
@@ -23,10 +24,10 @@ object HtmlShareExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.html")
 
-        val html = if (doc.parsedDocType == DocumentType.JURNAL) {
-            buildBaitulHikmahHtml(doc, sections, references)
-        } else {
-            buildStandardHtml(doc, sections, references)
+        val html = when {
+            IchesJournalHelper.isIches(doc) -> buildIchesHtml(doc, sections, references)
+            doc.parsedDocType == DocumentType.JURNAL -> buildBaitulHikmahHtml(doc, sections, references)
+            else -> buildStandardHtml(doc, sections, references)
         }
         outFile.writeText(html, Charsets.UTF_8)
         return outFile
@@ -87,6 +88,78 @@ object HtmlShareExporter {
                     appendLine("""<p class="hang">${esc(CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1))}</p>""")
                 }
             }
+            appendLine("</body></html>")
+        }
+    }
+
+    private fun buildIchesHtml(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): String {
+        val norm = IchesJournalHelper.enforceDefaults(doc)
+        val author = norm.authorName.trim().ifBlank { "Nama Penulis" }
+        val affiliation = norm.campusName.trim().ifBlank { IchesJournalHelper.AFFILIATION_DEFAULT }
+        val email = norm.authorEmail.trim().ifBlank { IchesJournalHelper.EMAIL_PLACEHOLDER }
+        val abstractSec = sections.firstOrNull { BaitulHikmahJournalHelper.isAbstractSection(it) }
+        val absParts = BaitulHikmahJournalHelper.parseAbstractParts(
+            rawContent = abstractSec?.content.orEmpty(),
+            maxWords = IchesJournalHelper.ABSTRACT_MAX_WORDS
+        )
+        val bodySections = sections.filterNot { BaitulHikmahJournalHelper.isAbstractSection(it) }
+
+        return buildString {
+            appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
+            appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
+            appendLine("""<title>${esc(norm.title)}</title>""")
+            appendLine("""<style>body{font-family:Cambria,Georgia,serif;max-width:790px;margin:28px auto;padding:0 28px;color:#000;line-height:1.15;font-size:12pt}.iches-head{display:flex;align-items:center;gap:16px;border-bottom:1.5px solid #000;padding-bottom:12px;margin-bottom:24px}.iches-badge{border:1.5px solid #1B5E20;border-bottom:4px solid #1B5E20;padding:12px 10px;color:#1B5E20;font-weight:bold;font-size:13px;letter-spacing:0.6px;white-space:nowrap}.iches-conf{font-size:13px;color:#000}h1.ititle{text-align:center;color:#000;font-size:12pt;font-weight:bold;text-transform:uppercase;margin:12px 0 14px}.author{text-align:center;font-size:11.5pt;margin:0 0 22px}.abs-label{text-align:center;font-weight:bold;font-size:12pt;margin:12px 0 6px}.abs{font-family:Cambria,Georgia,serif;font-style:italic;font-size:12pt;line-height:1.0;text-align:justify;margin:0 0 6px}.kw{font-family:Cambria,Georgia,serif;font-size:11.5pt;line-height:1.0;margin:4px 0 12px}h3{color:#000;margin:18px 0 6px;font-size:12pt;font-weight:bold}h4{color:#000;margin:12px 0 4px 18px;font-size:11.5pt;font-weight:bold}p{text-align:justify;text-indent:0.85cm;margin:0 0 7px}p.hang{text-indent:-0.8cm;margin-left:0.8cm}p.cap{text-align:center;text-indent:0;margin:10px 0 3px;font-size:10.5pt}p.src{text-align:left;text-indent:0;margin:3px 0 10px;font-size:10pt}table.acad{width:100%;border-collapse:collapse;margin:4px 0 6px;font-size:10.5pt;border-top:1.5px solid #000;border-bottom:1.5px solid #000}table.acad th{border-bottom:1px solid #000;padding:5px 7px;text-align:left;font-weight:bold;color:#000}table.acad td{border-bottom:0.5px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top;color:#000}.iches-foot{text-align:center;font-size:10pt;color:#000;margin-top:34px;border-top:1px solid #e5e7eb;padding-top:10px}</style></head><body>""")
+            appendLine("""<div class="iches-head"><div class="iches-badge">ICHES</div><div class="iches-conf">${esc(IchesJournalHelper.HEADER_TITLE)}</div></div>""")
+            appendLine("""<h1 class="ititle">${esc(norm.title.uppercase())}</h1>""")
+            appendLine("""<div class="author">${esc(author)}&sup1;<br/>${esc(affiliation)}<br/>e-mail: &sup1;${esc(email)}</div>""")
+            if (absParts.abstractEn.isNotBlank() || absParts.abstractId.isNotBlank()) {
+                appendLine("""<div class="abs-label">Abstract/Abstrak</div>""")
+            }
+            if (absParts.abstractEn.isNotBlank()) {
+                appendLine("""<div class="abs"><strong>Abstract:</strong> ${esc(absParts.abstractEn)}</div>""")
+                if (absParts.keywordsEn.isNotBlank()) appendLine("""<div class="kw"><strong>Keywords:</strong> ${esc(absParts.keywordsEn)}</div>""")
+            }
+            if (absParts.abstractId.isNotBlank()) {
+                appendLine("""<div class="abs"><strong>Abstrak:</strong> ${esc(absParts.abstractId)}</div>""")
+                if (absParts.keywordsId.isNotBlank()) appendLine("""<div class="kw"><strong>Kata Kunci:</strong> ${esc(absParts.keywordsId)}</div>""")
+            }
+            var lastGroup = ""
+            bodySections.forEach { sec ->
+                val group = sec.chapterGroup.trim()
+                if (group.startsWith("C.", ignoreCase = true) && !group.equals(lastGroup, ignoreCase = true)) {
+                    appendLine("""<h3>C. Hasil dan Pembahasan/ Results And Discussion</h3>""")
+                }
+                lastGroup = group
+                val isSub = group.startsWith("C.", ignoreCase = true)
+                appendLine(if (isSub) """<h4>${esc(sec.sectionTitle.trimEnd('.'))}</h4>""" else """<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
+                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    when (b) {
+                        is AcademicBlock.Subheading -> appendLine("""<h4>${esc(b.text)}</h4>""")
+                        is AcademicBlock.ListItem -> appendLine("""<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
+                        is AcademicBlock.Paragraph -> {
+                            val cls = when {
+                                BaitulHikmahJournalHelper.isTableCaption(b.text) || BaitulHikmahJournalHelper.isFigureCaption(b.text) -> """ class="cap""""
+                                BaitulHikmahJournalHelper.isSourceLine(b.text) -> """ class="src""""
+                                else -> ""
+                            }
+                            appendLine("""<p$cls>${esc(b.text)}</p>""")
+                        }
+                    }
+                }
+            }
+            if (references.isNotEmpty()) {
+                appendLine("""<h3>Daftar Pustaka/ References</h3>""")
+                val citedSorted = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+                citedSorted.forEachIndexed { idx, ref ->
+                    appendLine("""<p class="hang">${esc(CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1))}</p>""")
+                }
+            }
+            appendLine("""<div class="iches-foot">${esc(IchesJournalHelper.FOOTER_LINE)}</div>""")
             appendLine("</body></html>")
         }
     }

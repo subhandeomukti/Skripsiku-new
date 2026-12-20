@@ -139,7 +139,7 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
     suspend fun createDocumentWithSections(uid: String, doc: AcademicDocument): String {
         val newDocRef = docsRef(uid).document()
         val docId = newDocRef.id
-        val templates = DefaultTemplates.sectionsFor(doc.parsedDocType)
+        val templates = DefaultTemplates.sectionsForDocument(doc.parsedDocType, doc.campusTemplate)
         val batch = db.batch()
 
         val docData = hashMapOf<String, Any>(

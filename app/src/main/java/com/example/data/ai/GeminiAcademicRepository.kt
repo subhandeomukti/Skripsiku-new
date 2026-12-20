@@ -402,9 +402,76 @@ class GeminiAcademicRepository {
 
         val lowerTitle = section.sectionTitle.lowercase()
         val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
+        val isIches = com.example.data.model.IchesJournalHelper.isIches(doc)
         val isJournalAbstract = isJournal && (lowerTitle.contains("abstrak") || lowerTitle.contains("abstract"))
         val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion"))
-        val sectionSpecificGuidance = if (isJournal) {
+        val sectionSpecificGuidance = if (isIches) {
+            when {
+                isJournalAbstract -> """
+                    - WAJIB mengikuti format dwibahasa resmi template ICHES (International Conference on Humanity Education and Social) dengan urutan PERSIS seperti berikut:
+                      Abstract:
+                      [1 paragraf bahasa Inggris akademik formal, 150–200 kata (MAKSIMAL 200 kata), memuat secara ringkas dan jelas: isu dan fokus penelitian secara singkat, tujuan penelitian, metode penelitian, dan hasil penelitian serta kesimpulan]
+
+                      Keywords: kata kunci satu, kata kunci dua, kata kunci tiga, kata kunci empat
+
+                      Abstrak:
+                      [1 paragraf Bahasa Indonesia baku EYD V, 150–200 kata (MAKSIMAL 200 kata), memuat secara ringkas dan jelas: isu dan fokus penelitian secara singkat, tujuan penelitian, metode penelitian, dan hasil penelitian serta kesimpulan]
+
+                      Kata Kunci: kata kunci satu, kata kunci dua, kata kunci tiga, kata kunci empat
+                    - ATURAN KETAT BEBAS SITASI: DILARANG mencantumkan sitasi dalam teks dalam bentuk apa pun di dalam Abstract maupun Abstrak — tanpa (Penulis, Tahun), tanpa [1], tanpa nama peneliti rujukan, tanpa tahun terbit, tanpa DOI, dan tanpa nomor halaman.
+                    - Keywords dan Kata Kunci WAJIB terdiri atas 3–5 kata atau frase singkat (dipisahkan koma, tanpa tanda kutip dan tanpa titik di akhir).
+                    - Jika terdapat istilah Arab, gunakan transliterasi **Library of Congress**.
+                    - Pastikan isi Abstract (Inggris) dan Abstrak (Indonesia) saling padan dan masing-masing 150–200 kata (tidak melebihi 200 kata).
+                    - Jangan menambah subjudul lain, simbol Markdown (** / * / ###), atau kalimat pengantar di luar format di atas.
+                """.trimIndent()
+                lowerTitle.contains("pendahuluan") || lowerTitle.contains("introduction") -> """
+                    - Tulis bagian **A. Pendahuluan/ Introduction** sesuai template resmi ICHES (target ~700–1.000 kata dalam 4–6 paragraf substansial mengalir, tanpa simbol Markdown) yang WAJIB memuat:
+                      1. Alasan penelitian dan konteks isu terkini topik "${doc.title}".
+                      2. Rumusan masalah secara eksplisit.
+                      3. Manfaat penelitian (teoretis dan/atau praktis).
+                      4. Keterbaruan (novelty) dibandingkan penelitian terdahulu yang relevan dengan sitasi **innote** APA (Penulis, Tahun) hanya dari daftar referensi terverifikasi di atas.
+                    - Jika terdapat istilah Arab, gunakan sistem transliterasi **Library of Congress**.
+                    - DILARANG mengarang penulis, tahun, nama jurnal, angka statistik, atau DOI di luar daftar referensi terverifikasi.
+                """.trimIndent()
+                lowerTitle.contains("metode") || lowerTitle.contains("method") -> """
+                    - Tulis bagian **B. Metode/ Research Method** sesuai template resmi ICHES (3–5 paragraf mengalir, tanpa simbol Markdown) yang WAJIB memuat kelima unsur berikut secara jelas:
+                      1. Jenis penelitian.
+                      2. Lokasi penelitian (atau nyatakan secara jujur jika penelitian berbasis studi pustaka/dokumen tanpa lokasi lapangan khusus).
+                      3. Sumber data (primer dan/atau sekunder yang relevan).
+                      4. Teknik pengumpulan data.
+                      5. Alat analisis data.
+                    - Kejujuran metodologis: JANGAN mengarang jumlah responden, tanggal wawancara, nama instrumen survei, atau nomor putusan fiktif apabila tidak diberikan pengguna atau sumber terverifikasi.
+                    - Jika terdapat istilah Arab, gunakan sistem transliterasi **Library of Congress**.
+                """.trimIndent()
+                lowerTitle.contains("1. hasil") || (lowerTitle.contains("hasil") && !lowerTitle.contains("pembahasan")) -> """
+                    - Tulis bagian **1. Hasil/ Results** (subbagian dari C. Hasil dan Pembahasan/ Results And Discussion) sesuai template resmi ICHES (target ~1.000–1.500 kata, tanpa simbol Markdown).
+                    - Sajikan data dan temuan penelitian yang didukung sumber data valid dari daftar referensi terverifikasi dengan sitasi **innote** APA (Penulis, Tahun).
+                    - Apabila menyajikan tabel pendukung, gunakan format Markdown baku (tanpa baris kosong antarbaris tabel!) dengan nomor, judul, sumber, dan tahun yang jelas:
+                      Table 1. Judul Tabel
+                      | No. | Kolom 1 | Kolom 2 | Keterangan |
+                      | --- | --- | --- | --- |
+                      | 1. | isi | isi | isi |
+                      Source: Nama sumber data, 2025
+                    - Apabila merujuk gambar/skema ilustrasi, gunakan format keterangan "Figure 1 : Judul Gambar" beserta sumber dan tahunnya bila relevan; jangan mengarang URL gambar fiktif.
+                    - Jika terdapat istilah Arab, gunakan sistem transliterasi **Library of Congress**.
+                """.trimIndent()
+                lowerTitle.contains("2. pembahasan") || lowerTitle.contains("pembahasan") || lowerTitle.contains("discussion") -> """
+                    - Tulis bagian **2. Pembahasan/ Discussion** (subbagian dari C. Hasil dan Pembahasan/ Results And Discussion) sesuai template resmi ICHES (target ~1.400–2.200 kata agar total artikel mencapai 4.000–6.000 kata, tanpa simbol Markdown).
+                    - Uraikan temuan penelitian, analisis kritis, dan pembahasan mendalam yang menjawab rumusan masalah serta mengaitkan hasil dengan teori dan penelitian terdahulu menggunakan sitasi **innote** APA (Penulis, Tahun) hanya dari daftar referensi terverifikasi.
+                    - Jika menyajikan tabel perbandingan pendukung, beri nomor, judul ("Table 2. ..."), dan sumber beserta tahun ("Source: ..., 2025"), lalu iringi dengan analisis penulis.
+                    - Jika terdapat istilah Arab, gunakan sistem transliterasi **Library of Congress**.
+                    - DILARANG mengarang penulis, tahun, angka statistik, pasal, atau DOI fiktif di luar daftar referensi terverifikasi.
+                """.trimIndent()
+                isJournalConclusion -> """
+                    - Tulis bagian **D. Kesimpulan/ Conclusion** sesuai template resmi ICHES (2–4 paragraf padat atau poin 1., 2., 3. rapi, tanpa simbol Markdown):
+                      1. Memuat **intisari dari pembahasan** yang menjawab rumusan masalah.
+                      2. **Ditindaklanjuti dengan rekomendasi** yang konkret dan relevan dengan hasil pembahasan.
+                      3. **LARANGAN TEGAS**: TIDAK BOLEH menambahkan pembahasan baru, data/temuan baru, maupun sitasi baru di luar bagian Hasil dan Pembahasan.
+                    - Jika terdapat istilah Arab, gunakan sistem transliterasi **Library of Congress**.
+                """.trimIndent()
+                else -> "- Susun bagian ini sesuai template resmi ICHES dengan sitasi innote APA dan transliterasi Arab Library of Congress bila relevan."
+            }
+        } else if (isJournal) {
             when {
                 isJournalAbstract -> """
                     - WAJIB mengikuti format dwibahasa resmi Jurnal Baitul Hikmah (Institut KH Abu Zairi) dengan urutan PERSIS seperti berikut:
@@ -525,14 +592,20 @@ class GeminiAcademicRepository {
             else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah."
         }
 
-        val journalHeaderNote = if (isJournal) {
-            "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA 7 (American Psychological Association) dan target total artikel 5.000–7.000 kata."
-        } else ""
-        val journalBibliographyNote = if (isJournal && !isJournalAbstract && !isJournalConclusion) {
-            """
-            - Ketentuan rujukan Jurnal Baitul Hikmah: utamakan publikasi **10 tahun terakhir** dan maksimalkan **sumber primer** (jurnal nasional, jurnal internasional, tesis, disertasi, prosiding konferensi; target ~80% primer, sisanya buku/web relevan). Minimal 10 rujukan (ideal: 15 jurnal ilmiah, buku, dan web yang benar-benar tersedia di daftar terverifikasi). **Hanya rujukan yang benar-benar disitasi di teks** yang akan otomatis masuk ke Daftar Pustaka APA 7 secara alfabetis (A–Z).
+        val journalHeaderNote = when {
+            isIches -> "Naskah ini WAJIB mengikuti template resmi ICHES (International Conference on Humanity Education and Social) dengan sitasi innote APA (Penulis, Tahun), transliterasi Arab Library of Congress (jika ada), font Cambria 12 pt, dan target total artikel 4.000–6.000 kata."
+            isJournal -> "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA 7 (American Psychological Association) dan target total artikel 5.000–7.000 kata."
+            else -> ""
+        }
+        val journalBibliographyNote = when {
+            isIches && !isJournalAbstract && !isJournalConclusion -> """
+                - Ketentuan rujukan ICHES: sumber bacaan dalam penulisan wajib menggunakan **innote** gaya APA (Penulis, Tahun). **Hanya rujukan yang benar-benar dikutip di dalam artikel** yang akan otomatis masuk ke Daftar Pustaka/ References dan diurutkan secara **alfabetis (A–Z)**.
             """.trimIndent()
-        } else ""
+            isJournal && !isJournalAbstract && !isJournalConclusion -> """
+                - Ketentuan rujukan Jurnal Baitul Hikmah: utamakan publikasi **10 tahun terakhir** dan maksimalkan **sumber primer** (jurnal nasional, jurnal internasional, tesis, disertasi, prosiding konferensi; target ~80% primer, sisanya buku/web relevan). Minimal 10 rujukan (ideal: 15 jurnal ilmiah, buku, dan web yang benar-benar tersedia di daftar terverifikasi). **Hanya rujukan yang benar-benar disitasi di teks** yang akan otomatis masuk ke Daftar Pustaka APA 7 secara alfabetis (A–Z).
+            """.trimIndent()
+            else -> ""
+        }
 
         val prompt = when {
             isJournalAbstract -> """
@@ -544,7 +617,7 @@ class GeminiAcademicRepository {
             - DILARANG KERAS menuliskan sitasi, nama penulis rujukan, tahun terbit, DOI, tautan, atau nomor halaman di dalam Abstract maupun Abstrak. Gunakan konteks riset berikut hanya sebagai latar pengetahuan untuk merangkum tujuan, rumusan masalah, metode, dan hasil secara orisinal:
             $refContext
             $sectionSpecificGuidance
-            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun abstrak dwibahasa yang padat, utuh, maksimal 250 kata per bahasa, tanpa sitasi." }}
+            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { if (isIches) "Susun abstrak dwibahasa 150–200 kata per bahasa, tanpa sitasi." else "Susun abstrak dwibahasa yang padat, utuh, maksimal 250 kata per bahasa, tanpa sitasi." }}
             """.trimIndent()
             isJournalConclusion -> """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
@@ -563,7 +636,7 @@ class GeminiAcademicRepository {
             Ketentuan wajib:
             - Bahasa Indonesia baku sesuai EYD V, alami, runtut, dan tanpa frasa klise AI.
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
-            - Gunakan sitasi ${if (isJournal) "APA 7 (Wajib Jurnal Baitul Hikmah)" else doc.parsedCitationStyle.label} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
+            - Gunakan sitasi ${when { isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
             $refContext
             $sectionSpecificGuidance
             $journalBibliographyNote
