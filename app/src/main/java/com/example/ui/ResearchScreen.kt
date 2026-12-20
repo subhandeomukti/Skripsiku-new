@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +22,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +83,7 @@ fun ResearchScreen(
     onAuditBibliography: (AcademicDocument) -> Unit,
     onNotify: (String) -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
     var showManualForm by remember { mutableStateOf(false) }
@@ -97,7 +103,7 @@ fun ResearchScreen(
     ) {
         item {
             Text("Riset Jurnal & Pustaka", style = MaterialTheme.typography.headlineMedium, color = TextOnDark)
-            Text("Pencarian nyata OpenAlex, Crossref, & SINTA/Garuda (ID) ber-DOI aktif", style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
+            Text("Pencarian paralel OpenAlex, Semantic Scholar, Crossref & SINTA/Garuda (ID)", style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
         }
 
         item {
@@ -149,7 +155,19 @@ fun ResearchScreen(
             }
             GlassDarkCard {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    StatusPill(text = if (res.doiVerified) "${res.sourceDb} · DOI Aktif" else res.sourceDb)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())
+                    ) {
+                        StatusPill(text = if (res.doiVerified) "${res.sourceDb} · DOI Aktif" else res.sourceDb)
+                        if (res.citationCount > 0) {
+                            StatusPill(text = "Dikutip ${res.citationCount}x")
+                        }
+                        if (res.openAccessPdfUrl.isNotBlank()) {
+                            StatusPill(text = "PDF Gratis")
+                        }
+                    }
                     IconButton(onClick = {
                         if (activeDoc != null) onSaveSearchResult(activeDoc.id, res)
                         else onNotify("Pilih naskah terlebih dahulu di Beranda.")
@@ -174,7 +192,12 @@ fun ResearchScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Kutipan langsung:", style = MaterialTheme.typography.labelSmall, color = MintGlow, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (res.fullAbstract.length >= 120) "Ringkasan abstrak sumber:" else "Kutipan langsung:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MintGlow,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Text(
                             text = if (res.abstractSnippet.startsWith("Kutipan langsung belum tersedia")) res.abstractSnippet else "“${res.abstractSnippet}”",
                             style = MaterialTheme.typography.bodySmall,
@@ -183,6 +206,35 @@ fun ResearchScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(res.quotePageNote, style = MaterialTheme.typography.labelSmall, color = TextMutedOnDark)
+                    }
+                }
+                if (res.doi.isNotBlank() || res.openAccessPdfUrl.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (res.openAccessPdfUrl.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    runCatching { uriHandler.openUri(res.openAccessPdfUrl) }
+                                        .onFailure { onNotify("Tidak dapat membuka PDF akses terbuka.") }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Buka PDF", color = MintGlow, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (res.doi.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    runCatching { uriHandler.openUri("https://doi.org/${res.doi.trim()}") }
+                                        .onFailure { onNotify("Tidak dapat membuka tautan DOI.") }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Buka DOI", color = MintGlow, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             }

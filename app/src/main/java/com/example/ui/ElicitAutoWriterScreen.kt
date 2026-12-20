@@ -131,7 +131,9 @@ fun ElicitAutoWriterScreen(
             onExportDocx = { if (state.createdDocId.isNotBlank()) onExportDocx(state.createdDocId) },
             onOpenEditor = { if (state.createdDocId.isNotBlank()) onOpenCreatedDoc(state.createdDocId) },
             onNotify = onNotify,
-            onClose = onCloseReportViewer
+            onClose = onCloseReportViewer,
+            evidenceMatrix = state.evidenceMatrix,
+            sourceMetaByKey = state.sourceMetaByKey
         )
         return
     }
@@ -704,9 +706,15 @@ fun ElicitAutoWriterScreen(
                                 colors = CheckboxDefaults.colors(checkedColor = DockActivePill)
                             )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
                                     StatusPill(item.sourceDb, InkDarkTeal.copy(alpha = 0.08f), InkDarkTeal)
                                     if (item.year.isNotBlank()) StatusPill(item.year, MintGlow.copy(alpha = 0.5f), InkDarkTeal)
+                                    if (item.citationCount > 0) StatusPill("Dikutip ${item.citationCount}x", Color(0xFFDBEAFE), Color(0xFF1E3A8A))
+                                    if (item.openAccessPdfUrl.isNotBlank()) StatusPill("PDF Gratis", Color(0xFFD1FAE5), Color(0xFF065F46))
                                     if (item.doiVerified) Icon(Icons.Rounded.Verified, contentDescription = "DOI Terverifikasi", tint = DockActivePill, modifier = Modifier.size(15.dp))
                                 }
                                 Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkDarkTeal)

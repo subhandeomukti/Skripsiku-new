@@ -2,7 +2,9 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
@@ -41,11 +45,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,11 +73,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ai.EvidenceMatrixRow
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
+import com.example.data.network.AcademicSearchResult
 import com.example.data.network.CitationFormatter
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.InkDarkTeal
@@ -96,13 +104,16 @@ fun ElicitReportViewer(
     onExportDocx: () -> Unit,
     onOpenEditor: () -> Unit,
     onNotify: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    evidenceMatrix: List<EvidenceMatrixRow> = emptyList(),
+    sourceMetaByKey: Map<String, AcademicSearchResult> = emptyMap()
 ) {
     BackHandler { onClose() }
 
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     var selectedRef by remember { mutableStateOf<ReferenceItem?>(null) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Laporan, 1 = Matriks Bukti
 
     val fullMetaRefs = remember(references) { references.filter { it.doiVerified && hasFullAbstractMetadata(it) } }
     val abstractOnlyRefs = remember(references) { references.filter { !(it.doiVerified && hasFullAbstractMetadata(it)) } }
@@ -202,9 +213,67 @@ fun ElicitReportViewer(
                             modifier = Modifier.fillMaxWidth().height(3.dp)
                         )
                     }
+                    if (evidenceMatrix.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .background(Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                color = if (activeTab == 0) Color.White else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp),
+                                shadowElevation = if (activeTab == 0) 1.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clickable { activeTab = 0 }
+                                    .testTag("report_tab_prose")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "Laporan",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (activeTab == 0) FontWeight.Bold else FontWeight.Medium,
+                                        color = Color.Black
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = if (activeTab == 1) Color.White else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp),
+                                shadowElevation = if (activeTab == 1) 1.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clickable { activeTab = 1 }
+                                    .testTag("report_tab_matrix")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "Matriks Bukti (${evidenceMatrix.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (activeTab == 1) FontWeight.Bold else FontWeight.Medium,
+                                        color = Color.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
+            if (activeTab == 1 && evidenceMatrix.isNotEmpty()) {
+                EvidenceMatrixTableView(
+                    rows = evidenceMatrix,
+                    references = references,
+                    sourceMetaByKey = sourceMetaByKey,
+                    onSelectRef = { selectedRef = it },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            } else {
             // Crisp document body with black font and inline citation pills
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -372,6 +441,8 @@ fun ElicitReportViewer(
                     itemsIndexed(references, key = { idx, ref -> "${ref.id}_${ref.doi}_$idx" }) { idx, ref ->
                         val bibText = CitationFormatter.formatBibliography(ref, citationStyle, idx + 1)
                         val doiUrl = if (ref.doi.isNotBlank()) "https://doi.org/${ref.doi.trim()}" else ""
+                        val meta = sourceMetaByKey[referenceSourceKey(ref)]
+                        val oaUrl = meta?.openAccessPdfUrl.orEmpty()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -388,13 +459,43 @@ fun ElicitReportViewer(
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
                             ) {
                                 Text(
                                     text = ref.sourceDb,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF475569)
                                 )
+                                if ((meta?.citationCount ?: 0) > 0) {
+                                    Text(
+                                        text = "Dikutip ${meta?.citationCount}x",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF1D4ED8),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                if (oaUrl.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        modifier = Modifier
+                                            .clickable {
+                                                runCatching { uriHandler.openUri(oaUrl) }
+                                                    .onFailure { onNotify("Tidak dapat membuka PDF akses terbuka.") }
+                                            }
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = "PDF Gratis", tint = Color(0xFF047857), modifier = Modifier.size(13.dp))
+                                        Text(
+                                            text = "PDF Gratis",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF047857),
+                                            textDecoration = TextDecoration.Underline,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                                 if (doiUrl.isNotBlank()) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -445,7 +546,7 @@ fun ElicitReportViewer(
                                     )
                                 }
                                 Text(
-                                    text = "Transparansi sumber: SkripsiKu mengambil metadata publik dan potongan abstrak resmi dari OpenAlex, Crossref, dan SINTA/Garuda (ID). Aplikasi tidak mengarang isi teks penuh di luar data yang tersedia.",
+                                    text = "Transparansi sumber: SkripsiKu mengambil metadata publik dan abstrak resmi dari OpenAlex, Semantic Scholar, Crossref, dan SINTA/Garuda (ID). Aplikasi tidak mengarang isi teks penuh di luar data yang tersedia.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF1E293B),
                                     lineHeight = 18.sp
@@ -493,11 +594,13 @@ fun ElicitReportViewer(
 
                 item { Spacer(Modifier.height(36.dp)) }
             }
+            }
         }
     }
 
     selectedRef?.let { ref ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val meta = sourceMetaByKey[referenceSourceKey(ref)]
         ModalBottomSheet(
             onDismissRequest = { selectedRef = null },
             sheetState = sheetState,
@@ -507,12 +610,18 @@ fun ElicitReportViewer(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
                     ReportMetaChip(ref.sourceDb)
                     if (ref.year.isNotBlank()) ReportMetaChip(ref.year)
+                    if ((meta?.citationCount ?: 0) > 0) ReportMetaChip("Dikutip ${meta?.citationCount}x")
                     if (ref.doiVerified) {
                         Icon(Icons.Rounded.Verified, contentDescription = "DOI Terverifikasi", tint = Color(0xFF0F766E), modifier = Modifier.size(16.dp))
                         Text("DOI Terverifikasi", style = MaterialTheme.typography.labelSmall, color = Color(0xFF0F766E), fontWeight = FontWeight.Bold)
@@ -534,13 +643,15 @@ fun ElicitReportViewer(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "\"${ref.directQuote}\"",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = FontStyle.Italic,
-                            color = Color.Black,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Abstrak / Kutipan Sumber", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = InkDarkTeal)
+                            Text(
+                                text = ref.directQuote,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Black,
+                                lineHeight = 19.sp
+                            )
+                        }
                     }
                 }
                 Text(
@@ -548,6 +659,21 @@ fun ElicitReportViewer(
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFF475569)
                 )
+                val oaUrl = meta?.openAccessPdfUrl.orEmpty()
+                if (oaUrl.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { uriHandler.openUri(oaUrl) }
+                                .onFailure { onNotify("Tidak dapat membuka PDF akses terbuka.") }
+                        },
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = Color(0xFF047857), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Buka PDF Akses Terbuka", fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                    }
+                }
                 if (ref.doi.isNotBlank()) {
                     val doiUrl = "https://doi.org/${ref.doi.trim()}"
                     Button(
@@ -568,6 +694,102 @@ fun ElicitReportViewer(
             }
         }
     }
+}
+
+@Composable
+private fun EvidenceMatrixTableView(
+    rows: List<EvidenceMatrixRow>,
+    references: List<ReferenceItem>,
+    sourceMetaByKey: Map<String, AcademicSearchResult>,
+    onSelectRef: (ReferenceItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val hScroll = rememberScrollState()
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Matriks Perbandingan Studi",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+                Text(
+                    text = "Diekstrak langsung dari abstrak asli (${rows.size} studi). Geser tabel ke kanan atau ketuk baris untuk melihat abstrak lengkap & tautan sumber.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF475569)
+                )
+            }
+        }
+
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(hScroll)
+                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+            ) {
+                // Header row
+                Row(
+                    modifier = Modifier
+                        .background(Color(0xFFE8F1FC))
+                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MatrixCell("Studi & Sitasi", 150.dp, isHeader = true)
+                    MatrixCell("Metode", 130.dp, isHeader = true)
+                    MatrixCell("Sampel / Konteks", 150.dp, isHeader = true)
+                    MatrixCell("Temuan Utama", 260.dp, isHeader = true)
+                    MatrixCell("Status Bukti", 120.dp, isHeader = true)
+                }
+                HorizontalDivider(color = Color(0xFFCBD5E1))
+                rows.forEachIndexed { i, row ->
+                    val ref = references.getOrNull(row.refIndex - 1)
+                    val meta = ref?.let { sourceMetaByKey[referenceSourceKey(it)] }
+                    val bg = if (i % 2 == 0) Color.White else Color(0xFFF8FAFC)
+                    val citeSuffix = if ((meta?.citationCount ?: 0) > 0) "\nDikutip ${meta?.citationCount}x" else ""
+                    Row(
+                        modifier = Modifier
+                            .background(bg)
+                            .clickable(enabled = ref != null) { if (ref != null) onSelectRef(ref) }
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        MatrixCell("${row.refIndex}. ${row.citationLabel}$citeSuffix", 150.dp, isBold = true)
+                        MatrixCell(row.method, 130.dp)
+                        MatrixCell(row.sampleOrContext, 150.dp)
+                        MatrixCell(row.keyFinding, 260.dp)
+                        MatrixCell(row.limitationOrNote, 120.dp)
+                    }
+                    if (i < rows.lastIndex) HorizontalDivider(color = Color(0xFFE2E8F0))
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun MatrixCell(
+    text: String,
+    width: androidx.compose.ui.unit.Dp,
+    isHeader: Boolean = false,
+    isBold: Boolean = false
+) {
+    Text(
+        text = text,
+        style = if (isHeader) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+        fontWeight = if (isHeader || isBold) FontWeight.Bold else FontWeight.Normal,
+        color = Color.Black,
+        lineHeight = 17.sp,
+        modifier = Modifier
+            .width(width)
+            .padding(horizontal = 6.dp)
+    )
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.data.ai.EvidenceMatrixRow
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
@@ -14,6 +15,7 @@ enum class ElicitStage {
     REVIEW_REFS,
     CREATING_DOC,
     SAVING_REFS,
+    EXTRACTING_MATRIX,
     WRITING_SECTIONS,
     REFINING,
     DONE,
@@ -80,6 +82,8 @@ data class ElicitPipelineState(
     val foundResults: List<AcademicSearchResult> = emptyList(),
     val selectedKeys: Set<String> = emptySet(),
     val savedReferences: List<ReferenceItem> = emptyList(),
+    val evidenceMatrix: List<EvidenceMatrixRow> = emptyList(),
+    val sourceMetaByKey: Map<String, AcademicSearchResult> = emptyMap(),
     val reportSections: List<DocumentSection> = emptyList(),
     val agentSteps: List<ElicitAgentStep> = emptyList(),
     val messages: List<ElicitChatMessage> = emptyList(),
@@ -98,6 +102,7 @@ data class ElicitPipelineState(
             stage == ElicitStage.SEARCHING_REFS ||
             stage == ElicitStage.CREATING_DOC ||
             stage == ElicitStage.SAVING_REFS ||
+            stage == ElicitStage.EXTRACTING_MATRIX ||
             stage == ElicitStage.WRITING_SECTIONS ||
             stage == ElicitStage.REFINING
 
@@ -179,41 +184,53 @@ fun parseElicitPrompt(rawInput: String, fallbackDocType: DocumentType): ElicitPa
 
 fun buildElicitSearchBatches(
     cleanTitle: String,
-    primaryFilter: AcademicSourceFilter
+    primaryFilter: AcademicSourceFilter,
+    expandedQueries: Map<String, String> = emptyMap()
 ): List<ElicitSearchBatch> {
     val keywords = extractAcademicKeywords(cleanTitle).ifBlank { cleanTitle }
     val coreTerms = keywords.split(" ").take(3).joinToString(" ")
     val lowerTitle = cleanTitle.lowercase()
     val hasAiTerm = lowerTitle.contains("ai") || lowerTitle.contains("kecerdasan buatan") || lowerTitle.contains("artificial intelligence")
 
+    val primaryEn = expandedQueries["primaryEnglish"]?.takeIf { it.isNotBlank() } ?: cleanTitle
+    val impactEn = expandedQueries["impactEnglish"]?.takeIf { it.isNotBlank() }
+        ?: if (hasAiTerm) "$coreTerms artificial intelligence students" else "$coreTerms impact effect"
+    val riskEn = expandedQueries["riskEnglish"]?.takeIf { it.isNotBlank() }
+        ?: if (hasAiTerm) "artificial intelligence higher education challenges risks ethics" else "$coreTerms challenge risk"
+    val idQuery = expandedQueries["indonesianQuery"]?.takeIf { it.isNotBlank() }
+        ?: if (hasAiTerm) "kecerdasan buatan mahasiswa pendidikan" else "$coreTerms Indonesia"
+
     val batches = mutableListOf<ElicitSearchBatch>()
     batches += ElicitSearchBatch(
-        query = cleanTitle,
+        query = primaryEn,
         filter = primaryFilter,
-        label = "Judul utama"
+        label = "Topik utama (Global)"
     )
     batches += ElicitSearchBatch(
-        query = if (hasAiTerm) "$coreTerms artificial intelligence students" else "$coreTerms impact effect",
-        filter = if (primaryFilter == AcademicSourceFilter.SINTA) AcademicSourceFilter.SINTA else AcademicSourceFilter.OPENALEX,
-        label = "Dampak & manfaat"
+        query = impactEn,
+        filter = if (primaryFilter == AcademicSourceFilter.SINTA) AcademicSourceFilter.SINTA else AcademicSourceFilter.SEMANTIC_SCHOLAR,
+        label = "Dampak & bukti (S2)"
     )
     batches += ElicitSearchBatch(
-        query = if (hasAiTerm) "artificial intelligence higher education challenges risks ethics" else "$coreTerms challenge risk",
+        query = riskEn,
         filter = AcademicSourceFilter.CROSSREF,
         label = "Risiko & tantangan"
     )
     batches += ElicitSearchBatch(
-        query = if (hasAiTerm) "kecerdasan buatan mahasiswa pendidikan" else "$coreTerms Indonesia",
+        query = idQuery,
         filter = AcademicSourceFilter.SINTA,
-        label = "Konteks Indonesia (SINTA/ID)"
+        label = "Konteks Indonesia"
     )
     batches += ElicitSearchBatch(
         query = keywords,
         filter = AcademicSourceFilter.ALL,
-        label = "Sintesis kata kunci inti"
+        label = "Sintesis kata kunci"
     )
     return batches.distinctBy { "${it.query.lowercase()}_${it.filter.name}" }
 }
+
+fun referenceSourceKey(ref: ReferenceItem): String =
+    ref.doi.trim().lowercase().ifBlank { ref.title.trim().lowercase() }
 
 fun hasFullAbstractMetadata(ref: ReferenceItem): Boolean =
     ref.directQuote.isNotBlank() &&

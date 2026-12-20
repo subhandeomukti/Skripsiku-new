@@ -12,6 +12,7 @@ import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.UnknownException
@@ -70,6 +71,15 @@ data class LayeredDiagramSpec(
     val title: String,
     val svgContent: String,
     val nodesCount: Long
+)
+
+data class EvidenceMatrixRow(
+    val refIndex: Int,
+    val citationLabel: String,
+    val method: String,
+    val sampleOrContext: String,
+    val keyFinding: String,
+    val limitationOrNote: String
 )
 
 class GeminiAcademicRepository {
@@ -164,19 +174,222 @@ class GeminiAcademicRepository {
         }
     }
 
+    private val queryExpansionSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "primaryEnglish" to Schema.string(description = "Concise academic English search query for the main topic (4-7 words)"),
+                "impactEnglish" to Schema.string(description = "Academic English query focusing on outcomes, effects, or benefits (4-7 words)"),
+                "riskEnglish" to Schema.string(description = "Academic English query focusing on challenges, risks, limitations, or ethics (4-7 words)"),
+                "indonesianQuery" to Schema.string(description = "Concise Indonesian academic search query (3-6 words)")
+            )
+        )
+    }
+
+    private val evidenceMatrixSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "rows" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "refIndex" to Schema.integer(description = "1-based index matching the provided reference list"),
+                            "method" to Schema.string(description = "Study design or method in Indonesian, e.g. Kuantitatif survei, Kualitatif, SLR, Yuridis normatif, or Tidak disebutkan di abstrak"),
+                            "sampleOrContext" to Schema.string(description = "Sample, population, or context in Indonesian, max 12 words, or Tidak disebutkan di abstrak"),
+                            "keyFinding" to Schema.string(description = "Concise factual main finding ONLY from the provided abstract/title in Indonesian, max 28 words"),
+                            "limitationOrNote" to Schema.string(description = "Short honesty note on evidence availability, e.g. Berdasarkan abstrak publik or Abstrak belum tersedia")
+                        )
+                    ),
+                    description = "One row per provided reference in exact refIndex order"
+                )
+            )
+        )
+    }
+
+    private fun createJsonModel(modelName: String, level: ThinkingLevel, schema: Schema, maxTokens: Int): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = schema
+                maxOutputTokens = maxTokens
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            }
+        )
+
+    private val primaryQueryModel by lazy {
+        createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, queryExpansionSchema, 4096)
+    }
+
+    private val fallbackQueryModel by lazy {
+        createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, queryExpansionSchema, 4096)
+    }
+
+    private val primaryMatrixModel by lazy {
+        createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, evidenceMatrixSchema, 8192)
+    }
+
+    private val fallbackMatrixModel by lazy {
+        createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, evidenceMatrixSchema, 8192)
+    }
+
+    suspend fun expandAcademicQueries(topicTitle: String): Map<String, String> {
+        val prompt = """
+            Anda adalah asisten riset akademik setara Elicit AI.
+            Dari topik penelitian berikut: "$topicTitle"
+            Susun 4 kueri pencarian jurnal ilmiah yang spesifik, bebas kata perintah ("buatkan/makalah/jurnal"), dan optimal untuk OpenAlex, Semantic Scholar, dan Crossref:
+            - primaryEnglish: kueri akademik bahasa Inggris utama (4–7 kata kunci).
+            - impactEnglish: kueri bahasa Inggris untuk dampak/manfaat/efektivitas.
+            - riskEnglish: kueri bahasa Inggris untuk tantangan/risiko/keterbatasan/etika.
+            - indonesianQuery: kueri akademik bahasa Indonesia untuk SINTA/Garuda.
+        """.trimIndent()
+        return try {
+            val raw = runJsonWithFallback(primaryQueryModel, fallbackQueryModel, prompt)
+            val obj = JSONObject(raw)
+            mapOf(
+                "primaryEnglish" to obj.optString("primaryEnglish").trim(),
+                "impactEnglish" to obj.optString("impactEnglish").trim(),
+                "riskEnglish" to obj.optString("riskEnglish").trim(),
+                "indonesianQuery" to obj.optString("indonesianQuery").trim()
+            ).filterValues { it.length >= 3 }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Query expansion skipped (${e.message}); falling back to deterministic keywords")
+            emptyMap()
+        }
+    }
+
+    suspend fun extractEvidenceMatrix(
+        topicTitle: String,
+        references: List<ReferenceItem>
+    ): List<EvidenceMatrixRow> {
+        if (references.isEmpty()) return emptyList()
+        val sourceList = references.mapIndexed { idx, ref ->
+            val absText = ref.directQuote.ifBlank { "Abstrak belum tersedia pada metadata sumber." }.take(1200)
+            """
+            [${idx + 1}] Judul: ${ref.title}
+            Penulis: ${ref.authors} | Tahun: ${ref.year.ifBlank { "t.t." }} | Jurnal: ${ref.journalName.ifBlank { "-" }} | Sumber: ${ref.sourceDb}
+            Abstrak/Kutipan: $absText
+            """.trimIndent()
+        }.joinToString("\n\n")
+
+        val prompt = """
+            Anda adalah mesin ekstraksi bukti ilmiah bergaya Elicit AI.
+            Untuk topik "$topicTitle", ekstrak matriks perbandingan terstruktur dari ${references.size} artikel berikut.
+            ATURAN KEJUJURAN KETAT:
+            - Gunakan HANYA fakta yang benar-benar tertulis pada judul dan abstrak di bawah.
+            - Jika metode, sampel, atau temuan tidak disebutkan dalam abstrak, tulis jujur "Tidak disebutkan di abstrak".
+            - JANGAN mengarang angka statistik, jumlah sampel, atau hasil penelitian.
+            - Tulis dalam Bahasa Indonesia baku (EYD V) yang ringkas dan padat.
+
+            Daftar Sumber:
+            $sourceList
+        """.trimIndent()
+
+        return try {
+            val raw = runJsonWithFallback(primaryMatrixModel, fallbackMatrixModel, prompt)
+            val rowsArr = JSONObject(raw).optJSONArray("rows") ?: return emptyList()
+            val extracted = mutableMapOf<Int, EvidenceMatrixRow>()
+            for (i in 0 until rowsArr.length()) {
+                val r = rowsArr.optJSONObject(i) ?: continue
+                val refIdx = r.optInt("refIndex", i + 1)
+                if (refIdx !in 1..references.size) continue
+                val ref = references[refIdx - 1]
+                extracted[refIdx] = EvidenceMatrixRow(
+                    refIndex = refIdx,
+                    citationLabel = formatShortAuthorYear(ref),
+                    method = r.optString("method").trim().ifBlank { "Tidak disebutkan di abstrak" },
+                    sampleOrContext = r.optString("sampleOrContext").trim().ifBlank { "Tidak disebutkan di abstrak" },
+                    keyFinding = r.optString("keyFinding").trim().ifBlank { ref.directQuote.take(160).ifBlank { "Temuan belum tersedia pada abstrak." } },
+                    limitationOrNote = r.optString("limitationOrNote").trim().ifBlank {
+                        if (ref.directQuote.length >= 60 && !ref.directQuote.contains("belum tersedia", ignoreCase = true)) {
+                            "Berdasarkan abstrak publik"
+                        } else {
+                            "Abstrak terbatas"
+                        }
+                    }
+                )
+            }
+            references.mapIndexed { idx, ref ->
+                extracted[idx + 1] ?: EvidenceMatrixRow(
+                    refIndex = idx + 1,
+                    citationLabel = formatShortAuthorYear(ref),
+                    method = "Tidak disebutkan di abstrak",
+                    sampleOrContext = "Tidak disebutkan di abstrak",
+                    keyFinding = ref.directQuote.take(180).ifBlank { "Abstrak belum tersedia pada metadata sumber." },
+                    limitationOrNote = "Metadata ringkas"
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Evidence matrix extraction failed (${e.message})")
+            emptyList()
+        }
+    }
+
+    private suspend fun runJsonWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        prompt: String
+    ): String {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) {
+                val buf = StringBuilder()
+                primary.generateContentStream(prompt).collect { chunk ->
+                    buf.append(chunk.text.orEmpty())
+                }
+                buf.toString()
+            }.also { if (it.isBlank()) throw IllegalStateException("Respons JSON kosong.") }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary JSON model timed out; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw mapAiException(e)
+            Log.w(TAG, "Primary JSON model transient error; falling back", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) {
+            val buf = StringBuilder()
+            fallback.generateContentStream(prompt).collect { chunk ->
+                buf.append(chunk.text.orEmpty())
+            }
+            buf.toString()
+        }
+    }
+
+    private fun formatShortAuthorYear(ref: ReferenceItem): String {
+        val list = ref.authors.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val firstSurname = list.firstOrNull()?.split(" ")?.lastOrNull().orEmpty().ifBlank { "Anonim" }
+        val year = ref.year.ifBlank { "t.t." }
+        return when {
+            list.size >= 3 -> "$firstSurname dkk., $year"
+            list.size == 2 -> "$firstSurname & ${list[1].split(" ").lastOrNull().orEmpty()}, $year"
+            else -> "$firstSurname, $year"
+        }
+    }
+
     fun streamSectionDraft(
         doc: AcademicDocument,
         section: DocumentSection,
         references: List<ReferenceItem>,
-        extraInstruction: String
+        extraInstruction: String,
+        evidenceMatrix: List<EvidenceMatrixRow> = emptyList()
     ): Flow<String> = flow {
         val refContext = if (references.isEmpty()) {
             "Belum ada referensi tersimpan. Jangan mengarang penulis atau DOI fiktif."
         } else {
+            val matrixByIdx = evidenceMatrix.associateBy { it.refIndex }
             references.mapIndexed { idx, ref ->
                 val tag = CitationFormatter.formatInTextOrFootnote(ref, doc.parsedCitationStyle, doc.parsedCitationMode, idx + 1)
                 val entry = CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1)
-                "- [$tag] $entry | Kutipan: \"${ref.directQuote}\" (${ref.quotePageNote})"
+                val row = matrixByIdx[idx + 1]
+                val matrixNote = if (row != null) {
+                    " | Metode: ${row.method} | Konteks: ${row.sampleOrContext} | Temuan inti: ${row.keyFinding}"
+                } else ""
+                "- [$tag] $entry$matrixNote | Abstrak/Kutipan: \"${ref.directQuote.take(700)}\" (${ref.quotePageNote})"
             }.joinToString("\n")
         }
 

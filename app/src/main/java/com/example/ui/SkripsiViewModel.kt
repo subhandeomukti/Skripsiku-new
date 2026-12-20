@@ -37,6 +37,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -346,7 +349,7 @@ class SkripsiViewModel(
                         journalName = item.journalName, publisherCity = item.publisherCity,
                         volume = item.volume, issue = item.issue, pages = item.pages,
                         doi = item.doi, doiVerified = item.doiVerified, sourceDb = item.sourceDb,
-                        directQuote = item.abstractSnippet, quotePageNote = item.quotePageNote
+                        directQuote = item.fullAbstract.ifBlank { item.abstractSnippet }, quotePageNote = item.quotePageNote
                     )
                 )
                 _bannerMessage.value = "Referensi disimpan ke daftar pustaka."
@@ -628,7 +631,7 @@ class SkripsiViewModel(
                 return@launch
             }
 
-            val batches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
+            val initialBatches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
             val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL) CitationStyle.APA7 else citationStyle
             val docTypeLabel = if (parsed.detectedDocType == DocumentType.MAKALAH) {
@@ -645,20 +648,26 @@ class SkripsiViewModel(
             val initialSteps = listOf(
                 ElicitAgentStep(
                     id = "plan",
-                    title = "Berpikir...",
-                    detail = "Merumuskan judul \"${parsed.cleanTitle}\" dan rencana $docTypeLabel",
+                    title = "Memahami topik & menyusun kueri dwibahasa",
+                    detail = "Merumuskan judul \"${parsed.cleanTitle}\" dan kueri pencarian akademik EN/ID",
                     status = ElicitStepStatus.ACTIVE
                 ),
                 ElicitAgentStep(
                     id = "search",
                     title = "Mengumpulkan bukti ilmiah",
-                    detail = "Menyiapkan ${batches.size} pencarian lintas OpenAlex, Crossref & SINTA/ID",
+                    detail = "Mencari lintas OpenAlex, Semantic Scholar, Crossref & SINTA/ID",
                     status = ElicitStepStatus.PENDING
                 ),
                 ElicitAgentStep(
                     id = "screen",
                     title = "Menyaring & menyimpan sumber terverifikasi",
-                    detail = "Memilih referensi dengan DOI & abstrak paling relevan",
+                    detail = "Memprioritaskan DOI aktif, abstrak lengkap & jumlah sitasi tinggi",
+                    status = ElicitStepStatus.PENDING
+                ),
+                ElicitAgentStep(
+                    id = "matrix",
+                    title = "Mengekstrak matriks perbandingan studi",
+                    detail = "Merangkum metode, sampel, dan temuan utama dari abstrak asli",
                     status = ElicitStepStatus.PENDING
                 ),
                 ElicitAgentStep(
@@ -676,56 +685,78 @@ class SkripsiViewModel(
                 docType = parsed.detectedDocType,
                 citationStyle = effectiveCitationStyle,
                 keywordsUsed = keywords,
-                searchBatches = batches,
-                totalSearches = batches.size,
+                searchBatches = initialBatches,
+                totalSearches = initialBatches.size,
                 agentSteps = initialSteps,
                 messages = listOf(userMsg),
-                statusText = "Bersiap untuk menyusun $docTypeLabel tentang \"${parsed.cleanTitle}\"..."
+                statusText = "Menyusun kueri akademik dwibahasa untuk \"${parsed.cleanTitle}\"..."
             )
 
             try {
-                delay(350L)
-                // Step 2: Run multi-search batches like Elicit ("Melakukan 5 pencarian · Menyaring X sumber")
-                val pool = mutableListOf<AcademicSearchResult>()
-                val mutableBatches = batches.toMutableList()
+                // Step 1: AI bilingual academic query expansion (graceful fallback if unavailable)
+                val expandedQueries = aiRepository.expandAcademicQueries(parsed.cleanTitle)
+                val batches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter, expandedQueries)
 
                 updateElicitStep(
                     stepId = "plan",
                     status = ElicitStepStatus.DONE,
-                    detail = "Judul ditetapkan: \"${parsed.cleanTitle}\" (${parsed.detectedDocType.shortLabel})"
+                    detail = if (expandedQueries.isNotEmpty()) {
+                        "Judul ditetapkan & ${expandedQueries.size} kueri dwibahasa siap (${parsed.detectedDocType.shortLabel})"
+                    } else {
+                        "Judul ditetapkan: \"${parsed.cleanTitle}\" (${parsed.detectedDocType.shortLabel})"
+                    }
                 )
                 updateElicitStep(
                     stepId = "search",
                     status = ElicitStepStatus.ACTIVE,
-                    detail = "Bersiap untuk mencari dari ${batches.size} sudut pandang..."
+                    detail = "Menjalankan ${batches.size} pencarian paralel lintas 4 sumber..."
                 )
-                _elicitState.value = _elicitState.value.copy(stage = ElicitStage.SEARCHING_REFS)
+                _elicitState.value = _elicitState.value.copy(
+                    stage = ElicitStage.SEARCHING_REFS,
+                    searchBatches = batches,
+                    totalSearches = batches.size
+                )
 
-                batches.forEachIndexed { idx, batch ->
-                    val found = searchRepository.search(batch.query, batch.filter)
+                // Step 2: Run multi-search batches in parallel
+                val pool = mutableListOf<AcademicSearchResult>()
+                val mutableBatches = batches.toMutableList()
+                val batchResults = coroutineScope {
+                    batches.mapIndexed { idx, batch ->
+                        async {
+                            val found = searchRepository.search(batch.query, batch.filter)
+                            idx to found
+                        }
+                    }.awaitAll()
+                }
+                batchResults.forEachIndexed { orderIdx, (idx, found) ->
                     pool += found
-                    mutableBatches[idx] = batch.copy(foundCount = found.size, done = true)
+                    mutableBatches[idx] = batches[idx].copy(foundCount = found.size, done = true)
                     val uniqueCount = pool.distinctBy { elicitResultKey(it) }.size
                     _elicitState.value = _elicitState.value.copy(
                         searchBatches = mutableBatches.toList(),
-                        completedSearches = idx + 1,
+                        completedSearches = orderIdx + 1,
                         totalScreenedCount = pool.size,
-                        statusText = "Melakukan pencarian ${idx + 1}/${batches.size} · Menyaring $uniqueCount sumber unik..."
-                    )
-                    updateElicitStep(
-                        stepId = "search",
-                        status = ElicitStepStatus.ACTIVE,
-                        detail = "Melakukan ${idx + 1}/${batches.size} pencarian · ${pool.size} kandidat ditemukan ($uniqueCount unik)"
+                        statusText = "Pencarian ${orderIdx + 1}/${batches.size} selesai · Menyaring $uniqueCount sumber unik..."
                     )
                 }
 
                 val ranked = pool
-                    .distinctBy { elicitResultKey(it) }
+                    .groupBy { elicitResultKey(it) }
+                    .values
+                    .map { grp ->
+                        grp.maxByOrNull {
+                            (if (it.doiVerified) 4 else 0) +
+                                (if (it.fullAbstract.length >= 120) 4 else 0) +
+                                (if (it.openAccessPdfUrl.isNotBlank()) 1 else 0)
+                        } ?: grp.first()
+                    }
                     .sortedByDescending { item ->
-                        (if (item.doiVerified) 4 else 0) +
-                            (if (item.abstractSnippet.isNotBlank() && !item.abstractSnippet.contains("belum tersedia", ignoreCase = true)) 3 else 0) +
-                            (if (item.year.toIntOrNull() != null && item.year.toInt() >= 2020) 2 else 0) +
-                            (if (item.pages.isNotBlank()) 1 else 0)
+                        (if (item.doiVerified) 40 else 0) +
+                            (if (item.fullAbstract.length >= 120) 35 else if (item.abstractSnippet.isNotBlank() && !item.abstractSnippet.contains("belum tersedia", ignoreCase = true)) 15 else 0) +
+                            (if (item.openAccessPdfUrl.isNotBlank()) 10 else 0) +
+                            (if ((item.year.toIntOrNull() ?: 0) >= 2020) 12 else 0) +
+                            (if (item.pages.isNotBlank()) 4 else 0) +
+                            minOf(item.citationCount / 5, 25)
                     }
                     .take(targetCount.coerceIn(4, 15))
 
@@ -733,7 +764,7 @@ class SkripsiViewModel(
                     updateElicitStep("search", ElicitStepStatus.ERROR, "Tidak ditemukan sumber relevan.")
                     _elicitState.value = _elicitState.value.copy(
                         stage = ElicitStage.ERROR,
-                        errorMessage = "Belum ditemukan referensi ilmiah asli dari OpenAlex/Crossref/SINTA. Coba perpendek judul atau gunakan kata kunci yang lebih umum."
+                        errorMessage = "Belum ditemukan referensi ilmiah asli dari OpenAlex, Semantic Scholar, Crossref, maupun SINTA. Coba perpendek judul atau gunakan kata kunci yang lebih umum."
                     )
                     return@launch
                 }
@@ -741,7 +772,7 @@ class SkripsiViewModel(
                 updateElicitStep(
                     stepId = "search",
                     status = ElicitStepStatus.DONE,
-                    detail = "Selesai ${batches.size} pencarian · ${pool.size} sumber disaring"
+                    detail = "Selesai ${batches.size} pencarian · ${pool.size} kandidat disaring (${ranked.count { it.citationCount > 0 }} berdata sitasi)"
                 )
 
                 val selectedKeys = ranked.map { elicitResultKey(it) }.toSet()
@@ -861,7 +892,9 @@ class SkripsiViewModel(
         )
 
         val savedRefs = mutableListOf<ReferenceItem>()
+        val sourceMetaMap = mutableMapOf<String, AcademicSearchResult>()
         for (item in chosenResults) {
+            val richAbstract = item.fullAbstract.ifBlank { item.abstractSnippet }
             val ref = ReferenceItem(
                 docId = docId,
                 title = item.title,
@@ -875,23 +908,49 @@ class SkripsiViewModel(
                 doi = item.doi,
                 doiVerified = item.doiVerified,
                 sourceDb = item.sourceDb,
-                directQuote = item.abstractSnippet,
+                directQuote = richAbstract,
                 quotePageNote = item.quotePageNote
             )
             repository.addReference(currentUserId, docId, ref)
             savedRefs += ref
+            sourceMetaMap[referenceSourceKey(ref)] = item
         }
 
         updateElicitStep(
             stepId = "screen",
             status = ElicitStepStatus.DONE,
-            detail = "${savedRefs.size} referensi asli tersimpan (DOI & abstrak jujur)"
+            detail = "${savedRefs.size} referensi asli tersimpan (DOI & abstrak lengkap)"
+        )
+
+        // Step 4: Extract Elicit-style structured Evidence Matrix from real abstracts
+        updateElicitStep(
+            stepId = "matrix",
+            status = ElicitStepStatus.ACTIVE,
+            detail = "Mengekstrak metode, sampel & temuan inti dari ${savedRefs.size} abstrak..."
+        )
+        _elicitState.value = _elicitState.value.copy(
+            stage = ElicitStage.EXTRACTING_MATRIX,
+            savedReferences = savedRefs,
+            sourceMetaByKey = sourceMetaMap.toMap(),
+            statusText = "Menyusun matriks perbandingan studi dari ${savedRefs.size} sumber asli..."
+        )
+        val matrixRows = aiRepository.extractEvidenceMatrix(cleanTitle, savedRefs)
+        updateElicitStep(
+            stepId = "matrix",
+            status = ElicitStepStatus.DONE,
+            detail = if (matrixRows.isNotEmpty()) {
+                "Matriks bukti siap (${matrixRows.size} studi dibandingkan)"
+            } else {
+                "Menggunakan ringkasan abstrak langsung (${savedRefs.size} studi)"
+            }
         )
 
         val docSections = repository.getSectionsOnce(currentUserId, docId).toMutableList()
         _elicitState.value = _elicitState.value.copy(
             stage = ElicitStage.WRITING_SECTIONS,
             savedReferences = savedRefs,
+            evidenceMatrix = matrixRows,
+            sourceMetaByKey = sourceMetaMap.toMap(),
             reportSections = docSections.toList(),
             totalSections = docSections.size,
             completedSectionsCount = 0
@@ -919,7 +978,7 @@ class SkripsiViewModel(
                 statusText = "Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
             )
             try {
-                val baseInstruction = "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, dan bukti empiris) dari ${savedRefs.size} sumber asli terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, atau DOI di luar daftar sumber."
+                val baseInstruction = "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, perbandingan metode, dan bukti empiris) dari ${savedRefs.size} sumber asli dan matriks perbandingan terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, angka statistik, atau DOI di luar daftar sumber."
                 val alignedInstruction = buildAlignedSectionInstruction(
                     docType = docType,
                     section = sec,
@@ -931,7 +990,8 @@ class SkripsiViewModel(
                     doc = createdDoc,
                     section = sec,
                     references = savedRefs,
-                    extraInstruction = alignedInstruction
+                    extraInstruction = alignedInstruction,
+                    evidenceMatrix = matrixRows
                 ).collect { chunk ->
                     latest = chunk
                     docSections[index] = sec.copy(content = chunk)
@@ -1066,7 +1126,8 @@ class SkripsiViewModel(
                     doc = doc,
                     section = targetSec,
                     references = current.savedReferences,
-                    extraInstruction = "Perbarui bagian \"${targetSec.sectionTitle}\" berdasarkan permintaan lanjutan pengguna: \"$followUpPrompt\". Pertahankan sitasi jujur hanya dari daftar referensi terverifikasi."
+                    extraInstruction = "Perbarui bagian \"${targetSec.sectionTitle}\" berdasarkan permintaan lanjutan pengguna: \"$followUpPrompt\". Pertahankan sitasi jujur hanya dari daftar referensi terverifikasi.",
+                    evidenceMatrix = current.evidenceMatrix
                 ).collect { chunk ->
                     latest = chunk
                     val nextSections = current.reportSections.toMutableList()
