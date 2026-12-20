@@ -239,8 +239,13 @@ fun PrayerScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Pengingat Sholat", style = MaterialTheme.typography.headlineMedium, color = TextOnDark)
+                    val sourceSubtitle = when (schedule?.sourceTag) {
+                        PrayerRepository.SOURCE_MYQURAN_KEMENAG -> "Sumber resmi Bimas Islam KEMENAG RI"
+                        PrayerRepository.SOURCE_ALADHAN_TUNED -> "Metode KEMENAG RI (+ ihtiyat resmi)"
+                        else -> "Jadwal resmi Bimas Islam KEMENAG RI"
+                    }
                     Text(
-                        text = "Jadwal harian metode KEMENAG RI",
+                        text = sourceSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMutedOnDark
                     )

@@ -349,9 +349,15 @@ private fun AuthenticatedSkripsiApp(
                 PrayerScheduler.scheduleAll(context.applicationContext, cached, initialSettings)
             }
         }
+        val cityMatches = cached != null && (
+            cached.locationLabel.equals(initialSettings.city, ignoreCase = true) ||
+                cached.locationLabel.contains(initialSettings.city.trim(), ignoreCase = true) ||
+                initialSettings.city.trim().contains(cached.locationLabel.removePrefix("Kota ").removePrefix("Kab. "), ignoreCase = true)
+            )
         val needsRefresh = cached == null ||
             cached.dateIso != PrayerRepository.todayIso(cached.timezone) ||
-            !cached.locationLabel.equals(initialSettings.city, ignoreCase = true)
+            !PrayerRepository.isSyncedOfficialSource(cached.sourceTag) ||
+            !cityMatches
         if (needsRefresh) {
             refreshPrayerSchedule(initialSettings, showBannerOnError = false)
         }

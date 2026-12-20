@@ -25,7 +25,8 @@ data class DailyPrayerSchedule(
     val timezone: String,
     val imsak: String,
     val sunrise: String,
-    val times: Map<PrayerName, String>
+    val times: Map<PrayerName, String>,
+    val sourceTag: String = ""
 ) {
     fun timeFor(prayer: PrayerName): String = times[prayer].orEmpty()
 }
