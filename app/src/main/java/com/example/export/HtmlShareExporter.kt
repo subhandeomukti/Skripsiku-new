@@ -49,7 +49,7 @@ object HtmlShareExporter {
             appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
             appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
             appendLine("""<title>${esc(norm.title)}</title>""")
-            appendLine("""<style>body{font-family:"Book Antiqua",Georgia,serif;max-width:790px;margin:28px auto;padding:0 24px;color:#000;line-height:1.3}.bh-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:4px double #006B00;padding-bottom:12px;margin-bottom:22px}.bh-meta{color:#005C00;font-size:13px}.bh-meta h2{margin:0;font-size:21px;color:#005C00}.bh-meta strong{font-size:14px}.issn{background:#006B00;color:#fff;padding:10px 14px;font-size:12px;line-height:1.5;border-radius:2px;white-space:nowrap}h1.jtitle{text-align:center;color:#005C00;font-size:19px;margin:18px 0 12px}.author{text-align:center;font-size:14px;margin:0 0 20px}.abs{font-family:Georgia,serif;font-style:italic;font-size:13px;margin:8px 34px;text-align:justify;line-height:1.22}.abs-label{text-align:center;font-weight:bold;font-size:13px;margin:12px 0 4px}.kw{font-family:Georgia,serif;font-size:13px;margin:4px 34px 12px}.corr{display:flex;justify-content:space-between;font-size:12px;border-top:1px solid #d1d5db;padding-top:10px;margin:18px 0 26px}h3{color:#005C00;margin-top:22px;margin-bottom:6px;font-size:15px}p{text-align:justify;text-indent:1.2cm;margin:0 0 8px}p.hang{text-indent:-0.8cm;margin-left:0.8cm}p.cap{text-align:center;text-indent:0;font-weight:bold}</style></head><body>""")
+            appendLine("""<style>body{font-family:"Book Antiqua",Georgia,serif;max-width:790px;margin:28px auto;padding:0 24px;color:#000;line-height:1.3}.bh-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:4px double #006B00;padding-bottom:12px;margin-bottom:22px}.bh-meta{color:#005C00;font-size:13px}.bh-meta h2{margin:0;font-size:21px;color:#005C00}.bh-meta strong{font-size:14px}.issn{background:#006B00;color:#fff;padding:10px 14px;font-size:12px;line-height:1.5;border-radius:2px;white-space:nowrap}h1.jtitle{text-align:center;color:#005C00;font-size:19px;margin:18px 0 12px}.author{text-align:center;font-size:14px;margin:0 0 20px}.abs{font-family:Georgia,serif;font-style:italic;font-size:13px;margin:8px 34px;text-align:justify;line-height:1.22}.abs-label{text-align:center;font-weight:bold;font-size:13px;margin:12px 0 4px}.kw{font-family:Georgia,serif;font-size:13px;margin:4px 34px 12px}.corr{display:flex;justify-content:space-between;font-size:12px;border-top:1px solid #d1d5db;padding-top:10px;margin:18px 0 26px}h3{color:#005C00;margin-top:22px;margin-bottom:6px;font-size:15px}p{text-align:justify;text-indent:1.2cm;margin:0 0 8px}p.hang{text-indent:-0.8cm;margin-left:0.8cm}p.cap{text-align:center;text-indent:0;font-weight:bold}table.acad{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}table.acad th,table.acad td{border:1px solid #1F2937;padding:6px 8px;text-align:left;vertical-align:top;color:#000}table.acad th{background:#E9F2E9;font-weight:bold}</style></head><body>""")
             appendLine("""<div class="bh-head"><div class="bh-meta"><h2>${esc(BaitulHikmahJournalHelper.JOURNAL_NAME)}</h2><strong>${esc(BaitulHikmahJournalHelper.INSTITUTION_EN)}</strong><br/><em>${esc(BaitulHikmahJournalHelper.volumeLine(norm.year))}</em><br/><em>${esc(BaitulHikmahJournalHelper.DOI_LINE)}</em><br/>${esc(BaitulHikmahJournalHelper.ADDRESS_LINE)}<br/>${esc(BaitulHikmahJournalHelper.PHONE_LINE)}</div><div class="issn">${esc(BaitulHikmahJournalHelper.E_ISSN_LINE)}<br/>${esc(BaitulHikmahJournalHelper.P_ISSN_LINE)}</div></div>""")
             appendLine("""<h1 class="jtitle">${esc(norm.title.uppercase())}</h1>""")
             appendLine("""<div class="author"><strong>${esc(author)}&sup1;</strong><br/><em>${esc(affiliation)}</em><br/><em>email: ${esc(email)}</em></div>""")
@@ -68,6 +68,7 @@ object HtmlShareExporter {
                     when (b) {
                         is AcademicBlock.Subheading -> appendLine("""<h3 style="color:#000;font-size:14px">${esc(b.text)}</h3>""")
                         is AcademicBlock.ListItem -> appendLine("""<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
                         is AcademicBlock.Paragraph -> {
                             val cls = if (BaitulHikmahJournalHelper.isTableCaption(b.text) || BaitulHikmahJournalHelper.isFigureCaption(b.text)) """ class="cap"""" else ""
                             appendLine("""<p$cls>${esc(b.text)}</p>""")
@@ -93,7 +94,7 @@ object HtmlShareExporter {
         appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
         appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
         appendLine("""<title>${esc(doc.title)}</title>""")
-        appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}p{text-align:justify;text-indent:1.27cm}</style></head><body>""")
+        appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}p{text-align:justify;text-indent:1.27cm}table.acad{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}table.acad th,table.acad td{border:1px solid #334155;padding:6px 8px;text-align:left;vertical-align:top;color:#000}table.acad th{background:#F1F5F9;font-weight:bold}</style></head><body>""")
         appendLine("""<h1>${esc(doc.title)}</h1>""")
         if (doc.authorName.isNotBlank()) {
             appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) " (${esc(doc.nim)})" else ""}</p>""")
@@ -109,6 +110,7 @@ object HtmlShareExporter {
                     when (b) {
                         is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
                         is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
                         is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
                     }
                 }
@@ -122,6 +124,7 @@ object HtmlShareExporter {
                     when (b) {
                         is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
                         is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                        is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
                         is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
                     }
                 }
@@ -143,6 +146,7 @@ object HtmlShareExporter {
                 when (b) {
                     is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
                     is AcademicBlock.ListItem -> appendLine("""<p style="text-indent:-0.6cm;margin-left:1.2cm">${esc(b.marker)} ${esc(b.text)}</p>""")
+                    is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
                     is AcademicBlock.Paragraph -> appendLine("""<p>${esc(b.text)}</p>""")
                 }
             }
@@ -154,6 +158,20 @@ object HtmlShareExporter {
             }
         }
         appendLine("</body></html>")
+    }
+
+    private fun buildHtmlTable(table: AcademicBlock.Table): String = buildString {
+        appendLine("""<table class="acad"><thead><tr>""")
+        table.headers.forEach { appendLine("""<th>${esc(it)}</th>""") }
+        appendLine("""</tr></thead><tbody>""")
+        table.rows.forEach { row ->
+            appendLine("""<tr>""")
+            table.headers.indices.forEach { idx ->
+                appendLine("""<td>${esc(row.getOrElse(idx) { "" })}</td>""")
+            }
+            appendLine("""</tr>""")
+        }
+        appendLine("""</tbody></table>""")
     }
 
     private fun esc(s: String): String = s

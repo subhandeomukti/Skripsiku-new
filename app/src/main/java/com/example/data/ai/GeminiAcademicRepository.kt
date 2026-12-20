@@ -389,7 +389,8 @@ class GeminiAcademicRepository {
                 val matrixNote = if (row != null) {
                     " | Metode: ${row.method} | Konteks: ${row.sampleOrContext} | Temuan inti: ${row.keyFinding}"
                 } else ""
-                "- [$tag] $entry$matrixNote | Abstrak/Kutipan: \"${ref.directQuote.take(700)}\" (${ref.quotePageNote})"
+                val formattedTag = if (tag.startsWith("(") || tag.startsWith("[")) tag else "[$tag]"
+                "- $formattedTag $entry$matrixNote | Abstrak/Kutipan: \"${ref.directQuote.take(700)}\" (${ref.quotePageNote})"
             }.joinToString("\n")
         }
 

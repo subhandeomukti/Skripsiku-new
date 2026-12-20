@@ -91,6 +91,8 @@ object BaitulHikmahDocxBuilder {
                             appendLine(styledPara(block.text.trimEnd('.'), "left", FONT_BODY, 22, true, false, "000000", 120, 60, 260))
                         is AcademicBlock.ListItem ->
                             appendLine(hangingPara("${block.marker} ${block.text}", FONT_BODY, 22, 276))
+                        is AcademicBlock.Table ->
+                            appendLine(buildAcademicTableXml(block))
                         is AcademicBlock.Paragraph -> {
                             val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||
                                 BaitulHikmahJournalHelper.isFigureCaption(block.text)
@@ -362,6 +364,55 @@ object BaitulHikmahDocxBuilder {
 
     private fun spacerPara(after: Int): String =
         """<w:p><w:pPr><w:spacing w:after="$after"/></w:pPr></w:p>"""
+
+    private fun buildAcademicTableXml(table: AcademicBlock.Table): String {
+        val totalDxa = 9072
+        val weights = AcademicTextFormatter.computeColumnWeights(table)
+        val colWidths = IntArray(weights.size) { i -> (totalDxa * weights[i]).toInt().coerceAtLeast(600) }
+        val borders = """
+            <w:tblBorders>
+              <w:top w:val="single" w:sz="6" w:space="0" w:color="1F2937"/>
+              <w:left w:val="single" w:sz="6" w:space="0" w:color="1F2937"/>
+              <w:bottom w:val="single" w:sz="6" w:space="0" w:color="1F2937"/>
+              <w:right w:val="single" w:sz="6" w:space="0" w:color="1F2937"/>
+              <w:insideH w:val="single" w:sz="4" w:space="0" w:color="374151"/>
+              <w:insideV w:val="single" w:sz="4" w:space="0" w:color="374151"/>
+            </w:tblBorders>
+        """.trimIndent()
+        return buildString {
+            appendLine("""<w:tbl>""")
+            appendLine("""  <w:tblPr><w:tblW w:w="$totalDxa" w:type="dxa"/>$borders</w:tblPr>""")
+            appendLine("""  <w:tblGrid>${colWidths.joinToString("") { """<w:gridCol w:w="$it"/>""" }}</w:tblGrid>""")
+            // Header row
+            appendLine("""  <w:tr><w:trPr><w:tblHeader/></w:trPr>""")
+            table.headers.forEachIndexed { idx, cell ->
+                val cw = colWidths.getOrElse(idx) { 1200 }
+                appendLine(
+                    """    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/>""" +
+                        """<w:shd w:val="clear" w:color="auto" w:fill="E9F2E9"/>""" +
+                        """<w:tcMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>""" +
+                        """${styledPara(cell, "left", FONT_BODY, 18, true, false, "000000", 0, 0, 220)}</w:tc>"""
+                )
+            }
+            appendLine("""  </w:tr>""")
+            // Data rows
+            table.rows.forEach { row ->
+                appendLine("""  <w:tr>""")
+                colWidths.indices.forEach { idx ->
+                    val cw = colWidths[idx]
+                    val cell = row.getOrElse(idx) { "" }
+                    appendLine(
+                        """    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/>""" +
+                            """<w:tcMar><w:top w:w="70" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>""" +
+                            """${styledPara(cell, "left", FONT_BODY, 18, false, false, "000000", 0, 0, 220)}</w:tc>"""
+                    )
+                }
+                appendLine("""  </w:tr>""")
+            }
+            appendLine("""</w:tbl>""")
+            appendLine(spacerPara(100))
+        }
+    }
 
     private fun pageBreakPara(): String =
         """<w:p><w:r><w:br w:type="page"/></w:r></w:p>"""

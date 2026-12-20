@@ -210,6 +210,7 @@ object DocxExporter {
             when (block) {
                 is AcademicBlock.Subheading -> appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), hints.halfPt, hints.fontName))
                 is AcademicBlock.ListItem -> appendLine(hangingListPara("${block.marker} ${block.text}", hints.halfPt, hints.fontName, hints.lineVal))
+                is AcademicBlock.Table -> appendLine(buildAcademicTableXml(block, hints.fontName))
                 is AcademicBlock.Paragraph -> appendLine(bodyPara(block.text, hints.halfPt, hints.fontName, hints.lineVal))
             }
         }
@@ -375,6 +376,7 @@ object DocxExporter {
                         when (block) {
                             is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
                             is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                            is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
                             is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
                         }
                     }
@@ -386,6 +388,7 @@ object DocxExporter {
                         when (block) {
                             is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
                             is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                            is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
                             is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
                         }
                     }
@@ -417,6 +420,7 @@ object DocxExporter {
                     when (block) {
                         is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
                         is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                        is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
                         is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
                     }
                 }
@@ -433,6 +437,7 @@ object DocxExporter {
                     when (block) {
                         is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
                         is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                        is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
                         is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
                     }
                 }
@@ -472,6 +477,53 @@ object DocxExporter {
 
     private fun leftBoldHeadingPara(text: String, halfPt: Int, font: String): String =
         """<w:p><w:pPr><w:jc w:val="left"/><w:ind w:firstLine="0"/><w:spacing w:before="160" w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun buildAcademicTableXml(table: AcademicBlock.Table, font: String): String {
+        val totalDxa = 8600
+        val weights = AcademicTextFormatter.computeColumnWeights(table)
+        val colWidths = IntArray(weights.size) { i -> (totalDxa * weights[i]).toInt().coerceAtLeast(600) }
+        val borders = """
+            <w:tblBorders>
+              <w:top w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+              <w:left w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+              <w:bottom w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+              <w:right w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+              <w:insideH w:val="single" w:sz="4" w:space="0" w:color="475569"/>
+              <w:insideV w:val="single" w:sz="4" w:space="0" w:color="475569"/>
+            </w:tblBorders>
+        """.trimIndent()
+        return buildString {
+            appendLine("""<w:tbl>""")
+            appendLine("""  <w:tblPr><w:tblW w:w="$totalDxa" w:type="dxa"/>$borders</w:tblPr>""")
+            appendLine("""  <w:tblGrid>${colWidths.joinToString("") { """<w:gridCol w:w="$it"/>""" }}</w:tblGrid>""")
+            appendLine("""  <w:tr><w:trPr><w:tblHeader/></w:trPr>""")
+            table.headers.forEachIndexed { idx, cell ->
+                val cw = colWidths.getOrElse(idx) { 1200 }
+                appendLine(
+                    """    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/>""" +
+                        """<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>""" +
+                        """<w:tcMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>""" +
+                        """<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="18"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(cell)}</w:t></w:r></w:p></w:tc>"""
+                )
+            }
+            appendLine("""  </w:tr>""")
+            table.rows.forEach { row ->
+                appendLine("""  <w:tr>""")
+                colWidths.indices.forEach { idx ->
+                    val cw = colWidths[idx]
+                    val cell = row.getOrElse(idx) { "" }
+                    appendLine(
+                        """    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/>""" +
+                            """<w:tcMar><w:top w:w="70" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>""" +
+                            """<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${escapeXml(cell)}</w:t></w:r></w:p></w:tc>"""
+                    )
+                }
+                appendLine("""  </w:tr>""")
+            }
+            appendLine("""</w:tbl>""")
+            appendLine("""<w:p><w:pPr><w:spacing w:after="100"/></w:pPr></w:p>""")
+        }
+    }
 
     private fun bodyPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
         """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:firstLine="720"/><w:spacing w:after="100" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""

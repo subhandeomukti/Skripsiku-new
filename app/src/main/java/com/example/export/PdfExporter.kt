@@ -102,6 +102,89 @@ object PdfExporter {
             y += extraAfter
         }
 
+        val tblHeaderBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(241, 245, 249)
+            style = Paint.Style.FILL
+        }
+        val tblBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(51, 65, 85)
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
+        }
+        val tblHeaderText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 9.2f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val tblBodyText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+
+        fun wrapCell(text: String, paint: Paint, width: Float): List<String> {
+            val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (words.isEmpty()) return listOf("")
+            val out = mutableListOf<String>()
+            var line = ""
+            for (w in words) {
+                val cand = if (line.isEmpty()) w else "$line $w"
+                if (paint.measureText(cand) > width && line.isNotEmpty()) {
+                    out += line
+                    line = w
+                } else {
+                    line = cand
+                }
+            }
+            if (line.isNotEmpty()) out += line
+            return out
+        }
+
+        fun drawAcademicTable(table: AcademicBlock.Table) {
+            if (table.headers.isEmpty()) return
+            val weights = AcademicTextFormatter.computeColumnWeights(table)
+            val colWidths = FloatArray(weights.size) { i -> maxW * weights[i] }
+            val padH = 5f
+            val padV = 5f
+            val lineH = 11.6f
+
+            fun measureRow(cells: List<String>, paint: Paint): Pair<Float, List<List<String>>> {
+                val wrapped = colWidths.mapIndexed { idx, w ->
+                    wrapCell(cells.getOrElse(idx) { "" }, paint, (w - padH * 2f).coerceAtLeast(18f))
+                }
+                val maxLines = wrapped.maxOf { it.size }.coerceAtLeast(1)
+                return (maxLines * lineH + padV * 2f) to wrapped
+            }
+
+            fun drawRow(wrappedCells: List<List<String>>, rowH: Float, paint: Paint, isHeader: Boolean) {
+                var cx = marginL
+                if (isHeader) canvas.drawRect(marginL, y, marginL + maxW, y + rowH, tblHeaderBg)
+                colWidths.forEachIndexed { idx, w ->
+                    canvas.drawRect(cx, y, cx + w, y + rowH, tblBorder)
+                    var ty = y + padV + paint.textSize * 0.9f
+                    wrappedCells.getOrElse(idx) { listOf("") }.forEach { ln ->
+                        canvas.drawText(ln, cx + padH, ty, paint)
+                        ty += lineH
+                    }
+                    cx += w
+                }
+                y += rowH
+            }
+
+            val (hdrH, hdrWrapped) = measureRow(table.headers, tblHeaderText)
+            if (y + hdrH + 22f > PAGE_H - marginB) newPage()
+            drawRow(hdrWrapped, hdrH, tblHeaderText, isHeader = true)
+            table.rows.forEach { row ->
+                val (rowH, rowWrapped) = measureRow(row, tblBodyText)
+                if (y + rowH > PAGE_H - marginB) {
+                    newPage()
+                    drawRow(hdrWrapped, hdrH, tblHeaderText, isHeader = true)
+                }
+                drawRow(rowWrapped, rowH, tblBodyText, isHeader = false)
+            }
+            y += 8f
+        }
+
         // Cover header with optional campus logo honoring size and position
         val logoBitmap = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
             val file = File(path)
@@ -164,6 +247,7 @@ object PdfExporter {
                         when (b) {
                             is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
                             is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                            is AcademicBlock.Table -> drawAcademicTable(b)
                             is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
                         }
                     }
@@ -184,6 +268,7 @@ object PdfExporter {
                         when (b) {
                             is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
                             is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                            is AcademicBlock.Table -> drawAcademicTable(b)
                             is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
                         }
                     }
@@ -216,6 +301,7 @@ object PdfExporter {
                     when (b) {
                         is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
                         is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Table -> drawAcademicTable(b)
                         is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
                     }
                 }
@@ -228,6 +314,7 @@ object PdfExporter {
                     when (b) {
                         is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
                         is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Table -> drawAcademicTable(b)
                         is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
                     }
                 }

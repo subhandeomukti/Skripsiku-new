@@ -260,6 +260,80 @@ object BaitulHikmahPdfRenderer {
             y += extraAfter
         }
 
+        val tableHeaderBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(233, 242, 233)
+            style = Paint.Style.FILL
+        }
+        val tableBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(31, 41, 55)
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
+        }
+        val tableHeaderTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 9.0f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val tableBodyTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 8.9f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+
+        fun drawAcademicTable(table: AcademicBlock.Table) {
+            if (table.headers.isEmpty()) return
+            val weights = AcademicTextFormatter.computeColumnWeights(table)
+            val colWidths = FloatArray(weights.size) { i -> contentW * weights[i] }
+            val padH = 5f
+            val padV = 5f
+            val lineH = 11.4f
+
+            fun measureRow(cells: List<String>, paint: Paint): Pair<Float, List<List<String>>> {
+                val wrapped = colWidths.mapIndexed { idx, w ->
+                    wrapLines(
+                        text = cells.getOrElse(idx) { "" },
+                        paint = paint,
+                        firstWidth = (w - padH * 2f).coerceAtLeast(18f),
+                        otherWidth = (w - padH * 2f).coerceAtLeast(18f)
+                    ).ifEmpty { listOf("") }
+                }
+                val maxLines = wrapped.maxOf { it.size }.coerceAtLeast(1)
+                return (maxLines * lineH + padV * 2f) to wrapped
+            }
+
+            fun drawTableRow(wrappedCells: List<List<String>>, rowH: Float, paint: Paint, isHeader: Boolean) {
+                var cx = marginL
+                if (isHeader) {
+                    canvas.drawRect(marginL, y, marginL + contentW, y + rowH, tableHeaderBgPaint)
+                }
+                colWidths.forEachIndexed { idx, w ->
+                    canvas.drawRect(cx, y, cx + w, y + rowH, tableBorderPaint)
+                    val lines = wrappedCells.getOrElse(idx) { listOf("") }
+                    var ty = y + padV + paint.textSize * 0.9f
+                    lines.forEach { ln ->
+                        canvas.drawText(ln, cx + padH, ty, paint)
+                        ty += lineH
+                    }
+                    cx += w
+                }
+                y += rowH
+            }
+
+            val (hdrH, hdrWrapped) = measureRow(table.headers, tableHeaderTextPaint)
+            if (y + hdrH + 24f > PAGE_H - marginB) newPage()
+            drawTableRow(hdrWrapped, hdrH, tableHeaderTextPaint, isHeader = true)
+
+            table.rows.forEach { row ->
+                val (rowH, rowWrapped) = measureRow(row, tableBodyTextPaint)
+                if (y + rowH > PAGE_H - marginB) {
+                    newPage()
+                    drawTableRow(hdrWrapped, hdrH, tableHeaderTextPaint, isHeader = true)
+                }
+                drawTableRow(rowWrapped, rowH, tableBodyTextPaint, isHeader = false)
+            }
+            y += 8f
+        }
+
         // =================== PAGE 1 OFFICIAL HEADER ===================
         // Top-right green E-ISSN / P-ISSN box
         canvas.drawRect(PAGE_W - 128f, 0f, PAGE_W.toFloat(), 44f, greenBarPaint)
@@ -420,6 +494,10 @@ object BaitulHikmahPdfRenderer {
                             extraAfter = 4f,
                             justify = true
                         )
+                    }
+                    is AcademicBlock.Table -> {
+                        y += 2f
+                        drawAcademicTable(block)
                     }
                     is AcademicBlock.Paragraph -> {
                         val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||

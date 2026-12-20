@@ -81,6 +81,8 @@ import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.AcademicSearchResult
 import com.example.data.network.CitationFormatter
+import com.example.export.AcademicBlock
+import com.example.export.AcademicTextFormatter
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
@@ -417,12 +419,32 @@ fun ElicitReportViewer(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
-                            section.content.split(Regex("\\n{2,}"))
-                                .map { it.trim() }
-                                .filter { it.isNotBlank() }
-                                .forEach { para ->
-                                    InlineCitationParagraph(para, references, citationStyle) { ref -> selectedRef = ref }
+                            AcademicTextFormatter.parseBlocks(section.content).forEach { block ->
+                                when (block) {
+                                    is AcademicBlock.Subheading -> Text(
+                                        text = block.text,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
+                                    is AcademicBlock.ListItem -> InlineCitationParagraph(
+                                        text = "${block.marker} ${block.text}",
+                                        references = references,
+                                        citationStyle = citationStyle,
+                                        onCitationClick = { ref -> selectedRef = ref }
+                                    )
+                                    is AcademicBlock.Table -> InlineAcademicTable(
+                                        table = block,
+                                        isJournal = docType == DocumentType.JURNAL
+                                    )
+                                    is AcademicBlock.Paragraph -> InlineCitationParagraph(
+                                        text = block.text,
+                                        references = references,
+                                        citationStyle = citationStyle,
+                                        onCitationClick = { ref -> selectedRef = ref }
+                                    )
                                 }
+                            }
                         }
                     }
                 }
@@ -790,6 +812,46 @@ private fun MatrixCell(
             .width(width)
             .padding(horizontal = 6.dp)
     )
+}
+
+@Composable
+private fun InlineAcademicTable(
+    table: AcademicBlock.Table,
+    isJournal: Boolean
+) {
+    val headerBg = if (isJournal) Color(0xFFE9F2E9) else Color(0xFFF1F5F9)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .border(1.dp, Color(0xFF334155), RoundedCornerShape(6.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .background(headerBg)
+                .padding(vertical = 8.dp, horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            table.headers.forEach { h ->
+                MatrixCell(h, 145.dp, isHeader = true)
+            }
+        }
+        HorizontalDivider(color = Color(0xFF334155))
+        table.rows.forEachIndexed { rIdx, row ->
+            val bg = if (rIdx % 2 == 0) Color.White else Color(0xFFF8FAFC)
+            Row(
+                modifier = Modifier
+                    .background(bg)
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                table.headers.indices.forEach { cIdx ->
+                    MatrixCell(row.getOrElse(cIdx) { "" }, 145.dp)
+                }
+            }
+            if (rIdx < table.rows.lastIndex) HorizontalDivider(color = Color(0xFFCBD5E1))
+        }
+    }
 }
 
 @Composable
