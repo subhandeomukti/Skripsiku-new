@@ -102,6 +102,7 @@ data class AcademicDocument(
     val customTemplateAttached: Boolean = false,
     val customTemplateName: String = "",
     val logoLocalPath: String = "",
+    val includeKataPengantar: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

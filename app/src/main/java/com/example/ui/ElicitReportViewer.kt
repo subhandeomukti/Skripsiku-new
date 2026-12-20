@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -82,6 +86,7 @@ import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.IchesJournalHelper
+import com.example.data.model.MakalahQualityReport
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.AcademicSearchResult
@@ -114,7 +119,9 @@ fun ElicitReportViewer(
     onClose: () -> Unit,
     evidenceMatrix: List<EvidenceMatrixRow> = emptyList(),
     sourceMetaByKey: Map<String, AcademicSearchResult> = emptyMap(),
-    journalTemplateId: String = BaitulHikmahJournalHelper.TEMPLATE_ID
+    journalTemplateId: String = BaitulHikmahJournalHelper.TEMPLATE_ID,
+    includeKataPengantar: Boolean = true,
+    makalahQualityReport: MakalahQualityReport? = null
 ) {
     BackHandler { onClose() }
 
@@ -174,15 +181,16 @@ fun ElicitReportViewer(
                                 val plainText = buildString {
                                     appendLine(title)
                                     appendLine()
-                                    sections.filter { it.content.isNotBlank() }.forEach { sec ->
-                                        appendLine(sec.sectionTitle)
-                                        appendLine(sec.content)
-                                        appendLine()
-                                    }
+                                    sections
+                                        .filter { it.content.isNotBlank() }
+                                        .filter { includeKataPengantar || !it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) }
+                                        .forEach { sec ->
+                                            appendLine(sec.sectionTitle)
+                                            appendLine(sec.content)
+                                            appendLine()
+                                        }
                                     appendLine("Daftar Pustaka")
-                                    val filterCitedOnly = docType == DocumentType.JURNAL ||
-                                        (docType == DocumentType.MAKALAH &&
-                                            com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId))
+                                    val filterCitedOnly = docType == DocumentType.JURNAL || docType == DocumentType.MAKALAH
                                     val copyRefs = if (filterCitedOnly) {
                                         BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
                                     } else references
@@ -289,9 +297,7 @@ fun ElicitReportViewer(
                 )
             } else {
             val displayRefs = remember(docType, journalTemplateId, sections, references) {
-                val filterCitedOnly = docType == DocumentType.JURNAL ||
-                    (docType == DocumentType.MAKALAH &&
-                        com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId))
+                val filterCitedOnly = docType == DocumentType.JURNAL || docType == DocumentType.MAKALAH
                 if (filterCitedOnly) {
                     BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
                 } else references
@@ -337,7 +343,10 @@ fun ElicitReportViewer(
                     }
                 } else {
                     val frontSections = if (docType != DocumentType.JURNAL) {
-                        nonEmptySections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+                        nonEmptySections.filter {
+                            it.chapterGroup.equals("AWAL", ignoreCase = true) &&
+                                (includeKataPengantar || !it.sectionTitle.contains("Kata Pengantar", ignoreCase = true))
+                        }
                     } else emptyList()
                     val bodySections = if (docType != DocumentType.JURNAL) {
                         nonEmptySections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
@@ -404,7 +413,11 @@ fun ElicitReportViewer(
                                         fontWeight = FontWeight.Bold,
                                         color = Color.Black
                                     )
-                                    MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+                                    MakalahStructureHelper.buildTocEntries(
+                                        sections = sections,
+                                        hasReferences = displayRefs.isNotEmpty(),
+                                        includeKataPengantar = includeKataPengantar
+                                    ).forEach { (label, isMajor) ->
                                         Text(
                                             text = if (isMajor) label else "    $label",
                                             style = MaterialTheme.typography.bodySmall,
@@ -571,7 +584,20 @@ fun ElicitReportViewer(
                     }
 
                     itemsIndexed(displayRefs, key = { idx, ref -> "${ref.id}_${ref.doi}_$idx" }) { idx, ref ->
-                        val bibText = CitationFormatter.formatBibliography(ref, citationStyle, idx + 1)
+                        val bibSpans = remember(ref, citationStyle, idx) {
+                            CitationFormatter.formatBibliographySpans(ref, citationStyle, idx + 1)
+                        }
+                        val annotatedBib = remember(bibSpans) {
+                            buildAnnotatedString {
+                                bibSpans.forEach { span ->
+                                    if (span.italic) {
+                                        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(span.text) }
+                                    } else {
+                                        append(span.text)
+                                    }
+                                }
+                            }
+                        }
                         val doiUrl = if (ref.doi.isNotBlank()) "https://doi.org/${ref.doi.trim()}" else ""
                         val meta = sourceMetaByKey[referenceSourceKey(ref)]
                         val oaUrl = meta?.openAccessPdfUrl.orEmpty()
@@ -584,7 +610,7 @@ fun ElicitReportViewer(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = bibText,
+                                text = annotatedBib,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.Black,
                                 lineHeight = 19.sp
@@ -721,6 +747,15 @@ fun ElicitReportViewer(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (docType == DocumentType.MAKALAH && makalahQualityReport != null && !isGenerating) {
+                    item {
+                        MakalahQualityCard(
+                            report = makalahQualityReport,
+                            initiallyExpanded = false
+                        )
                     }
                 }
 
@@ -1049,4 +1084,92 @@ private fun InlineCitationParagraph(
         ),
         inlineContent = inlineMap
     )
+}
+
+@Composable
+fun MakalahQualityCard(
+    report: MakalahQualityReport,
+    modifier: Modifier = Modifier,
+    initiallyExpanded: Boolean = false
+) {
+    var expanded by remember(report) { mutableStateOf(initiallyExpanded) }
+    val bgColor = if (report.allPassed) Color(0xFFECFDF5) else Color(0xFFFFFBEB)
+    val borderColor = if (report.allPassed) Color(0xFF10B981) else Color(0xFFF59E0B)
+    val titleColor = if (report.allPassed) Color(0xFF065F46) else Color(0xFF92400E)
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .testTag("makalah_quality_card")
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = if (report.allPassed) Icons.Rounded.Verified else Icons.Rounded.ErrorOutline,
+                    contentDescription = if (report.allPassed) "Semua syarat mutu terpenuhi" else "Catatan mutu pedoman makalah",
+                    tint = titleColor,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Pemeriksaan Mutu Pedoman IAZ",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor
+                    )
+                    Text(
+                        text = report.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF1E293B)
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Tutup rincian" else "Lihat rincian",
+                    tint = titleColor
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = borderColor.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    report.checks.forEach { item ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (item.passed) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                contentDescription = if (item.passed) "Lulus" else "Perlu perhatian",
+                                tint = if (item.passed) Color(0xFF059669) else Color(0xFFD97706),
+                                modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.Black
+                                )
+                                Text(
+                                    text = item.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF334155)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

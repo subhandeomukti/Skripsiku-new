@@ -149,8 +149,12 @@ object DefaultTemplates {
         SectionTemplate(IazMakalahHelper.LAMPIRAN_GROUP, "Lampiran")
     )
 
-    fun sectionsForDocument(docType: DocumentType, campusTemplate: String): List<SectionTemplate> =
-        when {
+    fun sectionsForDocument(
+        docType: DocumentType,
+        campusTemplate: String,
+        includeKataPengantar: Boolean = true
+    ): List<SectionTemplate> {
+        val base = when {
             docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
                 iazMakalahSections()
             docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
@@ -159,6 +163,12 @@ object DefaultTemplates {
                 ichesJournalSections()
             else -> sectionsFor(docType)
         }
+        return if (includeKataPengantar) {
+            base
+        } else {
+            base.filterNot { it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) }
+        }
+    }
 
     fun defaultTargetWords(docType: DocumentType): Long = when (docType) {
         DocumentType.MAKALAH -> 2500L

@@ -2,11 +2,15 @@ package com.example.export
 
 import android.content.Context
 import com.example.data.model.AcademicDocument
+import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
 import com.example.data.model.LogoPosition
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
+import com.example.data.network.BibSpan
 import com.example.data.network.CitationFormatter
 import java.io.File
 import java.io.FileOutputStream
@@ -188,9 +192,12 @@ object DocxExporter {
             if (references.isNotEmpty()) {
                 built.append("\n")
                 built.append(centeredPara("DAFTAR PUSTAKA", true, hints.halfPt + 2, hints.fontName, 160))
-                references.forEachIndexed { idx, ref ->
-                    val formatted = CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1)
-                    built.appendLine(hangingListPara(formatted, hints.halfPt, hints.fontName, hints.lineVal))
+                val outRefs = if (doc.parsedDocType == DocumentType.MAKALAH) {
+                    BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+                } else references
+                outRefs.forEachIndexed { idx, ref ->
+                    val spans = CitationFormatter.formatBibliographySpans(ref, doc.parsedCitationStyle, idx + 1)
+                    built.appendLine(bibSpansPara(spans, hints.halfPt, hints.fontName, hints.lineVal, doc.parsedCitationStyle == CitationStyle.APA7))
                 }
             }
             built.toString()
@@ -242,8 +249,12 @@ object DocxExporter {
         }
         if (references.isNotEmpty()) {
             appendLine(centeredPara("DAFTAR PUSTAKA", true, hints.halfPt + 2, hints.fontName, 160))
-            references.forEachIndexed { idx, ref ->
-                appendLine(hangingListPara(CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1), hints.halfPt, hints.fontName, hints.lineVal))
+            val outRefs = if (doc.parsedDocType == DocumentType.MAKALAH) {
+                BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+            } else references
+            outRefs.forEachIndexed { idx, ref ->
+                val spans = CitationFormatter.formatBibliographySpans(ref, doc.parsedCitationStyle, idx + 1)
+                appendLine(bibSpansPara(spans, hints.halfPt, hints.fontName, hints.lineVal, doc.parsedCitationStyle == CitationStyle.APA7))
             }
         }
     }
@@ -371,10 +382,17 @@ object DocxExporter {
         }
 
         if (doc.parsedDocType != DocumentType.JURNAL) {
-            val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
-            val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+            val isMakalah = doc.parsedDocType == DocumentType.MAKALAH
+            val frontSections = sections.filter {
+                it.chapterGroup.equals("AWAL", ignoreCase = true) &&
+                    !(it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) && !doc.includeKataPengantar)
+            }
+            val bodySections = sections.filterNot {
+                it.chapterGroup.equals("AWAL", ignoreCase = true) ||
+                    (IazMakalahHelper.isLampiranSection(it) && it.content.isBlank())
+            }
 
-            // 1. Front matter (Abstrak jika Skripsi, Kata Pengantar untuk Makalah & Skripsi)
+            // 1. Front matter (Abstrak jika Skripsi, Kata Pengantar opsional untuk Makalah & Skripsi)
             frontSections.forEachIndexed { idx, sec ->
                 if (idx > 0) sb.appendLine(pageBreakPara())
                 val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
@@ -405,9 +423,13 @@ object DocxExporter {
             }
             if (frontSections.isNotEmpty()) sb.appendLine(pageBreakPara())
 
+            val finalRefs = if (isMakalah) {
+                BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+            } else references
+
             // 2. Daftar Isi tepat setelah Kata Pengantar dan sebelum BAB I
             sb.appendLine(centeredPara("DAFTAR ISI", true, halfPt + 2, font, 180))
-            MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+            MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar).forEach { (label, isMajor) ->
                 if (isMajor) {
                     sb.appendLine(leftBoldHeadingPara(label, halfPt, font))
                 } else {
@@ -424,13 +446,25 @@ object DocxExporter {
                     sb.appendLine(centeredPara(sec.chapterGroup.uppercase(), true, halfPt + 2, font, 160))
                     lastChapter = sec.chapterGroup
                 }
-                sb.appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font))
+                sb.appendLine(
+                    if (isMakalah) makalahSubheadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font)
+                    else leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font)
+                )
                 AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
                     when (block) {
-                        is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
-                        is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
+                        is AcademicBlock.Subheading -> sb.appendLine(
+                            if (isMakalah) makalahSubheadingPara(block.text.trimEnd('.'), halfPt, font)
+                            else leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font)
+                        )
+                        is AcademicBlock.ListItem -> sb.appendLine(
+                            if (isMakalah) makalahSubListPara(block.marker, block.text, halfPt, font, lineVal)
+                            else hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal)
+                        )
                         is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
-                        is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                        is AcademicBlock.Paragraph -> sb.appendLine(
+                            if (isMakalah) makalahSubBodyPara(block.text, halfPt, font, lineVal)
+                            else bodyPara(block.text, halfPt, font, lineVal)
+                        )
                     }
                 }
             }
@@ -453,12 +487,15 @@ object DocxExporter {
             }
         }
 
-        if (references.isNotEmpty()) {
+        val outRefs = if (doc.parsedDocType == DocumentType.MAKALAH) {
+            BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+        } else references
+        if (outRefs.isNotEmpty()) {
             sb.appendLine(pageBreakPara())
             sb.appendLine(centeredPara("DAFTAR PUSTAKA", true, halfPt + 2, font, 160))
-            references.forEachIndexed { idx, ref ->
-                val formatted = CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1)
-                sb.appendLine(hangingListPara(formatted, halfPt, font, lineVal))
+            outRefs.forEachIndexed { idx, ref ->
+                val spans = CitationFormatter.formatBibliographySpans(ref, doc.parsedCitationStyle, idx + 1)
+                sb.appendLine(bibSpansPara(spans, halfPt, font, lineVal, doc.parsedCitationStyle == CitationStyle.APA7))
             }
         }
         return sb.toString()
@@ -532,6 +569,32 @@ object DocxExporter {
             appendLine("""</w:tbl>""")
             appendLine("""<w:p><w:pPr><w:spacing w:after="100"/></w:pPr></w:p>""")
         }
+    }
+
+    private fun makalahSubheadingPara(text: String, halfPt: Int, font: String): String {
+        val m = Regex("^(\\d+\\.\\d+(?:\\.\\d+)*)\\.?\\s+(.+)$").find(text.trim())
+        return if (m != null) {
+            """<w:p><w:pPr><w:jc w:val="left"/><w:tabs><w:tab w:val="left" w:pos="454"/></w:tabs><w:ind w:left="454" w:hanging="454"/><w:spacing w:before="160" w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(m.groupValues[1])}</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:b/></w:rPr><w:t xml:space="preserve">${escapeXml(m.groupValues[2])}</w:t></w:r></w:p>"""
+        } else {
+            leftBoldHeadingPara(text, halfPt, font)
+        }
+    }
+
+    private fun makalahSubBodyPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
+        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="454" w:firstLine="0"/><w:spacing w:after="80" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun makalahSubListPara(marker: String, text: String, halfPt: Int, font: String, lineVal: Int): String =
+        """<w:p><w:pPr><w:jc w:val="both"/><w:tabs><w:tab w:val="left" w:pos="814"/></w:tabs><w:ind w:left="814" w:hanging="360"/><w:spacing w:after="60" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(marker)}</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+
+    private fun bibSpansPara(spans: List<BibSpan>, halfPt: Int, font: String, lineVal: Int, isApa7: Boolean): String {
+        val runsXml = spans.joinToString("") { span ->
+            val italicXml = if (span.italic) "<w:i/>" else ""
+            """<w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/>$italicXml</w:rPr><w:t xml:space="preserve">${escapeXml(span.text)}</w:t></w:r>"""
+        }
+        val effectiveLine = if (isApa7) 480 else lineVal
+        val spacingAfter = if (isApa7) 0 else 80
+        val jc = if (isApa7) "left" else "both"
+        return """<w:p><w:pPr><w:jc w:val="$jc"/><w:ind w:left="720" w:hanging="720"/><w:spacing w:before="0" w:after="$spacingAfter" w:line="$effectiveLine" w:lineRule="auto"/></w:pPr>$runsXml</w:p>"""
     }
 
     private fun bodyPara(text: String, halfPt: Int, font: String, lineVal: Int): String =

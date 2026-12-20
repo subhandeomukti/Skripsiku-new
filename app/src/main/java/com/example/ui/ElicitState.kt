@@ -5,9 +5,12 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
+import com.example.data.model.MakalahQualityReport
 import com.example.data.model.ReferenceItem
 import com.example.data.network.AcademicSearchResult
 import com.example.data.network.AcademicSourceFilter
+import com.example.data.network.CitationFormatter
 
 enum class ElicitStage {
     IDLE,
@@ -73,7 +76,7 @@ data class ElicitPipelineState(
     val rawPrompt: String = "",
     val cleanTitle: String = "",
     val docType: DocumentType = DocumentType.MAKALAH,
-    val journalTemplateId: String = BaitulHikmahJournalHelper.TEMPLATE_ID,
+    val journalTemplateId: String = IazMakalahHelper.TEMPLATE_ID,
     val citationStyle: CitationStyle = CitationStyle.APA7,
     val statusText: String = "",
     val keywordsUsed: String = "",
@@ -87,6 +90,7 @@ data class ElicitPipelineState(
     val evidenceMatrix: List<EvidenceMatrixRow> = emptyList(),
     val sourceMetaByKey: Map<String, AcademicSearchResult> = emptyMap(),
     val reportSections: List<DocumentSection> = emptyList(),
+    val makalahQualityReport: MakalahQualityReport? = null,
     val agentSteps: List<ElicitAgentStep> = emptyList(),
     val messages: List<ElicitChatMessage> = emptyList(),
     val createdDocId: String = "",
@@ -241,14 +245,14 @@ fun hasFullAbstractMetadata(ref: ReferenceItem): Boolean =
 
 fun formatShortCitationChip(ref: ReferenceItem, style: CitationStyle, index: Int): String {
     if (style == CitationStyle.IEEE) return "$index"
-    val authorsList = ref.authors.split(",").map { it.trim() }.filter { it.isNotBlank() }
-    val firstSurname = authorsList.firstOrNull()?.split(" ")?.lastOrNull().orEmpty().ifBlank { "Anonim" }
+    val authorsList = CitationFormatter.splitAuthorNames(ref.authors)
+    val firstSurname = CitationFormatter.extractFirstAuthorSurname(ref.authors)
     val year = ref.year.ifBlank { "t.t." }
     return when {
         authorsList.size >= 3 -> "$firstSurname dkk. $year"
         authorsList.size == 2 -> {
-            val secondSurname = authorsList[1].split(" ").lastOrNull().orEmpty()
-            if (secondSurname.isNotBlank()) "$firstSurname & $secondSurname $year" else "$firstSurname dkk. $year"
+            val secondSurname = CitationFormatter.extractFirstAuthorSurname(authorsList[1])
+            if (secondSurname.isNotBlank() && secondSurname != "Anonim") "$firstSurname & $secondSurname $year" else "$firstSurname dkk. $year"
         }
         else -> "$firstSurname $year"
     }
@@ -263,12 +267,10 @@ fun matchReferenceForCitation(token: String, refs: List<ReferenceItem>): Referen
     val lower = clean.lowercase()
     val yearMatch = Regex("(19|20)\\d{2}").find(lower)?.value.orEmpty()
     return refs.firstOrNull { ref ->
-        val firstAuthorToken = ref.authors.split(",").firstOrNull()?.trim().orEmpty().lowercase()
-        val surname = firstAuthorToken.split(" ").lastOrNull().orEmpty()
+        val surname = CitationFormatter.extractFirstAuthorSurname(ref.authors).lowercase()
         surname.length >= 2 && lower.contains(surname) && (yearMatch.isBlank() || ref.year == yearMatch)
     } ?: refs.firstOrNull { ref ->
-        val firstAuthorToken = ref.authors.split(",").firstOrNull()?.trim().orEmpty().lowercase()
-        val surname = firstAuthorToken.split(" ").lastOrNull().orEmpty()
+        val surname = CitationFormatter.extractFirstAuthorSurname(ref.authors).lowercase()
         surname.length >= 2 && lower.contains(surname)
     }
 }

@@ -84,6 +84,26 @@ object IazMakalahDocxBuilder {
     <w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault>
     <w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault>
   </w:docDefaults>
+  <w:style w:type="paragraph" w:styleId="Normal" w:default="1">
+    <w:name w:val="Normal"/>
+    <w:qFormat/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:keepNext/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="26"/><w:szCs w:val="26"/><w:b/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr><w:keepNext/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr>
+    <w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:b/></w:rPr>
+  </w:style>
 </w:styles>"""
 
         val footerXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -137,6 +157,9 @@ object IazMakalahDocxBuilder {
         return outFile
     }
 
+    private const val SUBCHAPTER_BODY_INDENT_TWIPS = 454 // ~0.8 cm sejajar huruf pertama judul subbab
+    private val numberedSubheadingRegex = Regex("^(\\d+\\.\\d+(?:\\.\\d+)*)\\.?\\s+(.+)$")
+
     private fun buildBodyXml(
         doc: AcademicDocument,
         sections: List<DocumentSection>,
@@ -161,19 +184,22 @@ object IazMakalahDocxBuilder {
         appendLine(centeredPara(IazMakalahHelper.COVER_CITY, true, 24, 60, 0))
         appendLine(centeredPara(doc.year.ifBlank { IazMakalahHelper.DEFAULT_YEAR }, true, 24, 0, 0))
 
-        // Page 2: Kata Pengantar
-        appendLine(pageBreak())
+        // Page 2: Kata Pengantar (opsional sesuai kebutuhan)
         val kpSec = sections.firstOrNull { it.sectionTitle.contains("kata pengantar", ignoreCase = true) }
-        val kpParts = IazMakalahHelper.splitKataPengantar(kpSec?.content.orEmpty(), doc.authorName, doc.nim)
-        appendLine(centeredPara("KATA PENGANTAR", true, 26, 260, 0))
-        val kpBody = kpParts.bodyParagraphs.ifBlank {
-            "Puji syukur ke hadirat Tuhan Yang Maha Esa atas rahmat dan hidayah-Nya sehingga makalah ini dapat diselesaikan."
+        val showKataPengantar = doc.includeKataPengantar && (kpSec != null || sections.isEmpty())
+        if (showKataPengantar) {
+            appendLine(pageBreak())
+            val kpParts = IazMakalahHelper.splitKataPengantar(kpSec?.content.orEmpty(), doc.authorName, doc.nim)
+            appendLine(heading1Para("KATA PENGANTAR", 260))
+            val kpBody = kpParts.bodyParagraphs.ifBlank {
+                "Puji syukur ke hadirat Tuhan Yang Maha Esa atas rahmat dan hidayah-Nya sehingga makalah ini dapat diselesaikan."
+            }
+            renderBlocks(kpBody, this, bodyLeftTwips = 0, firstIndent = true)
+            appendLine(rightPara(kpParts.placeDateLine, 24, 40, 480))
+            appendLine(rightPara(kpParts.roleLine, 24, 840, 0))
+            appendLine(rightPara(kpParts.authorLine, 24, 40, 0))
+            if (kpParts.nimLine.isNotBlank()) appendLine(rightPara(kpParts.nimLine, 24, 0, 0))
         }
-        renderBlocks(kpBody, this, firstIndent = true)
-        appendLine(rightPara(kpParts.placeDateLine, 24, 40, 480))
-        appendLine(rightPara(kpParts.roleLine, 24, 840, 0))
-        appendLine(rightPara(kpParts.authorLine, 24, 40, 0))
-        if (kpParts.nimLine.isNotBlank()) appendLine(rightPara(kpParts.nimLine, 24, 0, 0))
 
         // Page 3: Daftar Isi
         val bab1 = sections.filter { it.chapterGroup.equals(IazMakalahHelper.BAB_I_GROUP, ignoreCase = true) }
@@ -183,15 +209,15 @@ object IazMakalahDocxBuilder {
         val sortedRefs = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
 
         appendLine(pageBreak())
-        appendLine(centeredPara("DAFTAR ISI", true, 26, 280, 0))
-        appendLine(tocPara("KATA PENGANTAR", true, 0))
+        appendLine(heading1Para("DAFTAR ISI", 280))
+        if (showKataPengantar) appendLine(tocPara("KATA PENGANTAR", true, 0))
         appendLine(tocPara("BAB I PENDAHULUAN", true, 0))
         bab1.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
         appendLine(tocPara("BAB II TEKS UTAMA / PEMBAHASAN", true, 0))
         bab2.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
         appendLine(tocPara("BAB III PENUTUP", true, 0))
         bab3.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
-        if (sortedRefs.isNotEmpty()) appendLine(tocPara("DAFTAR RUJUKAN", true, 0))
+        if (sortedRefs.isNotEmpty()) appendLine(tocPara("DAFTAR PUSTAKA", true, 0))
         if (lampiran.isNotEmpty()) appendLine(tocPara("LAMPIRAN", true, 0))
         appendLine(notePara(IazMakalahHelper.TOC_NOTE))
 
@@ -200,11 +226,11 @@ object IazMakalahDocxBuilder {
             if (list.isEmpty()) return
             appendLine(pageBreak())
             headLines.forEachIndexed { i, h ->
-                appendLine(centeredPara(h, true, 26, if (i == headLines.lastIndex) 240 else 40, 0))
+                appendLine(heading1Para(h, if (i == headLines.lastIndex) 240 else 40))
             }
             list.forEach { sec ->
-                appendLine(leftBoldPara(sec.sectionTitle.trimEnd('.')))
-                renderBlocks(sec.content, this, firstIndent = true)
+                appendLine(subheadingPara(sec.sectionTitle.trimEnd('.')))
+                renderBlocks(sec.content, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false)
             }
         }
 
@@ -212,31 +238,31 @@ object IazMakalahDocxBuilder {
         appendChapter(listOf("BAB II", "TEKS UTAMA / PEMBAHASAN"), bab2)
         appendChapter(listOf("BAB III", "PENUTUP"), bab3)
 
-        // Daftar Pustaka
+        // Daftar Pustaka (APA 7: hanging indent 1,27 cm = 720 twips, spasi ganda = 480, judul miring)
         if (sortedRefs.isNotEmpty()) {
             appendLine(pageBreak())
-            appendLine(centeredPara("DAFTAR PUSTAKA", true, 26, 240, 0))
+            appendLine(heading1Para("DAFTAR PUSTAKA", 240))
             sortedRefs.forEachIndexed { idx, ref ->
-                val formatted = CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1)
-                appendLine(hangingPara(formatted))
+                val spans = CitationFormatter.formatBibliographySpans(ref, CitationStyle.APA7, idx + 1)
+                appendLine(apa7BibliographyPara(spans))
             }
         }
 
         // Optional Lampiran
         if (lampiran.isNotEmpty()) {
             appendLine(pageBreak())
-            appendLine(centeredPara("LAMPIRAN", true, 26, 240, 0))
-            lampiran.forEach { sec -> renderBlocks(sec.content, this, firstIndent = false) }
+            appendLine(heading1Para("LAMPIRAN", 240))
+            lampiran.forEach { sec -> renderBlocks(sec.content, this, bodyLeftTwips = 0, firstIndent = false) }
         }
     }
 
-    private fun renderBlocks(raw: String, sb: StringBuilder, firstIndent: Boolean) {
+    private fun renderBlocks(raw: String, sb: StringBuilder, bodyLeftTwips: Int, firstIndent: Boolean) {
         AcademicTextFormatter.parseBlocks(raw).forEach { b ->
             when (b) {
-                is AcademicBlock.Subheading -> sb.appendLine(leftBoldPara(b.text.trimEnd('.')))
-                is AcademicBlock.ListItem -> sb.appendLine(hangingPara("${b.marker} ${b.text}"))
+                is AcademicBlock.Subheading -> sb.appendLine(subheadingPara(b.text.trimEnd('.')))
+                is AcademicBlock.ListItem -> sb.appendLine(listItemPara(b.marker, b.text, bodyLeftTwips))
                 is AcademicBlock.Table -> sb.appendLine(buildTableXml(b))
-                is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(b.text, firstIndent))
+                is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(b.text, bodyLeftTwips, firstIndent))
             }
         }
     }
@@ -277,7 +303,7 @@ object IazMakalahDocxBuilder {
             appendLine("""  <w:tr><w:trPr><w:tblHeader/></w:trPr>""")
             table.headers.forEachIndexed { i, c ->
                 val cw = colW.getOrElse(i) { 1200 }
-                appendLine("""    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="20"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(c)}</w:t></w:r></w:p></w:tc>""")
+                appendLine("""    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="20"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(c)}</w:t></w:r></w:p></w:tc>""")
             }
             appendLine("""  </w:tr>""")
             table.rows.forEach { row ->
@@ -285,7 +311,7 @@ object IazMakalahDocxBuilder {
                 colW.indices.forEach { i ->
                     val cw = colW[i]
                     val c = row.getOrElse(i) { "" }
-                    appendLine("""    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${esc(c)}</w:t></w:r></w:p></w:tc>""")
+                    appendLine("""    <w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${esc(c)}</w:t></w:r></w:p></w:tc>""")
                 }
                 appendLine("""  </w:tr>""")
             }
@@ -294,25 +320,52 @@ object IazMakalahDocxBuilder {
     }
 
     private fun centeredPara(text: String, bold: Boolean, halfPt: Int, after: Int, before: Int): String =
-        """<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="$before" w:after="$after" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="$before" w:after="$after" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:szCs w:val="$halfPt"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+
+    private fun heading1Para(text: String, after: Int): String =
+        """<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:jc w:val="center"/><w:spacing w:before="0" w:after="$after" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="26"/><w:szCs w:val="26"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
 
     private fun rightPara(text: String, halfPt: Int, after: Int, before: Int): String =
-        """<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="$before" w:after="$after" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="$before" w:after="$after" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/><w:szCs w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
 
-    private fun leftBoldPara(text: String): String =
-        """<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:before="180" w:after="60" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    private fun subheadingPara(text: String): String {
+        val m = numberedSubheadingRegex.find(text.trim())
+        return if (m != null) {
+            val num = m.groupValues[1]
+            val title = m.groupValues[2]
+            """<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:jc w:val="left"/><w:tabs><w:tab w:val="left" w:pos="$SUBCHAPTER_BODY_INDENT_TWIPS"/></w:tabs><w:ind w:left="$SUBCHAPTER_BODY_INDENT_TWIPS" w:hanging="$SUBCHAPTER_BODY_INDENT_TWIPS"/><w:spacing w:before="180" w:after="60" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(num)}</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:b/></w:rPr><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(title)}</w:t></w:r></w:p>"""
+        } else {
+            """<w:p><w:pPr><w:pStyle w:val="Heading2"/><w:jc w:val="left"/><w:spacing w:before="180" w:after="60" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:b/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+        }
+    }
 
-    private fun bodyPara(text: String, firstIndent: Boolean): String =
-        """<w:p><w:pPr><w:jc w:val="both"/>${if (firstIndent) """<w:ind w:firstLine="720"/>""" else ""}<w:spacing w:after="80" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    private fun bodyPara(text: String, leftTwips: Int, firstIndent: Boolean): String {
+        val indXml = when {
+            leftTwips > 0 -> """<w:ind w:left="$leftTwips" w:firstLine="0"/>"""
+            firstIndent -> """<w:ind w:firstLine="720"/>"""
+            else -> ""
+        }
+        return """<w:p><w:pPr><w:jc w:val="both"/>$indXml<w:spacing w:after="80" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    }
 
-    private fun hangingPara(text: String): String =
-        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="720" w:hanging="360"/><w:spacing w:after="80" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    private fun listItemPara(marker: String, text: String, baseLeftTwips: Int): String {
+        val totalLeft = baseLeftTwips + 360
+        return """<w:p><w:pPr><w:jc w:val="both"/><w:tabs><w:tab w:val="left" w:pos="$totalLeft"/></w:tabs><w:ind w:left="$totalLeft" w:hanging="360"/><w:spacing w:after="60" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(marker)}</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    }
+
+    private fun apa7BibliographyPara(spans: List<com.example.data.network.BibSpan>): String {
+        val runsXml = spans.joinToString("") { span ->
+            val italicXml = if (span.italic) "<w:i/>" else ""
+            """<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/>$italicXml</w:rPr><w:t xml:space="preserve">${esc(span.text)}</w:t></w:r>"""
+        }
+        return """<w:p><w:pPr><w:jc w:val="left"/><w:ind w:left="720" w:hanging="720"/><w:spacing w:before="0" w:after="0" w:line="480" w:lineRule="auto"/></w:pPr>$runsXml</w:p>"""
+    }
 
     private fun tocPara(label: String, bold: Boolean, leftIndent: Int): String =
-        """<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="8600"/></w:tabs><w:ind w:left="$leftIndent"/><w:spacing w:after="60" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${esc(label)}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">[ ]</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="8600"/></w:tabs><w:ind w:left="$leftIndent"/><w:spacing w:after="60" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/>${if (bold) "<w:b/>" else ""}</w:rPr><w:t xml:space="preserve">${esc(label)}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">[ ]</w:t></w:r></w:p>"""
 
     private fun notePara(text: String): String =
-        """<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:before="280" w:after="60" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:before="280" w:after="60" w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
 
     private fun pageBreak(): String = """<w:p><w:r><w:br w:type="page"/></w:r></w:p>"""
 

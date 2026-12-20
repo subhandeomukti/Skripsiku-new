@@ -139,7 +139,11 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
     suspend fun createDocumentWithSections(uid: String, doc: AcademicDocument): String {
         val newDocRef = docsRef(uid).document()
         val docId = newDocRef.id
-        val templates = DefaultTemplates.sectionsForDocument(doc.parsedDocType, doc.campusTemplate)
+        val templates = DefaultTemplates.sectionsForDocument(
+            docType = doc.parsedDocType,
+            campusTemplate = doc.campusTemplate,
+            includeKataPengantar = doc.includeKataPengantar
+        )
         val batch = db.batch()
 
         val docData = hashMapOf<String, Any>(
@@ -176,6 +180,7 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
             "customTemplateAttached" to doc.customTemplateAttached,
             "customTemplateName" to doc.customTemplateName.take(150),
             "logoLocalPath" to doc.logoLocalPath.take(300),
+            "includeKataPengantar" to doc.includeKataPengantar,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -231,6 +236,7 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
             "customTemplateAttached" to doc.customTemplateAttached,
             "customTemplateName" to doc.customTemplateName.take(150),
             "logoLocalPath" to doc.logoLocalPath.take(300),
+            "includeKataPengantar" to doc.includeKataPengantar,
             "status" to doc.status,
             "updatedAt" to FieldValue.serverTimestamp()
         )

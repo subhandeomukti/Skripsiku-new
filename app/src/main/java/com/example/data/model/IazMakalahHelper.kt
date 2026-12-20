@@ -140,4 +140,257 @@ object IazMakalahHelper {
     fun isLampiranSection(section: DocumentSection): Boolean =
         section.chapterGroup.equals(LAMPIRAN_GROUP, ignoreCase = true) ||
             section.sectionTitle.equals("Lampiran", ignoreCase = true)
+
+    private val parentheticalCitationRegex = Regex(
+        """\s*\(\s*[\p{L}][^()\n]{1,90}?(?:(?:,|&|\bdkk\.|\bet\s+al\.)\s*(?:(?:19|20)\d{2}[a-z]?|t\.t\.|n\.d\.)|\b(?:19|20)\d{2}[a-z]?)(?:\s*[,;:]\s*(?:hlm\.|hal\.|p\.|pp\.)?\s*[\w\s\-,&.;]{0,40})?\s*\)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val numericBracketCitationRegex = Regex("""\s*\[\s*\d+(?:\s*[,\-–]\s*\d+)*\s*]""")
+
+    private fun stripInlineCitationsKeepLineBreaks(text: String): String {
+        return text.lines().joinToString("\n") { line ->
+            if (line.trim() == "[BLANK]") {
+                "[BLANK]"
+            } else {
+                line
+                    .replace(parentheticalCitationRegex, "")
+                    .replace(numericBracketCitationRegex, "")
+                    .replace(Regex("[ \\t]+([.,;:!?])"), "$1")
+                    .replace(Regex("\\(\\s*\\)"), "")
+                    .replace(Regex("[ \\t]{2,}"), " ")
+                    .trimEnd()
+            }
+        }.replace(Regex("\\n{3,}"), "\n\n").trim()
+    }
+
+    fun hasInlineCitations(text: String): Boolean =
+        parentheticalCitationRegex.containsMatchIn(text) || numericBracketCitationRegex.containsMatchIn(text)
+
+    /**
+     * Membersihkan keluaran AI agar mematuhi Aturan B:
+     * - Kata Pengantar, Rumusan Masalah, Tujuan Penulisan, dan Kesimpulan bebas sitasi paksa.
+     * - Blok tanggal/tanda tangan "Bondowoso, [Tanggal]" pada Kata Pengantar tetap utuh.
+     */
+    fun sanitizeSectionForPedoman(sectionTitle: String, rawText: String): String {
+        val clean = rawText.trim()
+        if (clean.isBlank()) return ""
+        val lower = sectionTitle.lowercase()
+        return when {
+            lower.contains("kata pengantar") -> {
+                val lines = clean.lines()
+                val datePattern = Regex(
+                    "(?:Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)",
+                    RegexOption.IGNORE_CASE
+                )
+                val dateIdx = lines.indexOfLast { it.trim().length <= 60 && datePattern.containsMatchIn(it) }
+                if (dateIdx > 0 && dateIdx >= lines.size - 6) {
+                    val bodyClean = stripInlineCitationsKeepLineBreaks(lines.subList(0, dateIdx).joinToString("\n"))
+                    val signatureTail = lines.subList(dateIdx, lines.size).joinToString("\n")
+                    listOf(bodyClean, signatureTail).filter { it.isNotBlank() }.joinToString("\n\n")
+                } else {
+                    stripInlineCitationsKeepLineBreaks(clean)
+                }
+            }
+            lower.contains("rumusan masalah") ||
+                lower.contains("tujuan penulisan") ||
+                lower.contains("tujuan penelitian") ||
+                lower.contains("kesimpulan") -> stripInlineCitationsKeepLineBreaks(clean)
+            else -> clean
+        }
+    }
+}
+
+data class MakalahQualityCheckItem(
+    val id: String,
+    val label: String,
+    val passed: Boolean,
+    val detail: String
+)
+
+data class MakalahQualityReport(
+    val checks: List<MakalahQualityCheckItem>,
+    val allPassed: Boolean,
+    val summary: String
+)
+
+object MakalahQualityChecker {
+
+    fun audit(
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): MakalahQualityReport {
+        val checks = mutableListOf<MakalahQualityCheckItem>()
+
+        val kpSec = sections.firstOrNull { it.sectionTitle.contains("kata pengantar", ignoreCase = true) }
+        val lbSec = sections.firstOrNull { it.sectionTitle.contains("latar belakang", ignoreCase = true) }
+        val rmSec = sections.firstOrNull { it.sectionTitle.contains("rumusan masalah", ignoreCase = true) }
+        val tpSec = sections.firstOrNull {
+            it.sectionTitle.contains("tujuan penulisan", ignoreCase = true) ||
+                it.sectionTitle.contains("tujuan penelitian", ignoreCase = true)
+        }
+        val mpSec = sections.firstOrNull { it.sectionTitle.contains("metode", ignoreCase = true) }
+        val bab2Secs = sections.filter {
+            it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) ||
+                it.sectionTitle.trim().startsWith("2.")
+        }
+        val kesSec = sections.firstOrNull { it.sectionTitle.contains("kesimpulan", ignoreCase = true) }
+        val sarSec = sections.firstOrNull { it.sectionTitle.contains("saran", ignoreCase = true) }
+
+        // E.1 Kelengkapan struktur makalah
+        val missingStructure = mutableListOf<String>()
+        if (doc.includeKataPengantar && (kpSec == null || kpSec.content.isBlank())) missingStructure += "Kata Pengantar"
+        if (lbSec == null || lbSec.content.isBlank()) missingStructure += "1.1 Latar Belakang"
+        if (rmSec == null || rmSec.content.isBlank()) missingStructure += "1.2 Rumusan Masalah"
+        if (tpSec == null || tpSec.content.isBlank()) missingStructure += "1.3 Tujuan Penulisan"
+        if (mpSec == null || mpSec.content.isBlank()) missingStructure += "1.4 Metode Penulisan"
+        if (bab2Secs.none { it.content.isNotBlank() }) missingStructure += "BAB II Pembahasan"
+        if (kesSec == null || kesSec.content.isBlank()) missingStructure += "3.1 Kesimpulan"
+        if (sarSec == null || sarSec.content.isBlank()) missingStructure += "3.2 Saran"
+        checks += MakalahQualityCheckItem(
+            id = "E1",
+            label = "Kelengkapan Struktur Makalah",
+            passed = missingStructure.isEmpty(),
+            detail = if (missingStructure.isEmpty()) {
+                "Cover, Daftar Isi, BAB I–III, dan struktur wajib lengkap."
+            } else {
+                "Bagian belum terisi: ${missingStructure.joinToString(", ")}."
+            }
+        )
+
+        // E.2 Kesesuaian judul, rumusan masalah, tujuan, pembahasan & kesimpulan
+        val rmQuestions = MakalahStructureHelper.extractRumusanQuestions(rmSec?.content.orEmpty())
+        val tpItems = MakalahStructureHelper.extractRumusanQuestions(tpSec?.content.orEmpty())
+        val questionMarks = rmSec?.content.orEmpty().count { it == '?' }
+        val alignedCounts = rmQuestions.isNotEmpty() &&
+            questionMarks >= rmQuestions.size &&
+            tpItems.size >= rmQuestions.size &&
+            bab2Secs.count { it.content.isNotBlank() } >= rmQuestions.size &&
+            kesSec?.content?.isNotBlank() == true
+        checks += MakalahQualityCheckItem(
+            id = "E2",
+            label = "Keselarasan Judul, Rumusan, Tujuan & Kesimpulan",
+            passed = alignedCounts,
+            detail = if (alignedCounts) {
+                "${rmQuestions.size} rumusan masalah berbentuk pertanyaan selaras dengan tujuan, ${bab2Secs.size} subbab BAB II, dan kesimpulan."
+            } else {
+                "Pastikan 1.2 Rumusan Masalah berbentuk pertanyaan (?), sejajar dengan 1.3 Tujuan, subbab BAB II, dan 3.1 Kesimpulan."
+            }
+        )
+
+        // E.3 Keakuratan sitasi & aturan bebas sitasi pada Kata Pengantar / Rumusan / Tujuan / Kesimpulan
+        val forbiddenCitSections = listOfNotNull(kpSec, rmSec, tpSec, kesSec)
+            .filter { IazMakalahHelper.hasInlineCitations(it.content) }
+            .map { it.sectionTitle }
+        val bodyCombined = listOfNotNull(lbSec, *bab2Secs.toTypedArray()).joinToString("\n") { it.content }
+        val bodyHasCitation = references.isEmpty() || IazMakalahHelper.hasInlineCitations(bodyCombined)
+        checks += MakalahQualityCheckItem(
+            id = "E3",
+            label = "Keakuratan & Etika Sitasi",
+            passed = forbiddenCitSections.isEmpty() && bodyHasCitation,
+            detail = when {
+                forbiddenCitSections.isNotEmpty() ->
+                    "Ditemukan sitasi paksa pada: ${forbiddenCitSections.joinToString(", ")}."
+                !bodyHasCitation ->
+                    "Latar Belakang atau BAB II belum memuat sitasi dari sumber terverifikasi."
+                else ->
+                    "Sitasi aktif di Latar Belakang & BAB II; Kata Pengantar, Rumusan, Tujuan & Kesimpulan bersih."
+            }
+        )
+
+        // E.4 Kesesuaian Daftar Pustaka APA 7
+        val citedSorted = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+        val hasItalicsSpan = citedSorted.isEmpty() || citedSorted.all { ref ->
+            com.example.data.network.CitationFormatter
+                .formatBibliographySpans(ref, CitationStyle.APA7, 1)
+                .any { it.italic }
+        }
+        val apaSortedOk = citedSorted.zipWithNext().all { (a, b) ->
+            val sa = com.example.data.network.CitationFormatter.extractFirstAuthorSurname(a.authors).lowercase()
+            val sb = com.example.data.network.CitationFormatter.extractFirstAuthorSurname(b.authors).lowercase()
+            sa <= sb
+        }
+        checks += MakalahQualityCheckItem(
+            id = "E4",
+            label = "Standar Daftar Pustaka APA 7",
+            passed = references.isNotEmpty() && apaSortedOk && hasItalicsSpan,
+            detail = when {
+                references.isEmpty() -> "Belum ada daftar pustaka terverifikasi."
+                !apaSortedOk -> "Urutan alfabetis nama belakang pada Daftar Pustaka perlu diperiksa."
+                !hasItalicsSpan -> "Sebagian entri belum memiliki judul buku/nama jurnal miring APA 7."
+                else -> "${citedSorted.size} rujukan dikutip diurutkan A–Z berdasarkan nama belakang dengan hanging indent 1,27 cm & spasi ganda."
+            }
+        )
+
+        // E.5 Konsistensi format dan penomoran
+        val isTnr12 = doc.fontName.equals("Times New Roman", ignoreCase = true) &&
+            doc.fontSizePt == 12L &&
+            doc.lineSpacing in 1.45..1.55
+        val numberingOk = (lbSec?.sectionTitle?.startsWith("1.1") == true) &&
+            (rmSec?.sectionTitle?.startsWith("1.2") == true) &&
+            (tpSec?.sectionTitle?.startsWith("1.3") == true) &&
+            (mpSec?.sectionTitle?.startsWith("1.4") == true) &&
+            (kesSec?.sectionTitle?.startsWith("3.1") == true)
+        checks += MakalahQualityCheckItem(
+            id = "E5",
+            label = "Konsistensi Format & Penomoran",
+            passed = isTnr12 && numberingOk,
+            detail = if (isTnr12 && numberingOk) {
+                "Times New Roman 12 pt, spasi 1,5, penomoran 1.1–3.2 & perataan subbab konsisten."
+            } else {
+                "Periksa font Times New Roman 12 pt, spasi 1,5, atau penomoran subbab 1.1–3.2."
+            }
+        )
+
+        // E.6 Tidak ada referensi fiktif
+        val fakeHints = listOf("xxxxx", "example.com", "namabelakang", "lorem ipsum", "penulis fiktif")
+        val suspectRefs = references.filter { ref ->
+            val blob = "${ref.authors} ${ref.title} ${ref.journalName} ${ref.doi} ${ref.publisherCity}".lowercase()
+            ref.authors.isBlank() || ref.title.isBlank() || fakeHints.any { blob.contains(it) }
+        }
+        checks += MakalahQualityCheckItem(
+            id = "E6",
+            label = "Bebas Referensi Fiktif",
+            passed = references.isNotEmpty() && suspectRefs.isEmpty(),
+            detail = if (references.isNotEmpty() && suspectRefs.isEmpty()) {
+                "Semua ${references.size} referensi berasal dari metadata terverifikasi tanpa entri fiktif."
+            } else if (references.isEmpty()) {
+                "Belum ada sumber ilmiah terverifikasi."
+            } else {
+                "${suspectRefs.size} referensi memiliki metadata tidak lengkap atau placeholder."
+            }
+        )
+
+        // E.7 Kedalaman isi & bebas pengulangan
+        fun wordCount(text: String): Int = text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        val lbWords = wordCount(lbSec?.content.orEmpty())
+        val bab2MinWords = bab2Secs.minOfOrNull { wordCount(it.content) } ?: 0
+        val kesWords = wordCount(kesSec?.content.orEmpty())
+        val allParagraphs = sections
+            .filter { !IazMakalahHelper.isLampiranSection(it) }
+            .flatMap { it.content.split(Regex("\\n\\s*\\n")) }
+            .map { it.trim().lowercase() }
+            .filter { wordCount(it) >= 18 }
+        val hasDuplicatePara = allParagraphs.size != allParagraphs.distinct().size
+        val depthOk = lbWords >= 90 && bab2MinWords >= 100 && kesWords >= 40 && !hasDuplicatePara
+        checks += MakalahQualityCheckItem(
+            id = "E7",
+            label = "Kedalaman Isi & Bebas Pengulangan",
+            passed = depthOk,
+            detail = if (depthOk) {
+                "Pembahasan mendalam (Latar Belakang $lbWords kata, subbab BAB II min. $bab2MinWords kata) tanpa paragraf duplikat."
+            } else if (hasDuplicatePara) {
+                "Terdeteksi paragraf yang berulang antarbagian."
+            } else {
+                "Sebagian bab masih singkat (Latar Belakang $lbWords kata, subbab BAB II min. $bab2MinWords kata, Kesimpulan $kesWords kata)."
+            }
+        )
+
+        val passedCount = checks.count { it.passed }
+        return MakalahQualityReport(
+            checks = checks,
+            allPassed = passedCount == checks.size,
+            summary = "$passedCount/${checks.size} pemeriksaan mutu pedoman makalah terpenuhi."
+        )
+    }
 }

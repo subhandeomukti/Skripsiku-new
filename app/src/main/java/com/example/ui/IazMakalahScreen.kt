@@ -103,6 +103,7 @@ fun IazMakalahScreen(
     var sourceFilter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
     var refCount by remember { mutableIntStateOf(8) }
     var reviewFirst by remember { mutableStateOf(false) }
+    var includeKataPengantar by remember { mutableStateOf(true) }
 
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = Color.White.copy(alpha = 0.08f),
@@ -132,7 +133,8 @@ fun IazMakalahScreen(
             campusName = IazMakalahHelper.AFFILIATION_DEFAULT,
             year = year.trim().ifBlank { IazMakalahHelper.DEFAULT_YEAR },
             campusTemplate = IazMakalahHelper.TEMPLATE_ID,
-            citationStyle = CitationStyle.APA7.name
+            citationStyle = CitationStyle.APA7.name,
+            includeKataPengantar = includeKataPengantar
         ),
         fallbackEmail = profile?.email.orEmpty()
     )
@@ -394,6 +396,13 @@ fun IazMakalahScreen(
                             label = { Text("Pilih Sumber Dulu", maxLines = 1) },
                             modifier = Modifier.height(48.dp)
                         )
+                        FilterChip(
+                            selected = includeKataPengantar,
+                            onClick = { includeKataPengantar = !includeKataPengantar },
+                            colors = chipColors,
+                            label = { Text("Kata Pengantar (Opsional)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("iaz_toggle_kata_pengantar")
+                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     val isTitleValid = title.trim().length >= 4
@@ -456,12 +465,12 @@ fun IazMakalahScreen(
                     Spacer(Modifier.height(6.dp))
                     val items = listOf(
                         "1. Halaman Sampul berlogo Institut Kiai Haji Abu Zairi",
-                        "2. Kata Pengantar (ttd Bondowoso, tanggal, nama & NIM)",
+                        "2. Kata Pengantar (opsional sesuai kebutuhan, ttd Bondowoso)",
                         "3. Daftar Isi pemimpin titik & nomor halaman otomatis",
                         "4. BAB I Pendahuluan (1.1–1.4)",
                         "5. BAB II Teks Utama / Pembahasan (2.1, 2.2, 2.3+)",
                         "6. BAB III Penutup (3.1 Kesimpulan tanpa bahasan baru, 3.2 Saran)",
-                        "7. Daftar Pustaka (APA 7, hanya rujukan yang dikutip)",
+                        "7. Daftar Pustaka (APA 7 alfabetis, hanging indent 1,27 cm, spasi ganda)",
                         "8. Lampiran (opsional, otomatis dihapus jika kosong)"
                     )
                     items.forEach { label ->

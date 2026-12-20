@@ -10,10 +10,14 @@ import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.example.data.model.AcademicDocument
+import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
+import com.example.data.network.BibSpan
 import com.example.data.network.CitationFormatter
 import java.io.File
 import java.io.FileOutputStream
@@ -73,6 +77,11 @@ object PdfExporter {
             textSize = doc.fontSizePt.toFloat().coerceIn(10f, 14f)
             typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         }
+        val bodyItalicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = doc.fontSizePt.toFloat().coerceIn(10f, 14f)
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        }
 
         var pageNum = 1
         var page = pdf.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageNum).create())
@@ -87,18 +96,26 @@ object PdfExporter {
             y = marginT
         }
 
-        fun drawWrapped(text: String, paint: Paint, indent: Float = 0f, extraAfter: Float = 8f) {
-            val lineH = paint.textSize * doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f)
+        fun drawWrapped(
+            text: String,
+            paint: Paint,
+            indent: Float = 0f,
+            hangingIndent: Float = 0f,
+            extraAfter: Float = 8f,
+            lineSpacingMult: Float = doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f)
+        ) {
+            val lineH = paint.textSize * lineSpacingMult
             val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
             if (words.isEmpty()) return
             var line = ""
             var first = true
             for (w in words) {
-                val avail = if (first) maxW - indent else maxW
+                val leftOff = if (first) indent else hangingIndent
+                val avail = (maxW - leftOff).coerceAtLeast(80f)
                 val cand = if (line.isEmpty()) w else "$line $w"
                 if (paint.measureText(cand) > avail && line.isNotEmpty()) {
                     if (y + lineH > PAGE_H - marginB) newPage()
-                    canvas.drawText(line, marginL + if (first) indent else 0f, y, paint)
+                    canvas.drawText(line, marginL + leftOff, y, paint)
                     y += lineH
                     line = w
                     first = false
@@ -107,11 +124,78 @@ object PdfExporter {
                 }
             }
             if (line.isNotEmpty()) {
+                val leftOff = if (first) indent else hangingIndent
                 if (y + lineH > PAGE_H - marginB) newPage()
-                canvas.drawText(line, marginL + if (first) indent else 0f, y, paint)
+                canvas.drawText(line, marginL + leftOff, y, paint)
                 y += lineH
             }
             y += extraAfter
+        }
+
+        val subOffset = 22.7f
+        val numberedSubRegex = Regex("^(\\d+\\.\\d+(?:\\.\\d+)*)\\.?\\s+(.+)$")
+
+        fun drawSubheading(text: String) {
+            val m = numberedSubRegex.find(text.trim())
+            if (m != null) {
+                val lineH = headingPaint.textSize * doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f)
+                if (y + lineH > PAGE_H - marginB) newPage()
+                canvas.drawText(m.groupValues[1], marginL, y, headingPaint)
+                drawWrapped(m.groupValues[2], headingPaint, indent = subOffset, hangingIndent = subOffset, extraAfter = 6f)
+            } else {
+                drawWrapped(text, headingPaint, indent = 0f, extraAfter = 6f)
+            }
+        }
+
+        fun drawBibSpans(spans: List<BibSpan>, isApa7: Boolean) {
+            val hangingIndent = 36f
+            val stepH = bodyPaint.textSize * (if (isApa7) 2.0f else doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f))
+            data class Chunk(val text: String, val italic: Boolean)
+            val chunks = mutableListOf<Chunk>()
+            spans.forEach { sp ->
+                Regex("\\S+|\\s+").findAll(sp.text).map { it.value }.forEach { part ->
+                    if (part.isNotEmpty()) chunks += Chunk(part, sp.italic)
+                }
+            }
+            val lines = mutableListOf<List<Chunk>>()
+            var cur = mutableListOf<Chunk>()
+            var curW = 0f
+            var lineIdx = 0
+            for (ch in chunks) {
+                val p = if (ch.italic) bodyItalicPaint else bodyPaint
+                val w = p.measureText(ch.text)
+                val avail = (maxW - if (lineIdx == 0) 0f else hangingIndent).coerceAtLeast(80f)
+                if (ch.text.isBlank()) {
+                    if (cur.isNotEmpty()) {
+                        cur += ch
+                        curW += w
+                    }
+                } else if (curW + w > avail && cur.isNotEmpty()) {
+                    while (cur.isNotEmpty() && cur.last().text.isBlank()) cur.removeAt(cur.lastIndex)
+                    lines += cur
+                    cur = mutableListOf(ch)
+                    curW = w
+                    lineIdx++
+                } else {
+                    cur += ch
+                    curW += w
+                }
+            }
+            if (cur.isNotEmpty()) {
+                while (cur.isNotEmpty() && cur.last().text.isBlank()) cur.removeAt(cur.lastIndex)
+                if (cur.isNotEmpty()) lines += cur
+            }
+            lines.forEachIndexed { idx, lineChunks ->
+                if (y + stepH > PAGE_H - marginB) newPage()
+                var cx = marginL + if (idx == 0) 0f else hangingIndent
+                lineChunks.forEach { ch ->
+                    val p = if (ch.italic) bodyItalicPaint else bodyPaint
+                    canvas.drawText(ch.text, cx, y, p)
+                    cx += p.measureText(ch.text)
+                }
+                y += stepH
+            }
+            if (!isApa7) y += 6f
         }
 
         val tblHeaderBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -242,12 +326,23 @@ object PdfExporter {
                 y += 20f
             }
 
+        val finalRefs = if (doc.parsedDocType == DocumentType.MAKALAH) {
+            BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+        } else references
+
         newPage()
         if (doc.parsedDocType != DocumentType.JURNAL) {
-            val frontSections = sections.filter { it.chapterGroup.equals("AWAL", ignoreCase = true) }
-            val bodySections = sections.filterNot { it.chapterGroup.equals("AWAL", ignoreCase = true) }
+            val isMakalah = doc.parsedDocType == DocumentType.MAKALAH
+            val frontSections = sections.filter {
+                it.chapterGroup.equals("AWAL", ignoreCase = true) &&
+                    !(it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) && !doc.includeKataPengantar)
+            }
+            val bodySections = sections.filterNot {
+                it.chapterGroup.equals("AWAL", ignoreCase = true) ||
+                    (IazMakalahHelper.isLampiranSection(it) && it.content.isBlank())
+            }
 
-            // 1. Kata Pengantar (dan Abstrak jika Skripsi)
+            // 1. Kata Pengantar (opsional) & Abstrak jika Skripsi
             frontSections.forEachIndexed { idx, sec ->
                 if (idx > 0) newPage()
                 val isKataPengantar = sec.sectionTitle.contains("Kata Pengantar", ignoreCase = true)
@@ -257,10 +352,10 @@ object PdfExporter {
                     val parts = MakalahStructureHelper.splitKataPengantar(sec.content, doc.authorName, doc.nim)
                     AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { b ->
                         when (b) {
-                            is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
-                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                            is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
+                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
                             is AcademicBlock.Table -> drawAcademicTable(b)
-                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
                         }
                     }
                     val rightBody = Paint(bodyPaint).apply { textAlign = Paint.Align.RIGHT }
@@ -278,10 +373,10 @@ object PdfExporter {
                 } else {
                     AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
                         when (b) {
-                            is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
-                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                            is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
+                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
                             is AcademicBlock.Table -> drawAcademicTable(b)
-                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
                         }
                     }
                 }
@@ -291,11 +386,11 @@ object PdfExporter {
             if (frontSections.isNotEmpty()) newPage()
             canvas.drawText("DAFTAR ISI", PAGE_W / 2f, y, titlePaint)
             y += 24f
-            MakalahStructureHelper.buildTocEntries(sections, references.isNotEmpty()).forEach { (label, isMajor) ->
+            MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar).forEach { (label, isMajor) ->
                 if (isMajor) {
                     drawWrapped(label, headingPaint, indent = 0f, extraAfter = 3f)
                 } else {
-                    drawWrapped(label, bodyPaint, indent = 18f, extraAfter = 3f)
+                    drawWrapped(label, bodyPaint, indent = 18f, hangingIndent = 18f, extraAfter = 3f)
                 }
             }
 
@@ -308,13 +403,25 @@ object PdfExporter {
                     y += 24f
                     lastChapter = sec.chapterGroup
                 }
-                drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
+                if (isMakalah) {
+                    drawSubheading(sec.sectionTitle.trimEnd('.'))
+                } else {
+                    drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
+                }
                 AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
                     when (b) {
-                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
-                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Subheading -> if (isMakalah) drawSubheading(b.text.trimEnd('.')) else drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
+                        is AcademicBlock.ListItem -> if (isMakalah) {
+                            drawWrapped("${b.marker} ${b.text}", bodyPaint, indent = subOffset, hangingIndent = subOffset + 16f, extraAfter = 4f)
+                        } else {
+                            drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
+                        }
                         is AcademicBlock.Table -> drawAcademicTable(b)
-                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                        is AcademicBlock.Paragraph -> if (isMakalah) {
+                            drawWrapped(b.text, bodyPaint, indent = subOffset, hangingIndent = subOffset, extraAfter = 8f)
+                        } else {
+                            drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                        }
                     }
                 }
                 y += 8f
@@ -324,26 +431,24 @@ object PdfExporter {
                 drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
                 AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
                     when (b) {
-                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, 6f)
-                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, 4f)
+                        is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
+                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
                         is AcademicBlock.Table -> drawAcademicTable(b)
-                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, 8f)
+                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
                     }
                 }
                 y += 8f
             }
         }
 
-        if (references.isNotEmpty()) {
+        if (finalRefs.isNotEmpty()) {
             newPage()
             canvas.drawText("DAFTAR PUSTAKA", PAGE_W / 2f, y, titlePaint)
             y += 26f
-            references.forEachIndexed { idx, ref ->
-                drawWrapped(
-                    CitationFormatter.formatBibliography(ref, doc.parsedCitationStyle, idx + 1),
-                    bodyPaint,
-                    indent = 0f,
-                    extraAfter = 8f
+            finalRefs.forEachIndexed { idx, ref ->
+                drawBibSpans(
+                    CitationFormatter.formatBibliographySpans(ref, doc.parsedCitationStyle, idx + 1),
+                    isApa7 = doc.parsedCitationStyle == CitationStyle.APA7
                 )
             }
         }

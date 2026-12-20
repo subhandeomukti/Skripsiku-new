@@ -119,18 +119,31 @@ fun DocumentSetupScreen(
     var campusName by remember {
         mutableStateOf(
             existingDoc?.campusName?.ifBlank {
-                if (docType == DocumentType.JURNAL) BaitulHikmahJournalHelper.AFFILIATION_DEFAULT else ""
-            } ?: if (docType == DocumentType.JURNAL) BaitulHikmahJournalHelper.AFFILIATION_DEFAULT else ""
+                when (docType) {
+                    DocumentType.JURNAL -> BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+                    DocumentType.MAKALAH -> IazMakalahHelper.AFFILIATION_DEFAULT
+                    else -> ""
+                }
+            } ?: when (docType) {
+                DocumentType.JURNAL -> BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+                DocumentType.MAKALAH -> IazMakalahHelper.AFFILIATION_DEFAULT
+                else -> ""
+            }
         )
     }
     var year by remember { mutableStateOf(existingDoc?.year.orEmpty().ifBlank { "2026" }) }
     var campusTemplate by remember {
         mutableStateOf(
             existingDoc?.campusTemplate.orEmpty().ifBlank {
-                if (docType == DocumentType.JURNAL) BaitulHikmahJournalHelper.TEMPLATE_ID else "SN-Dikti"
+                when (docType) {
+                    DocumentType.JURNAL -> BaitulHikmahJournalHelper.TEMPLATE_ID
+                    DocumentType.MAKALAH -> IazMakalahHelper.TEMPLATE_ID
+                    else -> "SN-Dikti"
+                }
             }
         )
     }
+    var includeKataPengantar by remember { mutableStateOf(existingDoc?.includeKataPengantar ?: true) }
     var logoPosition by remember { mutableStateOf(existingDoc?.parsedLogoPosition ?: LogoPosition.ABOVE_TITLE) }
     var logoSizeCm by remember { mutableDoubleStateOf(existingDoc?.logoSizeCm ?: 3.0) }
     var logoLocalPath by remember { mutableStateOf(existingDoc?.logoLocalPath.orEmpty()) }
@@ -249,13 +262,26 @@ fun DocumentSetupScreen(
                                     color = Color(0xFF0B6B2E)
                                 )
                                 Text(
-                                    text = "Cover berlogo resmi, Kata Pengantar (ttd Bondowoso), Daftar Isi, BAB I-III, Daftar Pustaka APA 7 & Lampiran opsional.",
+                                    text = "Cover berlogo resmi, Kata Pengantar (opsional, ttd Bondowoso), Daftar Isi, BAB I-III, Daftar Pustaka APA 7 & Lampiran opsional.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.Black
                                 )
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    FilterChip(
+                        selected = includeKataPengantar,
+                        onClick = { includeKataPengantar = !includeKataPengantar },
+                        label = {
+                            Text(
+                                if (includeKataPengantar) "Sertakan Kata Pengantar (Opsional: Aktif)"
+                                else "Tanpa Kata Pengantar (Langsung Daftar Isi)",
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.height(48.dp).testTag("toggle_kata_pengantar_setup")
+                    )
                 }
             }
         }
@@ -730,6 +756,7 @@ fun DocumentSetupScreen(
                                 campusName = campusName,
                                 year = year,
                                 campusTemplate = preset.id,
+                                includeKataPengantar = includeKataPengantar,
                                 logoPosition = logoPosition.name,
                                 logoSizeCm = logoSizeCm,
                                 logoLocalPath = logoLocalPath,
@@ -746,12 +773,15 @@ fun DocumentSetupScreen(
                                 targetWords = existingDoc?.targetWords ?: DefaultTemplates.defaultTargetWords(docType)
                             )
                             val doc = when {
+                                docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
+                                    IazMakalahHelper.enforceDefaults(rawDoc, authorEmail)
                                 docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
                                     AbdiUnisapJournalHelper.enforceDefaults(rawDoc, authorEmail)
                                 docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate) ->
                                     IchesJournalHelper.enforceDefaults(rawDoc, authorEmail)
-                                else ->
+                                docType == DocumentType.JURNAL ->
                                     BaitulHikmahJournalHelper.enforceDefaults(rawDoc, authorEmail)
+                                else -> rawDoc
                             }
                             onSubmit(doc)
                         },

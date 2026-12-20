@@ -1,0 +1,351 @@
+package com.example
+
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.AcademicDocument
+import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationStyle
+import com.example.data.model.DefaultTemplates
+import com.example.data.model.DocumentSection
+import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
+import com.example.data.model.MakalahQualityChecker
+import com.example.data.model.MakalahStructureHelper
+import com.example.data.model.ReferenceItem
+import com.example.data.network.CitationFormatter
+import com.example.export.HtmlShareExporter
+import com.example.export.IazMakalahDocxBuilder
+import com.example.export.IazMakalahPdfRenderer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.zip.ZipFile
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MakalahPedomanTest {
+
+    private fun sampleDoc(includeKataPengantar: Boolean = true): AcademicDocument =
+        IazMakalahHelper.enforceDefaults(
+            AcademicDocument(
+                id = "doc_iaz_test",
+                docType = DocumentType.MAKALAH.name,
+                title = "Peran Ekonomi Syariah dalam Pemberdayaan UMKM Lokal",
+                courseName = "Ekonomi Syariah Kontemporer",
+                lecturerName = "Dr. Ahmad Fauzi, M.E.I.",
+                authorName = "Siti Nurhaliza",
+                nim = "20230101045",
+                studyProgram = "Ekonomi Syariah",
+                campusName = IazMakalahHelper.AFFILIATION_DEFAULT,
+                year = "2026",
+                campusTemplate = IazMakalahHelper.TEMPLATE_ID,
+                includeKataPengantar = includeKataPengantar,
+                citationStyle = CitationStyle.APA7.name
+            )
+        )
+
+    private fun longParagraph(base: String, targetWords: Int): String {
+        val seed = "$base Pembahasan ini menguraikan keterkaitan konsep teoretis dengan praktik pemberdayaan usaha mikro di tingkat lokal secara sistematis dan terstruktur agar mahasiswa memahami konteks empiris maupun normatifnya."
+        val words = seed.split(Regex("\\s+")).toMutableList()
+        var step = 1
+        while (words.size < targetWords) {
+            words += "Uraian lanjutan ke-$step menegaskan konsistensi analisis akademik terhadap indikator pertumbuhan berkelanjutan.".split(" ")
+            step++
+        }
+        return words.joinToString(" ")
+    }
+
+    private fun sampleSections(): List<DocumentSection> = listOf(
+        DocumentSection(
+            id = "s0",
+            chapterGroup = "AWAL",
+            sectionTitle = "Kata Pengantar",
+            content = "Puji syukur ke hadirat Tuhan Yang Maha Esa atas terselesaikannya makalah ini.\n\nPenulis mengucapkan terima kasih kepada dosen pengampu dan civitas Institut KH. Abu Zairi.\n\nBondowoso, 20 Desember 2026\nPenulis\n\nSiti Nurhaliza\nNIM 20230101045",
+            orderIndex = 0
+        ),
+        DocumentSection(
+            id = "s1",
+            chapterGroup = IazMakalahHelper.BAB_I_GROUP,
+            sectionTitle = "1.1 Latar Belakang",
+            content = longParagraph(
+                "Ekonomi syariah berperan strategis dalam penguatan usaha mikro, kecil, dan menengah di Indonesia (Rahman & Wijaya, 2024). Prinsip pembiayaan berkeadilan juga mendorong inklusi keuangan syariah bagi pelaku usaha lokal (Zainuddin, 2023).",
+                105
+            ),
+            orderIndex = 1
+        ),
+        DocumentSection(
+            id = "s2",
+            chapterGroup = IazMakalahHelper.BAB_I_GROUP,
+            sectionTitle = "1.2 Rumusan Masalah",
+            content = "1. Bagaimana peran prinsip ekonomi syariah dalam pemberdayaan UMKM lokal?\n2. Kendala apa saja yang dihadapi pelaku UMKM dalam mengakses pembiayaan syariah?",
+            orderIndex = 2
+        ),
+        DocumentSection(
+            id = "s3",
+            chapterGroup = IazMakalahHelper.BAB_I_GROUP,
+            sectionTitle = "1.3 Tujuan Penulisan",
+            content = "1. Menjelaskan peran prinsip ekonomi syariah dalam pemberdayaan UMKM lokal.\n2. Menguraikan kendala pelaku UMKM dalam mengakses pembiayaan syariah.",
+            orderIndex = 3
+        ),
+        DocumentSection(
+            id = "s4",
+            chapterGroup = IazMakalahHelper.BAB_I_GROUP,
+            sectionTitle = "1.4 Metode Penulisan",
+            content = "Makalah ini menggunakan metode studi kepustakaan dengan menelaah artikel jurnal ilmiah dan buku ekonomi syariah yang terverifikasi.",
+            orderIndex = 4
+        ),
+        DocumentSection(
+            id = "s5",
+            chapterGroup = IazMakalahHelper.BAB_II_GROUP,
+            sectionTitle = "2.1 Peran Prinsip Ekonomi Syariah dalam Pemberdayaan UMKM",
+            content = longParagraph(
+                "Pembiayaan berbasis bagi hasil mengurangi beban bunga tetap bagi usaha rintisan (Rahman & Wijaya, 2024).",
+                115
+            ),
+            orderIndex = 5
+        ),
+        DocumentSection(
+            id = "s6",
+            chapterGroup = IazMakalahHelper.BAB_II_GROUP,
+            sectionTitle = "2.2 Kendala Akses Pembiayaan Syariah bagi Pelaku UMKM",
+            content = longParagraph(
+                "Literasi akad syariah yang masih terbatas membuat sebagian pelaku usaha belum optimal memanfaatkan lembaga keuangan syariah (Zainuddin, 2023).",
+                115
+            ),
+            orderIndex = 6
+        ),
+        DocumentSection(
+            id = "s7",
+            chapterGroup = IazMakalahHelper.BAB_III_GROUP,
+            sectionTitle = "3.1 Kesimpulan",
+            content = longParagraph(
+                "Prinsip ekonomi syariah mendorong pemberdayaan UMKM melalui skema pembiayaan adil tanpa bunga, sedangkan kendala utama terletak pada literasi akad dan akses pendampingan usaha.",
+                48
+            ),
+            orderIndex = 7
+        ),
+        DocumentSection(
+            id = "s8",
+            chapterGroup = IazMakalahHelper.BAB_III_GROUP,
+            sectionTitle = "3.2 Saran",
+            content = "1. Lembaga keuangan syariah perlu memperluas pendampingan literasi akad bagi pelaku UMKM.\n2. Mahasiswa dapat melakukan kajian lapangan lanjutan untuk mengukur dampak jangka panjang.",
+            orderIndex = 8
+        ),
+        DocumentSection(
+            id = "s9",
+            chapterGroup = IazMakalahHelper.LAMPIRAN_GROUP,
+            sectionTitle = "Lampiran",
+            content = "",
+            orderIndex = 9
+        )
+    )
+
+    private fun sampleReferences(): List<ReferenceItem> = listOf(
+        ReferenceItem(
+            id = "r_z",
+            title = "Literasi Keuangan Syariah untuk Usaha Mikro",
+            authors = "Zainuddin, Ahmad",
+            year = "2023",
+            journalName = "Jurnal Ekonomi Islam Nusantara",
+            volume = "8",
+            issue = "2",
+            pages = "101-118",
+            doi = "10.1234/jein.2023.82"
+        ),
+        ReferenceItem(
+            id = "r_r",
+            title = "Dasar-Dasar Ekonomi Syariah",
+            authors = "Budi Rahman & Citra Wijaya",
+            year = "2024",
+            journalName = "Pustaka Ekonomi",
+            publisherCity = "Jakarta"
+        ),
+        ReferenceItem(
+            id = "r_uncited",
+            title = "Artikel Tidak Dikutip Dalam Teks",
+            authors = "Andi Pratama",
+            year = "2022",
+            journalName = "Jurnal Lain",
+            volume = "3",
+            pages = "1-10"
+        )
+    )
+
+    @Test
+    fun logoProviderDecodesValidPngBytesAndBitmap() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val bytes = IazMakalahLogoProvider.loadPngBytes(context)
+        assertNotNull("Logo bytes must decode cleanly without Base64 errors", bytes)
+        assertTrue("PNG signature header must match", bytes.size > 100 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte())
+
+        val bitmap = IazMakalahLogoProvider.loadBitmap(context)
+        assertNotNull("Logo bitmap must decode cleanly", bitmap)
+        assertTrue("Logo dimensions must be positive", bitmap!!.width > 0 && bitmap.height > 0)
+    }
+
+    @Test
+    fun sanitizeSectionStripsForcedCitationsWhilePreservingSignatureDate() {
+        val kpRaw = "Puji syukur atas nikmat-Nya sehingga makalah ini selesai (Rahman, 2024). Terima kasih kepada dosen (Zainuddin, 2023).\n\nBondowoso, 20 Desember 2026\nPenulis\n\nSiti\nNIM 123"
+        val kpClean = IazMakalahHelper.sanitizeSectionForPedoman("Kata Pengantar", kpRaw)
+        assertFalse(IazMakalahHelper.hasInlineCitations(kpClean))
+        assertTrue(kpClean.contains("Bondowoso, 20 Desember 2026"))
+
+        val rmRaw = "1. Bagaimana dampak ekonomi syariah (Rahman, 2024)?\n2. Apa hambatannya [1]?"
+        val rmClean = IazMakalahHelper.sanitizeSectionForPedoman("1.2 Rumusan Masalah", rmRaw)
+        assertFalse(IazMakalahHelper.hasInlineCitations(rmClean))
+        assertTrue(rmClean.contains("Bagaimana dampak ekonomi syariah?"))
+        assertTrue(rmClean.contains("Apa hambatannya?"))
+    }
+
+    @Test
+    fun optionalKataPengantarAndLampiranAreRespectedInTemplatesAndToc() {
+        val sectionsWithKp = DefaultTemplates.sectionsForDocument(
+            docType = DocumentType.MAKALAH,
+            campusTemplate = IazMakalahHelper.TEMPLATE_ID,
+            includeKataPengantar = true
+        )
+        val sectionsWithoutKp = DefaultTemplates.sectionsForDocument(
+            docType = DocumentType.MAKALAH,
+            campusTemplate = IazMakalahHelper.TEMPLATE_ID,
+            includeKataPengantar = false
+        )
+        assertTrue(sectionsWithKp.any { it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) })
+        assertFalse(sectionsWithoutKp.any { it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) })
+
+        val toc = MakalahStructureHelper.buildTocEntries(sampleSections(), hasReferences = true, includeKataPengantar = false)
+        assertFalse(toc.any { it.first.contains("KATA PENGANTAR") })
+        assertFalse(toc.any { it.first.contains("LAMPIRAN") })
+        assertTrue(toc.any { it.first == "DAFTAR PUSTAKA" })
+    }
+
+    @Test
+    fun apa7BibliographyFiltersUncitedSortsAlphabeticallyAndItalicizesTitles() {
+        val filtered = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sampleSections(), sampleReferences())
+        assertEquals(2, filtered.size)
+        // Rahman comes before Zainuddin alphabetically
+        assertEquals("r_r", filtered[0].id)
+        assertEquals("r_z", filtered[1].id)
+
+        val bookSpans = CitationFormatter.formatBibliographySpans(filtered[0], CitationStyle.APA7, 1)
+        assertTrue(bookSpans.any { it.italic && it.text.contains("Dasar-Dasar Ekonomi Syariah") })
+
+        val journalSpans = CitationFormatter.formatBibliographySpans(filtered[1], CitationStyle.APA7, 2)
+        assertTrue(journalSpans.any { it.italic && it.text.contains("Jurnal Ekonomi Islam Nusantara") })
+        assertTrue(journalSpans.any { it.italic && it.text == "8" })
+    }
+
+    @Test
+    fun iazMakalahDocxContainsRequiredPedomanFormattingAndXmlParts() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val outWithKp = File(context.cacheDir, "test_iaz_with_kp.docx")
+        val doc = sampleDoc(includeKataPengantar = true)
+        val sections = sampleSections()
+        val refs = sampleReferences()
+
+        IazMakalahDocxBuilder.build(context, outWithKp, doc, sections, refs)
+        assertTrue(outWithKp.exists() && outWithKp.length() > 1000L)
+
+        ZipFile(outWithKp).use { zip ->
+            assertNotNull("Logo PNG must be packaged in DOCX", zip.getEntry("word/media/iaz_logo.png"))
+            val docXml = zip.getInputStream(zip.getEntry("word/document.xml")).bufferedReader().readText()
+            val stylesXml = zip.getInputStream(zip.getEntry("word/styles.xml")).bufferedReader().readText()
+
+            assertTrue(stylesXml.contains("""w:styleId="Heading1""""))
+            assertTrue(stylesXml.contains("""w:styleId="Heading2""""))
+            assertTrue(docXml.contains("KATA PENGANTAR"))
+            assertTrue(docXml.contains("DAFTAR PUSTAKA"))
+            assertFalse(docXml.contains("DAFTAR RUJUKAN"))
+            assertTrue("Subchapter body indent 454 twips (~0.8 cm) expected", docXml.contains("""w:left="454""""))
+            assertTrue("APA 7 1.27cm hanging indent (720 twips) expected", docXml.contains("""w:left="720" w:hanging="720""""))
+            assertTrue("APA 7 double line spacing (480) expected", docXml.contains("""w:line="480""""))
+            assertTrue("Italicized APA 7 title/journal expected", docXml.contains("<w:i/>"))
+            assertFalse("Uncited reference must not appear", docXml.contains("Artikel Tidak Dikutip Dalam Teks"))
+        }
+
+        val outWithoutKp = File(context.cacheDir, "test_iaz_no_kp.docx")
+        IazMakalahDocxBuilder.build(context, outWithoutKp, sampleDoc(includeKataPengantar = false), sections, refs)
+        ZipFile(outWithoutKp).use { zip ->
+            val docXml = zip.getInputStream(zip.getEntry("word/document.xml")).bufferedReader().readText()
+            assertFalse("Optional Kata Pengantar should be omitted when disabled", docXml.contains("KATA PENGANTAR"))
+        }
+    }
+
+    @Test
+    fun iazMakalahHtmlExporterProducesOutputsWithPedomanRules() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val doc = sampleDoc(includeKataPengantar = false)
+        val sections = sampleSections()
+        val refs = sampleReferences()
+
+        val htmlFile = HtmlShareExporter.export(context, doc, sections, refs)
+        val html = htmlFile.readText()
+        assertFalse(html.contains("KATA PENGANTAR"))
+        assertTrue(html.contains("DAFTAR PUSTAKA"))
+        assertTrue(html.contains("margin:0 0 8px 0.8cm"))
+        assertTrue(html.contains("text-indent:-1.27cm"))
+        assertTrue(html.contains("line-height:2.0"))
+        assertTrue(html.contains("<em>Jurnal Ekonomi Islam Nusantara</em>"))
+        assertFalse(html.contains("Artikel Tidak Dikutip Dalam Teks"))
+    }
+
+    @Test
+    @Config(sdk = [34], shadows = [ShadowTestPdfDocument::class])
+    fun iazMakalahPdfRendererExportsNonEmptyPdfFile() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val doc = sampleDoc(includeKataPengantar = true)
+        val sections = sampleSections()
+        val refs = sampleReferences()
+
+        val pdfFile = File(context.cacheDir, "test_iaz.pdf")
+        IazMakalahPdfRenderer.export(context, pdfFile, doc, sections, refs)
+        assertTrue(pdfFile.exists() && pdfFile.length() > 10L)
+        assertTrue(pdfFile.readText().startsWith("%PDF-1.4"))
+    }
+
+    @org.robolectric.annotation.Implements(android.graphics.pdf.PdfDocument::class)
+    class ShadowTestPdfDocument {
+        private var pageCount = 0
+
+        @org.robolectric.annotation.Implementation
+        fun startPage(pageInfo: android.graphics.pdf.PdfDocument.PageInfo?): android.graphics.pdf.PdfDocument.Page {
+            pageCount++
+            val canvas = android.graphics.Canvas()
+            return org.robolectric.util.ReflectionHelpers.callConstructor(
+                android.graphics.pdf.PdfDocument.Page::class.java,
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.graphics.Canvas::class.java, canvas),
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.graphics.pdf.PdfDocument.PageInfo::class.java, pageInfo)
+            )
+        }
+
+        @org.robolectric.annotation.Implementation
+        fun finishPage(page: android.graphics.pdf.PdfDocument.Page?) {}
+
+        @org.robolectric.annotation.Implementation
+        fun writeTo(out: java.io.OutputStream) {
+            out.write("%PDF-1.4\n% Robolectric test pages=$pageCount\n%%EOF\n".toByteArray())
+        }
+
+        @org.robolectric.annotation.Implementation
+        fun close() {}
+    }
+
+    @Test
+    fun makalahQualityCheckerAuditsAllSevenRulesAccurately() {
+        val passReport = MakalahQualityChecker.audit(sampleDoc(), sampleSections(), sampleReferences())
+        assertTrue("Compliant makalah should pass all 7 rules: ${passReport.summary}", passReport.allPassed)
+
+        val brokenSections = sampleSections().map { sec ->
+            if (sec.sectionTitle.startsWith("1.2")) sec.copy(content = "1. Apa dampaknya (Rahman, 2024)?")
+            else sec
+        }
+        val failReport = MakalahQualityChecker.audit(sampleDoc(), brokenSections, sampleReferences())
+        assertFalse("Forced citation in Rumusan Masalah must fail quality check", failReport.allPassed)
+        assertFalse(failReport.checks.first { it.id == "E3" }.passed)
+    }
+}

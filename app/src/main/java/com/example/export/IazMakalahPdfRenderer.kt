@@ -98,6 +98,11 @@ object IazMakalahPdfRenderer {
             textSize = 11.5f
             typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         }
+        val bodyItalicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 11.5f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+        }
         val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 10.5f
@@ -202,6 +207,86 @@ object IazMakalahPdfRenderer {
                 y += stepH
             }
             y += extraAfter
+        }
+
+        val subOffset = 22.7f // ~0.8 cm sejajar huruf pertama judul subbab
+        val numberedSubRegex = Regex("^(\\d+\\.\\d+(?:\\.\\d+)*)\\.?\\s+(.+)$")
+
+        fun drawSubheading(text: String) {
+            val m = numberedSubRegex.find(text.trim())
+            if (m != null) {
+                if (y + lineH > PAGE_H - marginB) newPage()
+                canvas.drawText(m.groupValues[1], marginL, y, headingPaint)
+                drawJustifiedOrLeft(
+                    m.groupValues[2],
+                    headingPaint,
+                    firstIndent = subOffset,
+                    hangingIndent = subOffset,
+                    stepH = lineH,
+                    extraAfter = 4f,
+                    justify = false
+                )
+            } else {
+                drawJustifiedOrLeft(text, headingPaint, justify = false, extraAfter = 4f)
+            }
+        }
+
+        fun drawBibSpans(
+            spans: List<com.example.data.network.BibSpan>,
+            hangingIndent: Float = 36f, // 1,27 cm
+            stepH: Float = 24f // spasi ganda
+        ) {
+            data class Chunk(val text: String, val italic: Boolean)
+            val chunks = mutableListOf<Chunk>()
+            spans.forEach { sp ->
+                val parts = Regex("\\S+|\\s+").findAll(sp.text).map { it.value }
+                parts.forEach { part ->
+                    if (part.isNotEmpty()) chunks += Chunk(part, sp.italic)
+                }
+            }
+            val lines = mutableListOf<List<Chunk>>()
+            var currentLine = mutableListOf<Chunk>()
+            var currentW = 0f
+            var lineIdx = 0
+            for (ch in chunks) {
+                val p = if (ch.italic) bodyItalicPaint else bodyPaint
+                val w = p.measureText(ch.text)
+                val leftOff = if (lineIdx == 0) 0f else hangingIndent
+                val avail = (maxW - leftOff).coerceAtLeast(80f)
+                if (ch.text.isBlank()) {
+                    if (currentLine.isNotEmpty()) {
+                        currentLine += ch
+                        currentW += w
+                    }
+                } else if (currentW + w > avail && currentLine.isNotEmpty()) {
+                    while (currentLine.isNotEmpty() && currentLine.last().text.isBlank()) {
+                        currentLine.removeAt(currentLine.lastIndex)
+                    }
+                    lines += currentLine
+                    currentLine = mutableListOf(ch)
+                    currentW = w
+                    lineIdx++
+                } else {
+                    currentLine += ch
+                    currentW += w
+                }
+            }
+            if (currentLine.isNotEmpty()) {
+                while (currentLine.isNotEmpty() && currentLine.last().text.isBlank()) {
+                    currentLine.removeAt(currentLine.lastIndex)
+                }
+                if (currentLine.isNotEmpty()) lines += currentLine
+            }
+            lines.forEachIndexed { idx, lineChunks ->
+                if (y + stepH > PAGE_H - marginB) newPage()
+                var cx = marginL + if (idx == 0) 0f else hangingIndent
+                lineChunks.forEach { ch ->
+                    val p = if (ch.italic) bodyItalicPaint else bodyPaint
+                    canvas.drawText(ch.text, cx, y, p)
+                    cx += p.measureText(ch.text)
+                }
+                y += stepH
+            }
         }
 
         val tblHeaderBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(241, 245, 249); style = Paint.Style.FILL }
@@ -315,42 +400,45 @@ object IazMakalahPdfRenderer {
         y += 20f
         canvas.drawText(doc.year.ifBlank { IazMakalahHelper.DEFAULT_YEAR }, PAGE_W / 2f, y, coverBoldPaint)
 
-        // ============ PAGE 2: KATA PENGANTAR ============
+        // ============ PAGE 2: KATA PENGANTAR (OPSIONAL) ============
         val kataPengantarSec = sections.firstOrNull {
             it.sectionTitle.contains("kata pengantar", ignoreCase = true)
         }
-        newPage()
-        computedPages["KATA_PENGANTAR"] = pageNum
-        canvas.drawText("KATA PENGANTAR", PAGE_W / 2f, y, chapterPaint)
-        y += 28f
-        val kpParts = IazMakalahHelper.splitKataPengantar(
-            kataPengantarSec?.content.orEmpty(),
-            doc.authorName,
-            doc.nim
-        )
-        val kpBody = kpParts.bodyParagraphs.ifBlank {
-            "Puji syukur ke hadirat Tuhan Yang Maha Esa atas rahmat dan hidayah-Nya sehingga makalah ini dapat diselesaikan. Ucapan terima kasih disampaikan kepada dosen pengampu serta semua pihak yang telah membantu penyusunan makalah ini."
-        }
-        AcademicTextFormatter.parseBlocks(kpBody).forEach { b ->
-            when (b) {
-                is AcademicBlock.Subheading -> drawJustifiedOrLeft(b.text, headingPaint, justify = false, extraAfter = 4f)
-                is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, hangingIndent = 18f, extraAfter = 3f)
-                is AcademicBlock.Table -> drawTable(b)
-                is AcademicBlock.Paragraph -> drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = 26f, extraAfter = 8f)
+        val showKataPengantar = doc.includeKataPengantar && (kataPengantarSec != null || sections.isEmpty())
+        if (showKataPengantar) {
+            newPage()
+            computedPages["KATA_PENGANTAR"] = pageNum
+            canvas.drawText("KATA PENGANTAR", PAGE_W / 2f, y, chapterPaint)
+            y += 28f
+            val kpParts = IazMakalahHelper.splitKataPengantar(
+                kataPengantarSec?.content.orEmpty(),
+                doc.authorName,
+                doc.nim
+            )
+            val kpBody = kpParts.bodyParagraphs.ifBlank {
+                "Puji syukur ke hadirat Tuhan Yang Maha Esa atas rahmat dan hidayah-Nya sehingga makalah ini dapat diselesaikan. Ucapan terima kasih disampaikan kepada dosen pengampu serta semua pihak yang telah membantu penyusunan makalah ini."
             }
-        }
-        val rightEdge = PAGE_W - marginR
-        val rightSub = Paint(bodyPaint).apply { textAlign = Paint.Align.RIGHT }
-        y += 24f
-        if (y + 110f > PAGE_H - marginB) newPage()
-        canvas.drawText(kpParts.placeDateLine, rightEdge, y, rightSub)
-        y += 20f
-        canvas.drawText(kpParts.roleLine, rightEdge, y, rightSub)
-        y += 58f
-        canvas.drawText(kpParts.authorLine, rightEdge, y, rightSub)
-        if (kpParts.nimLine.isNotBlank()) {
-            y += 18f
-            canvas.drawText(kpParts.nimLine, rightEdge, y, rightSub)
+            AcademicTextFormatter.parseBlocks(kpBody).forEach { b ->
+                when (b) {
+                    is AcademicBlock.Subheading -> drawJustifiedOrLeft(b.text, headingPaint, justify = false, extraAfter = 4f)
+                    is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, hangingIndent = 18f, extraAfter = 3f)
+                    is AcademicBlock.Table -> drawTable(b)
+                    is AcademicBlock.Paragraph -> drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = 26f, extraAfter = 8f)
+                }
+            }
+            val rightEdge = PAGE_W - marginR
+            val rightSub = Paint(bodyPaint).apply { textAlign = Paint.Align.RIGHT }
+            y += 24f
+            if (y + 110f > PAGE_H - marginB) newPage()
+            canvas.drawText(kpParts.placeDateLine, rightEdge, y, rightSub)
+            y += 20f
+            canvas.drawText(kpParts.roleLine, rightEdge, y, rightSub)
+            y += 58f
+            canvas.drawText(kpParts.authorLine, rightEdge, y, rightSub)
+            if (kpParts.nimLine.isNotBlank()) {
+                y += 18f
+                canvas.drawText(kpParts.nimLine, rightEdge, y, rightSub)
+            }
         }
 
         // ============ PAGE 3: DAFTAR ISI ============
@@ -390,7 +478,9 @@ object IazMakalahPdfRenderer {
             y += 19f
         }
 
-        drawTocRow("KATA PENGANTAR", "KATA_PENGANTAR", 0f, true)
+        if (showKataPengantar) {
+            drawTocRow("KATA PENGANTAR", "KATA_PENGANTAR", 0f, true)
+        }
         drawTocRow("BAB I PENDAHULUAN", "BAB_I", 0f, true)
         bab1Sections.forEach { sec ->
             drawTocRow(sec.sectionTitle.trimEnd('.'), "SEC_${sec.id}", 18f, false)
@@ -405,7 +495,7 @@ object IazMakalahPdfRenderer {
         }
         val sortedRefs = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
         if (sortedRefs.isNotEmpty()) {
-            drawTocRow("DAFTAR RUJUKAN", "DAFTAR_PUSTAKA", 0f, true)
+            drawTocRow("DAFTAR PUSTAKA", "DAFTAR_PUSTAKA", 0f, true)
         }
         if (lampiranSections.isNotEmpty()) {
             drawTocRow("LAMPIRAN", "LAMPIRAN", 0f, true)
@@ -425,13 +515,13 @@ object IazMakalahPdfRenderer {
             chapterSecs.forEach { sec ->
                 if (y + 32f > PAGE_H - marginB) newPage()
                 computedPages["SEC_${sec.id}"] = pageNum
-                drawJustifiedOrLeft(sec.sectionTitle.trimEnd('.'), headingPaint, justify = false, extraAfter = 5f)
+                drawSubheading(sec.sectionTitle.trimEnd('.'))
                 AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
                     when (b) {
-                        is AcademicBlock.Subheading -> drawJustifiedOrLeft(b.text.trimEnd('.'), headingPaint, justify = false, extraAfter = 4f)
-                        is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, hangingIndent = 18f, extraAfter = 4f)
+                        is AcademicBlock.Subheading -> drawSubheading(b.text.trimEnd('.'))
+                        is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, firstIndent = subOffset, hangingIndent = subOffset + 18f, extraAfter = 4f)
                         is AcademicBlock.Table -> drawTable(b)
-                        is AcademicBlock.Paragraph -> drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = 26f, extraAfter = 7f)
+                        is AcademicBlock.Paragraph -> drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = subOffset, hangingIndent = subOffset, extraAfter = 7f)
                     }
                 }
                 y += 6f
@@ -443,15 +533,15 @@ object IazMakalahPdfRenderer {
         renderChapter(listOf("BAB II", "TEKS UTAMA / PEMBAHASAN"), "BAB_II", bab2Sections)
         renderChapter(listOf("BAB III", "PENUTUP"), "BAB_III", bab3Sections)
 
-        // ============ DAFTAR PUSTAKA ============
+        // ============ DAFTAR PUSTAKA (APA 7: hanging indent 1,27 cm, spasi ganda, judul miring) ============
         if (sortedRefs.isNotEmpty()) {
             newPage()
             computedPages["DAFTAR_PUSTAKA"] = pageNum
             canvas.drawText("DAFTAR PUSTAKA", PAGE_W / 2f, y, chapterPaint)
             y += 26f
             sortedRefs.forEachIndexed { idx, ref ->
-                val formatted = CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1)
-                drawJustifiedOrLeft(formatted, bodyPaint, firstIndent = 0f, hangingIndent = 28f, extraAfter = 8f, justify = true)
+                val spans = CitationFormatter.formatBibliographySpans(ref, CitationStyle.APA7, idx + 1)
+                drawBibSpans(spans, hangingIndent = 36f, stepH = 24f)
             }
         }
 

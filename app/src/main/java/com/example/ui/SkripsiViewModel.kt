@@ -180,6 +180,7 @@ class SkripsiViewModel(
     private var elicitPendingDocType: DocumentType = DocumentType.MAKALAH
     private var elicitPendingJournalTemplate: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
     private var elicitPendingMetadataDoc: AcademicDocument? = null
+    private var elicitPendingIncludeKataPengantar: Boolean = true
 
     private val _isUnlimitedWordQuota = MutableStateFlow(false)
     fun setUnlimitedWordQuota(unlimited: Boolean) {
@@ -402,15 +403,38 @@ class SkripsiViewModel(
             }
             _draftAiState.value = AiTaskState.Loading("Menyusun ${section.sectionTitle}...")
             try {
+                val allSecs = sectionsState.value
+                val latarBelakangText = allSecs.firstOrNull {
+                    it.sectionTitle.contains("latar belakang", ignoreCase = true)
+                }?.content.orEmpty()
+                val rumusanText = allSecs.firstOrNull {
+                    it.sectionTitle.contains("rumusan masalah", ignoreCase = true)
+                }?.content.orEmpty()
+                val bab2Summary = allSecs.filter {
+                    it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || it.sectionTitle.trim().startsWith("2.")
+                }.filter { it.content.isNotBlank() }.joinToString("\n\n") {
+                    "${it.sectionTitle}: ${it.content.take(750)}"
+                }
+                val alignedInstruction = buildAlignedSectionInstruction(
+                    docType = doc.parsedDocType,
+                    section = section,
+                    latarBelakangText = latarBelakangText,
+                    rumusanText = rumusanText,
+                    bab2Summary = bab2Summary,
+                    baseExtra = instruction.ifBlank { "Lengkapi secara sistematis, ilmiah, dan mudah dipahami mahasiswa." }
+                )
                 var latest = ""
-                aiRepository.streamSectionDraft(doc, section, referencesState.value, instruction).collect {
+                aiRepository.streamSectionDraft(doc, section, referencesState.value, alignedInstruction).collect {
                     latest = it
                     _draftAiState.value = AiTaskState.Streaming("Menulis EYD V...", it)
                 }
-                if (latest.isNotBlank()) {
-                    recordAiWords(latest)
-                    _draftAiState.value = AiTaskState.Success(latest)
-                    repository.saveSection(currentUserId, doc.id, section.id, latest, false)
+                val finalOutput = if (doc.parsedDocType == DocumentType.MAKALAH) {
+                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(section.sectionTitle, latest)
+                } else latest
+                if (finalOutput.isNotBlank()) {
+                    recordAiWords(finalOutput)
+                    _draftAiState.value = AiTaskState.Success(finalOutput)
+                    repository.saveSection(currentUserId, doc.id, section.id, finalOutput, false)
                 } else {
                     _draftAiState.value = AiTaskState.Error("Respons AI kosong. Silakan ketuk Tulis Bab lagi.")
                 }
@@ -432,6 +456,9 @@ class SkripsiViewModel(
             _draftAiState.value = AiTaskState.Loading("Menyusun seluruh naskah otomatis...")
             try {
                 val workingSections = sections.toMutableList()
+                var latarBelakangText = workingSections.firstOrNull {
+                    it.sectionTitle.contains("latar belakang", ignoreCase = true)
+                }?.content.orEmpty()
                 var rumusanText = workingSections.firstOrNull {
                     it.sectionTitle.contains("rumusan masalah", ignoreCase = true)
                 }?.content.orEmpty()
@@ -440,6 +467,10 @@ class SkripsiViewModel(
 
                 while (idx < workingSections.size) {
                     val sec = workingSections[idx]
+                    if (!doc.includeKataPengantar && sec.sectionTitle.contains("kata pengantar", ignoreCase = true)) {
+                        idx++
+                        continue
+                    }
                     if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc) &&
                         com.example.data.model.IazMakalahHelper.isLampiranSection(sec)
                     ) {
@@ -447,10 +478,17 @@ class SkripsiViewModel(
                         continue
                     }
                     _draftAiState.value = AiTaskState.Loading("Menulis ${sec.sectionTitle}...")
+                    val bab2Summary = workingSections.filter {
+                        it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || it.sectionTitle.trim().startsWith("2.")
+                    }.filter { it.content.isNotBlank() }.joinToString("\n\n") {
+                        "${it.sectionTitle}: ${it.content.take(750)}"
+                    }
                     val alignedInstruction = buildAlignedSectionInstruction(
                         docType = doc.parsedDocType,
                         section = sec,
+                        latarBelakangText = latarBelakangText,
                         rumusanText = rumusanText,
+                        bab2Summary = bab2Summary,
                         baseExtra = "Lengkapi secara mendalam, runtut, dan saling terhubung."
                     )
                     var latest = ""
@@ -463,17 +501,23 @@ class SkripsiViewModel(
                         latest = it
                         _draftAiState.value = AiTaskState.Streaming(sec.sectionTitle, it)
                     }
-                    if (latest.isNotBlank()) {
-                        recordAiWords(latest)
-                        repository.saveSection(currentUserId, doc.id, sec.id, latest, true)
-                        workingSections[idx] = sec.copy(content = latest, completed = true)
+                    val finalOutput = if (doc.parsedDocType == DocumentType.MAKALAH) {
+                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, latest)
+                    } else latest
+                    if (finalOutput.isNotBlank()) {
+                        recordAiWords(finalOutput)
+                        repository.saveSection(currentUserId, doc.id, sec.id, finalOutput, true)
+                        workingSections[idx] = sec.copy(content = finalOutput, completed = true)
 
+                        if (sec.sectionTitle.contains("latar belakang", ignoreCase = true)) {
+                            latarBelakangText = finalOutput
+                        }
                         if (doc.parsedDocType == DocumentType.MAKALAH &&
                             sec.sectionTitle.contains("rumusan masalah", ignoreCase = true) &&
                             !expandedMakalah
                         ) {
-                            rumusanText = latest
-                            val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(latest)
+                            rumusanText = finalOutput
+                            val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(finalOutput)
                             if (subheadings.isNotEmpty()) {
                                 val nextList = rebuildMakalahSectionsWithSubheadings(
                                     current = workingSections,
@@ -506,18 +550,25 @@ class SkripsiViewModel(
     private fun buildAlignedSectionInstruction(
         docType: DocumentType,
         section: DocumentSection,
+        latarBelakangText: String,
         rumusanText: String,
+        bab2Summary: String,
         baseExtra: String
     ): String {
-        if (docType != DocumentType.MAKALAH || rumusanText.isBlank()) return baseExtra
+        if (docType != DocumentType.MAKALAH) return baseExtra
         val lower = section.sectionTitle.lowercase()
         return when {
-            lower.contains("tujuan penulisan") || lower.contains("tujuan penelitian") ->
-                "$baseExtra\nSelaraskan 1-banding-1 dengan poin 1.2 Rumusan Masalah berikut:\n$rumusanText"
-            section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) ->
-                "$baseExtra\nFokus bahas subbab \"${section.sectionTitle}\" yang menjawab poin terkait pada 1.2 Rumusan Masalah berikut:\n$rumusanText"
-            lower.contains("kesimpulan") ->
-                "$baseExtra\nPastikan kesimpulan menjawab seluruh poin 1.2 Rumusan Masalah berikut:\n$rumusanText"
+            lower.contains("rumusan masalah") && latarBelakangText.isNotBlank() ->
+                "$baseExtra\nSusun pertanyaan yang selaras langsung dengan konteks 1.1 Latar Belakang berikut (TANPA sitasi pada pertanyaan):\n${latarBelakangText.take(1200)}"
+            (lower.contains("tujuan penulisan") || lower.contains("tujuan penelitian")) && rumusanText.isNotBlank() ->
+                "$baseExtra\nSelaraskan 1-banding-1 dengan poin 1.2 Rumusan Masalah berikut (TANPA sitasi):\n$rumusanText"
+            (section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || section.sectionTitle.trim().startsWith("2.")) && rumusanText.isNotBlank() ->
+                "$baseExtra\nFokus bahas subbab \"${section.sectionTitle}\" untuk menjawab poin terkait pada 1.2 Rumusan Masalah secara sistematis & logis:\n$rumusanText"
+            lower.contains("kesimpulan") -> buildString {
+                append(baseExtra)
+                if (rumusanText.isNotBlank()) append("\nJawab seluruh poin 1.2 Rumusan Masalah berikut:\n$rumusanText")
+                if (bab2Summary.isNotBlank()) append("\nRangkum hanya dari temuan BAB II berikut (JANGAN tambah pembahasan baru atau sitasi):\n${bab2Summary.take(2200)}")
+            }
             else -> baseExtra
         }
     }
@@ -598,8 +649,9 @@ class SkripsiViewModel(
         targetCount: Int,
         campusName: String,
         reviewFirst: Boolean,
-        journalTemplateId: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID,
-        metadataDoc: AcademicDocument? = null
+        journalTemplateId: String = com.example.data.model.IazMakalahHelper.TEMPLATE_ID,
+        metadataDoc: AcademicDocument? = null,
+        includeKataPengantar: Boolean = metadataDoc?.includeKataPengantar ?: true
     ) {
         val trimmed = rawPrompt.trim()
         if (trimmed.length < 4) return
@@ -633,6 +685,7 @@ class SkripsiViewModel(
         elicitPendingDocType = parsed.detectedDocType
         elicitPendingJournalTemplate = journalTemplateId
         elicitPendingMetadataDoc = metadataDoc
+        elicitPendingIncludeKataPengantar = metadataDoc?.includeKataPengantar ?: includeKataPengantar
 
         val userMsg = ElicitChatMessage(
             id = "u_${System.currentTimeMillis()}",
@@ -944,6 +997,7 @@ class SkripsiViewModel(
                 isJournal -> journalTemplateId
                 else -> "SN-Dikti"
             },
+            includeKataPengantar = meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar,
             citationStyle = if (isIazMakalah || isJournal) CitationStyle.APA7.name else citationStyle.name,
             marginTopCm = 4.0,
             marginLeftCm = 3.0,
@@ -961,7 +1015,8 @@ class SkripsiViewModel(
             isIazMakalah -> com.example.data.model.IazMakalahHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isIches -> com.example.data.model.IchesJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
-            else -> com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
+            isJournal -> com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
+            else -> rawNewDoc
         }
         val docId = repository.createDocumentWithSections(currentUserId, newDoc)
         val createdDoc = newDoc.copy(id = docId)
@@ -1039,12 +1094,17 @@ class SkripsiViewModel(
 
         val failed = mutableListOf<String>()
         var completed = 0
+        var latarBelakangText = ""
         var rumusanText = ""
         var expandedMakalah = false
         var index = 0
 
         while (index < docSections.size) {
             val sec = docSections[index]
+            if (!createdDoc.includeKataPengantar && sec.sectionTitle.contains("kata pengantar", ignoreCase = true)) {
+                index++
+                continue
+            }
             // Lampiran pada template wajib IAZ bersifat opsional — jangan paksa AI mengisi data fiktif
             if (isIazMakalah && com.example.data.model.IazMakalahHelper.isLampiranSection(sec)) {
                 index++
@@ -1074,6 +1134,7 @@ class SkripsiViewModel(
                     (sec.sectionTitle.contains("hasil", ignoreCase = true) || sec.sectionTitle.contains("pembahasan", ignoreCase = true))
                 val isJournalConclusion = docType == DocumentType.JURNAL &&
                     (sec.sectionTitle.contains("kesimpulan", ignoreCase = true) || sec.sectionTitle.contains("simpulan", ignoreCase = true))
+                val secLower = sec.sectionTitle.lowercase()
                 val baseInstruction = when {
                     isAbdi && isJournalAbstract ->
                         "Susun 1 paragraf Abstrak Bahasa Indonesia 150-200 kata (maks 200 kata), TANPA sitasi/penomoran/tabel/gambar, memuat tujuan pengabdian, metode pelaksanaan, hasil/temuan utama, dan kesimpulan/dampak. Sertakan 3-5 Kata Kunci dipisahkan titik koma."
@@ -1136,13 +1197,28 @@ class SkripsiViewModel(
                             if (discExcerpt.isNotBlank()) append("\nRujukan intisari dari Hasil dan Pembahasan:\n$discExcerpt")
                         }
                     }
+                    docType == DocumentType.MAKALAH && secLower.contains("kata pengantar") ->
+                        "Bahasa Indonesia akademik yang mudah dipahami mahasiswa: rasa syukur, tujuan penulisan, ucapan terima kasih, dan harapan. DILARANG menambahkan sitasi akademik."
+                    docType == DocumentType.MAKALAH && secLower.contains("rumusan masalah") ->
+                        "Susun tepat 3 pertanyaan penelitian bernomor (1., 2., 3.) sesuai Latar Belakang. DILARANG menambahkan sitasi pada pertanyaan."
+                    docType == DocumentType.MAKALAH && (secLower.contains("tujuan penulisan") || secLower.contains("tujuan penelitian")) ->
+                        "Susun tepat 3 tujuan bernomor (1., 2., 3.) sejajar 1-banding-1 dengan Rumusan Masalah, tanpa sitasi."
+                    docType == DocumentType.MAKALAH && secLower.contains("kesimpulan") ->
+                        "Jawab seluruh poin Rumusan Masalah berdasarkan pembahasan BAB II. DILARANG menambahkan pembahasan baru, data baru, atau sitasi."
                     else ->
-                        "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, perbandingan metode, dan bukti empiris) dari ${savedRefs.size} sumber asli dan matriks perbandingan terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, angka statistik, atau DOI di luar daftar sumber."
+                        "Ikuti Buku Pedoman Makalah Institut KH. Abu Zairi: bahasa Indonesia akademik mudah dipahami, gunakan kutipan langsung & tidak langsung yang akurat hanya dari ${savedRefs.size} sumber terverifikasi dan matriks bukti terlampir. Jangan mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL."
+                }
+                val bab2Summary = docSections.filter {
+                    it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || it.sectionTitle.trim().startsWith("2.")
+                }.filter { it.content.isNotBlank() }.joinToString("\n\n") {
+                    "${it.sectionTitle}: ${it.content.take(750)}"
                 }
                 val alignedInstruction = buildAlignedSectionInstruction(
                     docType = docType,
                     section = sec,
+                    latarBelakangText = latarBelakangText,
                     rumusanText = rumusanText,
+                    bab2Summary = bab2Summary,
                     baseExtra = baseInstruction
                 )
                 var latest = ""
@@ -1154,24 +1230,33 @@ class SkripsiViewModel(
                     evidenceMatrix = matrixRows
                 ).collect { chunk ->
                     latest = chunk
-                    docSections[index] = sec.copy(content = chunk)
+                    val sanitizedChunk = if (docType == DocumentType.MAKALAH) {
+                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, chunk)
+                    } else chunk
+                    docSections[index] = sec.copy(content = sanitizedChunk)
                     _elicitState.value = _elicitState.value.copy(
                         reportSections = docSections.toList(),
-                        streamingSnippet = chunk.takeLast(240)
+                        streamingSnippet = sanitizedChunk.takeLast(240)
                     )
                 }
-                if (latest.isNotBlank()) {
-                    recordAiWords(latest)
-                    repository.saveSection(currentUserId, docId, sec.id, latest, true)
-                    docSections[index] = sec.copy(content = latest, completed = true)
+                val finalOutput = if (docType == DocumentType.MAKALAH) {
+                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, latest)
+                } else latest
+                if (finalOutput.isNotBlank()) {
+                    recordAiWords(finalOutput)
+                    repository.saveSection(currentUserId, docId, sec.id, finalOutput, true)
+                    docSections[index] = sec.copy(content = finalOutput, completed = true)
                     completed++
 
+                    if (sec.sectionTitle.contains("latar belakang", ignoreCase = true)) {
+                        latarBelakangText = finalOutput
+                    }
                     if (docType == DocumentType.MAKALAH &&
                         sec.sectionTitle.contains("rumusan masalah", ignoreCase = true) &&
                         !expandedMakalah
                     ) {
-                        rumusanText = latest
-                        val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(latest)
+                        rumusanText = finalOutput
+                        val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(finalOutput)
                         if (subheadings.isNotEmpty()) {
                             val rebuilt = rebuildMakalahSectionsWithSubheadings(
                                 current = docSections,
@@ -1205,6 +1290,9 @@ class SkripsiViewModel(
 
         val totalWords = docSections.sumOf { WordUsageManager.countWords(it.content) }
         val firstSnippet = docSections.firstOrNull { it.content.isNotBlank() }?.content?.take(220).orEmpty()
+        val qualityReport = if (docType == DocumentType.MAKALAH) {
+            com.example.data.model.MakalahQualityChecker.audit(createdDoc, docSections, savedRefs)
+        } else null
         updateElicitStep(
             stepId = "write",
             status = if (failed.isEmpty()) ElicitStepStatus.DONE else ElicitStepStatus.ACTIVE,
@@ -1214,7 +1302,11 @@ class SkripsiViewModel(
         val reportCard = ElicitChatMessage(
             id = "report_${System.currentTimeMillis()}",
             role = ElicitMessageRole.ASSISTANT,
-            text = "Laporan selesai disusun berdasarkan ${savedRefs.size} referensi asli.",
+            text = if (qualityReport != null) {
+                "Laporan selesai disusun berdasarkan ${savedRefs.size} referensi asli. ${qualityReport.summary}"
+            } else {
+                "Laporan selesai disusun berdasarkan ${savedRefs.size} referensi asli."
+            },
             isReportCard = true,
             reportTitle = cleanTitle,
             reportDocType = docType,
@@ -1226,11 +1318,16 @@ class SkripsiViewModel(
         _elicitState.value = _elicitState.value.copy(
             stage = ElicitStage.DONE,
             reportSections = docSections.toList(),
+            makalahQualityReport = qualityReport,
             completedSectionsCount = completed,
             failedSections = failed,
             streamingSnippet = "",
             messages = _elicitState.value.messages + reportCard,
-            statusText = "Selesai! ${savedRefs.size} sumber asli · $completed/${docSections.size} bagian tertulis."
+            statusText = if (qualityReport != null) {
+                "Selesai! ${savedRefs.size} sumber asli · ${qualityReport.summary}"
+            } else {
+                "Selesai! ${savedRefs.size} sumber asli · $completed/${docSections.size} bagian tertulis."
+            }
         )
         _bannerMessage.value = "Laporan ${docType.shortLabel} selesai dibuat ($totalWords kata)."
     }
@@ -1288,6 +1385,7 @@ class SkripsiViewModel(
                     studyProgram = meta?.studyProgram.orEmpty(),
                     campusName = meta?.campusName?.takeIf { it.isNotBlank() } ?: elicitPendingCampus,
                     campusTemplate = current.journalTemplateId,
+                    includeKataPengantar = meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar,
                     citationStyle = current.citationStyle.name
                 )
                 var latest = ""
@@ -1299,17 +1397,27 @@ class SkripsiViewModel(
                     evidenceMatrix = current.evidenceMatrix
                 ).collect { chunk ->
                     latest = chunk
+                    val cleanChunk = if (current.docType == DocumentType.MAKALAH) {
+                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(targetSec.sectionTitle, chunk)
+                    } else chunk
                     val nextSections = current.reportSections.toMutableList()
-                    nextSections[targetIndex] = targetSec.copy(content = chunk)
+                    nextSections[targetIndex] = targetSec.copy(content = cleanChunk)
                     _elicitState.value = _elicitState.value.copy(
                         reportSections = nextSections,
-                        streamingSnippet = chunk.takeLast(240)
+                        streamingSnippet = cleanChunk.takeLast(240)
                     )
                 }
-                if (latest.isNotBlank()) {
-                    recordAiWords(latest)
-                    repository.saveSection(currentUserId, docId, targetSec.id, latest, true)
+                val finalOutput = if (current.docType == DocumentType.MAKALAH) {
+                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(targetSec.sectionTitle, latest)
+                } else latest
+                if (finalOutput.isNotBlank()) {
+                    recordAiWords(finalOutput)
+                    repository.saveSection(currentUserId, docId, targetSec.id, finalOutput, true)
                 }
+                val refreshedSections = _elicitState.value.reportSections
+                val refreshedReport = if (current.docType == DocumentType.MAKALAH) {
+                    com.example.data.model.MakalahQualityChecker.audit(doc, refreshedSections, current.savedReferences)
+                } else null
                 val reply = ElicitChatMessage(
                     id = "a_ref_${System.currentTimeMillis()}",
                     role = ElicitMessageRole.ASSISTANT,
@@ -1317,6 +1425,7 @@ class SkripsiViewModel(
                 )
                 _elicitState.value = _elicitState.value.copy(
                     stage = ElicitStage.DONE,
+                    makalahQualityReport = refreshedReport ?: _elicitState.value.makalahQualityReport,
                     streamingSnippet = "",
                     messages = _elicitState.value.messages + reply,
                     statusText = "Pembaruan selesai."

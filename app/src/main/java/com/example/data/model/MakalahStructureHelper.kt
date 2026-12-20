@@ -95,23 +95,27 @@ object MakalahStructureHelper {
 
     fun buildTocEntries(
         sections: List<DocumentSection>,
-        hasReferences: Boolean
+        hasReferences: Boolean,
+        includeKataPengantar: Boolean = true
     ): List<Pair<String, Boolean>> {
         val entries = mutableListOf<Pair<String, Boolean>>()
         val kataPengantar = sections.firstOrNull { it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) }
         val abstrak = sections.firstOrNull { it.sectionTitle.contains("Abstrak", ignoreCase = true) }
         if (abstrak != null) entries += (abstrak.sectionTitle.uppercase() to true)
-        if (kataPengantar != null) entries += ("KATA PENGANTAR" to true)
+        if (includeKataPengantar && kataPengantar != null) entries += ("KATA PENGANTAR" to true)
         entries += ("DAFTAR ISI" to true)
 
         var lastChapter = ""
         sections.forEach { sec ->
             if (sec.chapterGroup.equals("AWAL", ignoreCase = true)) return@forEach
+            if (IazMakalahHelper.isLampiranSection(sec) && sec.content.isBlank()) return@forEach
             if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
                 entries += (sec.chapterGroup.uppercase() to true)
                 lastChapter = sec.chapterGroup
             }
-            entries += (sec.sectionTitle.trimEnd('.') to false)
+            if (!IazMakalahHelper.isLampiranSection(sec)) {
+                entries += (sec.sectionTitle.trimEnd('.') to false)
+            }
         }
         if (hasReferences) {
             entries += ("DAFTAR PUSTAKA" to true)

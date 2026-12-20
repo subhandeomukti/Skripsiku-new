@@ -214,13 +214,21 @@ object BaitulHikmahJournalHelper {
     ): List<ReferenceItem> {
         if (references.isEmpty()) return emptyList()
         val bodyLower = sections
-            .filterNot { isAbstractSection(it) }
+            .filterNot {
+                isAbstractSection(it) ||
+                    it.sectionTitle.contains("kata pengantar", ignoreCase = true)
+            }
             .joinToString("\n") { it.content }
             .lowercase()
 
         val sortedAll = references.sortedWith(
             compareBy<ReferenceItem>(
-                { it.authors.trim().ifBlank { "zzz" }.lowercase() },
+                {
+                    com.example.data.network.CitationFormatter
+                        .extractFirstAuthorSurname(it.authors)
+                        .ifBlank { "zzz" }
+                        .lowercase()
+                },
                 { it.year.trim() },
                 { it.title.trim().lowercase() }
             )
@@ -232,11 +240,14 @@ object BaitulHikmahJournalHelper {
             if (cleanDoi.startsWith("10.") && bodyLower.contains(cleanDoi)) return@filter true
 
             val yearNum = Regex("(19|20)\\d{2}").find(ref.year)?.value.orEmpty()
-            val firstAuthor = ref.authors
-                .split(";", "&", " dan ", " and ")
+            val firstAuthor = com.example.data.network.CitationFormatter
+                .splitAuthorNames(ref.authors)
                 .firstOrNull()
                 .orEmpty()
                 .trim()
+            val surname = com.example.data.network.CitationFormatter
+                .extractFirstAuthorSurname(ref.authors)
+                .lowercase()
             val authorTokens = firstAuthor
                 .replace(Regex("[^\\p{L}\\s-]"), " ")
                 .split(Regex("\\s+"))
@@ -249,8 +260,6 @@ object BaitulHikmahJournalHelper {
             if (yearNum.isNotBlank() && authorHit && bodyLower.contains(yearNum)) {
                 return@filter true
             }
-            // Fallback check for APA parenthetical surname + year when author has initials/compound name
-            val surname = firstAuthor.split(",").firstOrNull()?.trim()?.split(Regex("\\s+"))?.lastOrNull()?.lowercase().orEmpty()
             if (surname.length >= 2 && yearNum.isNotBlank()) {
                 val pattern = Regex("(?i)${Regex.escape(surname)}[^)\\n]{0,40}${Regex.escape(yearNum)}")
                 if (pattern.containsMatchIn(bodyLower)) return@filter true

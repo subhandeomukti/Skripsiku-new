@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
+import com.example.data.model.DocumentType
+import com.example.data.model.MakalahQualityChecker
 import com.example.data.model.ReferenceItem
 import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.DockActivePill
@@ -220,6 +222,18 @@ fun EditorScreen(
                             Text("Susun Semua", color = TextOnDark)
                         }
                     }
+                }
+            }
+
+            if (activeDoc.parsedDocType == DocumentType.MAKALAH && sections.any { it.content.isNotBlank() }) {
+                item {
+                    val qualityReport = remember(activeDoc, sections, references) {
+                        MakalahQualityChecker.audit(activeDoc, sections, references)
+                    }
+                    MakalahQualityCard(
+                        report = qualityReport,
+                        initiallyExpanded = false
+                    )
                 }
             }
         }

@@ -781,7 +781,7 @@ private fun AuthenticatedSkripsiApp(
                                     openElicitInIazMakalahMode -> com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT
                                     else -> profile?.university.orEmpty()
                                 },
-                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId ->
+                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar ->
                                     viewModel.handleElicitPrompt(
                                         rawPrompt = prompt,
                                         fallbackDocType = type,
@@ -790,7 +790,8 @@ private fun AuthenticatedSkripsiApp(
                                         targetCount = count,
                                         campusName = campus,
                                         reviewFirst = reviewFirst,
-                                        journalTemplateId = journalTemplateId
+                                        journalTemplateId = journalTemplateId,
+                                        includeKataPengantar = includeKataPengantar
                                     )
                                 },
                                 onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },

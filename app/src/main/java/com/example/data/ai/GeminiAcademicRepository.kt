@@ -361,12 +361,19 @@ class GeminiAcademicRepository {
     }
 
     private fun formatShortAuthorYear(ref: ReferenceItem): String {
-        val list = ref.authors.split(",").map { it.trim() }.filter { it.isNotBlank() }
-        val firstSurname = list.firstOrNull()?.split(" ")?.lastOrNull().orEmpty().ifBlank { "Anonim" }
+        val list = CitationFormatter.splitAuthorNames(ref.authors)
+        val firstSurname = CitationFormatter.extractFirstAuthorSurname(ref.authors)
         val year = ref.year.ifBlank { "t.t." }
         return when {
             list.size >= 3 -> "$firstSurname dkk., $year"
-            list.size == 2 -> "$firstSurname & ${list[1].split(" ").lastOrNull().orEmpty()}, $year"
+            list.size == 2 -> {
+                val secondSurname = CitationFormatter.extractFirstAuthorSurname(list[1])
+                if (secondSurname.isNotBlank() && secondSurname != "Anonim") {
+                    "$firstSurname & $secondSurname, $year"
+                } else {
+                    "$firstSurname dkk., $year"
+                }
+            }
             else -> "$firstSurname, $year"
         }
     }
@@ -410,10 +417,11 @@ class GeminiAcademicRepository {
         val sectionSpecificGuidance = if (isIazMakalah) {
             when {
                 lowerTitle.contains("kata pengantar") -> """
-                    - Tulis **KATA PENGANTAR** sesuai Template Wajib Makalah **Institut KH. Abu Zairi** (Bondowoso) dengan bahasa mahasiswa Indonesia baku, santun, dan ringkas (3 paragraf):
-                      1. Rasa syukur kepada Tuhan Yang Maha Esa atas terselesaikannya makalah berjudul "${doc.title}" untuk mata kuliah $courseDisplay.
-                      2. Tujuan penulisan makalah dan ucapan terima kasih kepada $lecturerDisplay serta pihak yang membantu di Institut KH. Abu Zairi.
+                    - Tulis **KATA PENGANTAR** sesuai Buku Pedoman Penulisan Skripsi dan Makalah **Institut KH. Abu Zairi** (Bondowoso) dengan bahasa Indonesia akademik yang mudah dipahami mahasiswa (3 paragraf ringkas):
+                      1. Ungkapan rasa syukur kepada Tuhan Yang Maha Esa atas terselesaikannya makalah berjudul "${doc.title}" untuk mata kuliah $courseDisplay.
+                      2. Tujuan penulisan makalah serta ucapan terima kasih kepada $lecturerDisplay dan pihak yang membantu di Institut KH. Abu Zairi.
                       3. Harapan penulis agar makalah bermanfaat serta keterbukaan terhadap kritik dan saran membangun.
+                    - **ATURAN WAJIB**: JANGAN membuat sitasi akademik, (Penulis, Tahun), atau rujukan daftar pustaka apa pun di dalam Kata Pengantar.
                     - Di akhir (setelah baris kosong), tulis blok tanda tangan kanan dengan format persis:
                       Bondowoso, $currentIndoDate
                       Penulis
@@ -423,27 +431,37 @@ class GeminiAcademicRepository {
                     - Jangan menambah judul "KATA PENGANTAR" lagi di dalam isi teks.
                 """.trimIndent()
                 lowerTitle.contains("latar belakang") -> """
-                    - Tulis **1.1 Latar Belakang** sesuai template wajib Makalah Institut KH. Abu Zairi (3–5 paragraf mengalir): jelaskan alasan topik dipilih, konteks atau fakta yang melatarbelakangi, serta pentingnya topik "${doc.title}" untuk dibahas, didukung sitasi APA 7 dari daftar referensi terverifikasi.
+                    - Tulis **1.1 Latar Belakang** sesuai pedoman Makalah Institut KH. Abu Zairi (3–5 paragraf sistematis dari konteks umum ke masalah khusus):
+                      * Jelaskan alasan topik "${doc.title}" dipilih, konteks faktual, serta urgensinya untuk dikaji.
+                      * Setiap kali memuat teori, konsep ilmiah, data, atau fakta, WAJIB didukung sumber ilmiah terverifikasi dari daftar referensi di atas dengan kutipan langsung atau tidak langsung format APA 7 (Penulis, Tahun).
+                      * **LARANGAN KERAS**: Jangan pernah mengarang penulis, judul jurnal, tahun, nomor halaman, DOI, atau URL di luar daftar referensi terverifikasi.
                 """.trimIndent()
                 lowerTitle.contains("rumusan masalah") -> """
-                    - Tulis **1.2 Rumusan Masalah** langsung berupa TEPAT 3 poin pertanyaan bernomor (1., 2., 3.) tanpa paragraf pengantar panjang. Cantumkan batasan masalah singkat di bawahnya jika diperlukan agar pembahasan tetap terarah. Setiap poin otomatis menjadi subjudul 2.1, 2.2, dan 2.3 pada BAB II Teks Utama / Pembahasan.
+                    - Tulis **1.2 Rumusan Masalah** langsung berupa TEPAT 3 poin pertanyaan bernomor (1., 2., 3.) yang selaras langsung dengan konteks pada 1.1 Latar Belakang.
+                    - Setiap poin WAJIB berbentuk kalimat tanya yang jelas dan diakhiri tanda tanya (?). Cantumkan batasan masalah singkat bila perlu agar pembahasan terarah.
+                    - **ATURAN WAJIB**: JANGAN menambahkan sitasi, (Penulis, Tahun), atau rujukan pustaka pada setiap pertanyaan rumusan masalah.
                 """.trimIndent()
                 lowerTitle.contains("tujuan penulisan") -> """
-                    - Tulis **1.3 Tujuan Penulisan** langsung berupa TEPAT 3 poin bernomor (1., 2., 3.) yang sejajar 1-banding-1 dengan 1.2 Rumusan Masalah, diawali kata kerja operasional seperti "Menjelaskan ...", "Menguraikan ...", atau "Menganalisis ...".
+                    - Tulis **1.3 Tujuan Penulisan** langsung berupa TEPAT 3 poin bernomor (1., 2., 3.) yang sejajar 1-banding-1 dengan 1.2 Rumusan Masalah, diawali kata kerja operasional seperti "Menjelaskan ...", "Menguraikan ...", atau "Menganalisis ..." dan diakhiri titik (.).
+                    - **ATURAN WAJIB**: JANGAN menambahkan sitasi atau rujukan pustaka pada daftar tujuan penulisan.
                 """.trimIndent()
                 lowerTitle.contains("metode penulisan") -> """
-                    - Tulis **1.4 Metode Penulisan** (1–2 paragraf jelas) yang menjelaskan metode studi kepustakaan/kajian pustaka yang digunakan untuk membahas "${doc.title}" berdasarkan $refCountNote terverifikasi secara jujur tanpa mengarang survei atau wawancara fiktif.
+                    - Tulis **1.4 Metode Penulisan** (1–2 paragraf jelas) yang menjelaskan metode studi kepustakaan/kajian pustaka untuk membahas "${doc.title}" berdasarkan $refCountNote terverifikasi secara jujur tanpa mengarang survei atau wawancara fiktif.
                 """.trimIndent()
                 lowerTitle.contains("kesimpulan") -> """
-                    - Tulis **3.1 Kesimpulan** sesuai template wajib Makalah Institut KH. Abu Zairi: rangkum hasil pembahasan BAB II dan jawab langsung seluruh masalah/topik pada BAB I (1.2 Rumusan Masalah). **LARANGAN TEGAS: JANGAN memasukkan pembahasan baru, data baru, atau sitasi baru.**
+                    - Tulis **3.1 Kesimpulan** sesuai pedoman Makalah Institut KH. Abu Zairi: rangkum intisari pembahasan BAB II dan jawab seluruh poin pada 1.2 Rumusan Masalah secara sistematis.
+                    - **LARANGAN TEGAS**: JANGAN menambahkan pembahasan baru, data baru, atau sitasi apa pun pada Kesimpulan.
                 """.trimIndent()
                 lowerTitle.contains("saran") -> """
-                    - Tulis **3.2 Saran** berupa saran yang relevan dengan kesimpulan dan topik makalah "${doc.title}" (2–4 poin bernomor yang realistis dan aplikatif bagi mahasiswa, dosen/institusi, serta peneliti berikutnya).
+                    - Tulis **3.2 Saran** berupa saran yang relevan dengan kesimpulan dan topik makalah "${doc.title}" (2–4 poin bernomor yang realistis dan aplikatif bagi mahasiswa, dosen/institusi, serta peneliti berikutnya, tanpa referensi fiktif).
                 """.trimIndent()
                 section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") -> """
-                    - Tulis subjudul "${section.sectionTitle}" dalam **BAB II TEKS UTAMA / PEMBAHASAN** secara sistematis, logis, dan mendalam (3–5 paragraf substansial) berdasarkan kajian pustaka relevan serta data/fakta yang dapat dipertanggungjawabkan dengan sitasi APA 7 (Penulis, Tahun) hanya dari daftar referensi terverifikasi.
+                    - Tulis subjudul "${section.sectionTitle}" dalam **BAB II TEKS UTAMA / PEMBAHASAN** secara sistematis, logis, dan mendalam (3–5 paragraf substansial, bukan ringkasan singkat atau pengulangan):
+                      * Jawab langsung poin rumusan masalah yang relevan berdasarkan kajian pustaka, teori, dan data/fakta yang dapat dipertanggungjawabkan.
+                      * Gunakan kutipan langsung maupun kutipan tidak langsung (parafrase) secara benar dengan sitasi APA 7 (Penulis, Tahun) HANYA dari daftar referensi terverifikasi di atas.
+                      * **LARANGAN KERAS**: Jangan pernah mengarang penulis, judul jurnal, tahun, nomor halaman, DOI, atau URL fiktif.
                 """.trimIndent()
-                else -> "- Susun bagian ini sesuai Template Wajib Makalah Institut KH. Abu Zairi (EYD V, sitasi APA 7)."
+                else -> "- Susun bagian ini sesuai Pedoman Makalah Institut KH. Abu Zairi (bahasa Indonesia akademik mudah dipahami, EYD V, sitasi APA 7 hanya dari sumber terverifikasi)."
             }
         } else if (isAbdiUnisap) {
             when {
@@ -652,37 +670,35 @@ class GeminiAcademicRepository {
             }
         } else when {
             lowerTitle.contains("kata pengantar") -> """
-                - Tulis Kata Pengantar memakai gaya bahasa mahasiswa Indonesia yang alami, jujur, sederhana, sopan, dan hangat (sudut pandang "saya") dengan PERSIS 3 paragraf singkat seperti contoh ini:
-                  * Paragraf 1: "Puji syukur saya panjatkan kepada Tuhan Yang Maha Esa karena atas rahmat-Nya makalah ini dapat saya selesaikan." Lalu jelaskan secara singkat mengapa saya memilih topik "${doc.title}" dan apa yang ingin saya pahami melalui makalah ini.
-                  * Paragraf 2: Ceritakan singkat hal utama yang saya pelajari saat menyusun makalah ini, lalu ucapkan terima kasih kepada $lecturerDisplay atas arahan yang diberikan serta semua pihak yang membantu menyelesaikan tugas ini.
-                  * Paragraf 3: "Saya menyadari makalah ini masih memiliki kekurangan. Saya berharap saran dan kritik dari pembaca dapat membantu saya belajar menulis dengan lebih baik. Semoga makalah ini bermanfaat, khususnya bagi mahasiswa ..."
+                - Tulis Kata Pengantar memakai bahasa Indonesia akademik yang santun dan mudah dipahami mahasiswa (3 paragraf ringkas):
+                  * Paragraf 1: Ungkapan rasa syukur kepada Tuhan Yang Maha Esa atas selesainya makalah "${doc.title}".
+                  * Paragraf 2: Tujuan penulisan makalah serta ucapan terima kasih kepada $lecturerDisplay dan semua pihak yang membantu.
+                  * Paragraf 3: Harapan penulis agar makalah bermanfaat serta keterbukaan terhadap saran dan kritik membangun.
+                - **ATURAN WAJIB**: JANGAN membuat sitasi akademik atau rujukan daftar pustaka di dalam Kata Pengantar.
                 - Di akhir (setelah baris kosong), tulis blok tanda tangan dengan format persis:
-                  $currentIndoDate
+                  Bondowoso, $currentIndoDate
+                  Penulis
                   [BLANK]
                   $authorDisplay
-                  ${if (doc.nim.isNotBlank()) "NIM: ${doc.nim}" else ""}
+                  ${if (doc.nim.isNotBlank()) "NIM ${doc.nim}" else ""}
                 - Jangan menambahkan judul "Kata Pengantar" lagi di dalam isi teks.
             """.trimIndent()
             lowerTitle.contains("latar belakang") -> """
-                - Tulis latar belakang akademik yang kuat, mengalir dari konteks umum menuju isu spesifik sesuai judul "${doc.title}" (3–5 paragraf substansial).
-                - Sertakan urgensi masalah dan sitasi dari daftar referensi terverifikasi.
+                - Tulis latar belakang sistematis dari konteks umum menuju masalah spesifik sesuai judul "${doc.title}" (3–5 paragraf substansial) dengan bahasa Indonesia akademik yang mudah dipahami mahasiswa.
+                - Setiap kali memuat teori, data, atau fakta, WAJIB didukung sumber ilmiah terverifikasi dengan kutipan langsung atau tidak langsung. Jangan pernah mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL.
             """.trimIndent()
             lowerTitle.contains("rumusan masalah") -> """
-                - LANGSUNG tulis TEPAT 3 poin pertanyaan penelitian bernomor (1., 2., 3.) TANPA kalimat atau paragraf pengantar sebelumnya.
-                - Buat pertanyaan yang ringkas, jelas, dan alami seperti contoh ini:
-                  1. Apa yang dimaksud dengan ...?
-                  2. Bentuk-bentuk/faktor-faktor apa yang ditemukan ...?
-                  3. Bagaimana mahasiswa/pihak terkait ...?
-                - Satu pertanyaan per baris, diakhiri tanda tanya (?). Setiap poin otomatis menjadi subbab 2.1, 2.2, dan 2.3 pada BAB II Pembahasan.
+                - LANGSUNG tulis TEPAT 3 poin pertanyaan penelitian bernomor (1., 2., 3.) yang sesuai dengan 1.1 Latar Belakang.
+                - Setiap pertanyaan harus spesifik, jelas, dan diakhiri tanda tanya (?). Setiap poin otomatis menjadi subbab 2.1, 2.2, dan 2.3 pada BAB II Pembahasan.
+                - **ATURAN WAJIB**: JANGAN menambahkan sitasi paksa pada setiap pertanyaan rumusan masalah.
             """.trimIndent()
             lowerTitle.contains("tujuan penulisan") || lowerTitle.contains("tujuan penelitian") -> """
-                - LANGSUNG tulis TEPAT 3 poin tujuan bernomor (1., 2., 3.) TANPA kalimat atau paragraf pengantar sebelumnya.
+                - LANGSUNG tulis TEPAT 3 poin tujuan bernomor (1., 2., 3.) TANPA kalimat pengantar panjang.
                 - Setiap poin sejajar 1-banding-1 dengan 1.2 Rumusan Masalah, langsung diawali kata kerja operasional seperti "Menjelaskan ...", "Menguraikan ...", atau "Menganalisis ..." (BUKAN "Untuk ..."), dan diakhiri titik (.).
+                - **ATURAN WAJIB**: JANGAN menambahkan sitasi pada bagian tujuan penulisan.
             """.trimIndent()
             lowerTitle.contains("metode penulisan") -> """
-                - Tulis Metode Penulisan dalam 1 paragraf ringkas, lugas, dan jujur seperti contoh ini:
-                  "Makalah ini disusun dengan studi pustaka sederhana. Pembahasan menggunakan $refCountNote yang relevan dengan topik "${doc.title}". Makalah ini tidak melakukan survei sendiri, sehingga kesimpulannya terbatas pada sumber yang dibahas dan tidak mewakili seluruh populasi."
-                - Sesuaikan kalimat secara alami dengan topik dan jumlah referensi asli yang benar-benar tersedia di atas.
+                - Tulis Metode Penulisan dalam 1–2 paragraf ringkas, lugas, dan jujur yang menjelaskan studi pustaka berdasarkan $refCountNote terverifikasi yang relevan dengan topik "${doc.title}". Jangan mengarang survei atau wawancara fiktif.
             """.trimIndent()
             lowerTitle.contains("penelitian terdahulu") -> """
                 - Sajikan daftar penelitian terdahulu yang relevan secara terstruktur per studi dengan komponen: Peneliti, Tahun, Judul, Metode, Hasil/Temuan, dan Sumber/DOI.
@@ -692,17 +708,17 @@ class GeminiAcademicRepository {
                 - Berikan rekomendasi penelitian relevan berdasarkan judul naskah, sintesis celah penelitian (research gap), dan cantumkan Peneliti, Tahun, Judul, Metode, Hasil, serta Sumber/DOI yang dapat diperiksa dari daftar referensi terverifikasi.
             """.trimIndent()
             lowerTitle.contains("kesimpulan") -> """
-                - Tulis kesimpulan secara padat, tegas, dan objektif (boleh paragraf ringkas diikuti poin 1., 2., 3.) yang langsung menjawab seluruh poin pada 1.2 Rumusan Masalah.
-                - Jangan memperkenalkan fakta atau sitasi baru yang belum dibahas pada BAB II Pembahasan.
+                - Tulis kesimpulan secara padat, tegas, dan objektif yang langsung menjawab seluruh poin pada 1.2 Rumusan Masalah berdasarkan pembahasan BAB II.
+                - **LARANGAN TEGAS**: JANGAN menambahkan pembahasan baru, fakta baru, atau sitasi apa pun pada bagian Kesimpulan.
             """.trimIndent()
             lowerTitle.contains("saran") -> """
-                - Tulis saran yang konkret, realistis, dan aplikatif (3–4 poin bernomor) bagi mahasiswa, dosen/institusi pendidikan, serta peneliti berikutnya yang relevan dengan judul "${doc.title}".
+                - Tulis saran yang konkret, realistis, dan aplikatif (3–4 poin bernomor) bagi mahasiswa, dosen/institusi pendidikan, serta peneliti berikutnya yang relevan dengan kesimpulan dan judul "${doc.title}" tanpa referensi fiktif.
             """.trimIndent()
             section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") || lowerTitle.contains("analisis") -> """
-                - Bahas subbab "${section.sectionTitle}" secara mendalam, luas, dan runtut (3–5 paragraf substansial), tidak terlalu singkat.
-                - Jawab langsung poin rumusan masalah yang sesuai dengan subbab ini, hubungkan dengan teori, bukti empiris, manfaat maupun tantangan/risiko, serta sertakan sitasi hanya dari daftar referensi terverifikasi.
+                - Bahas subbab "${section.sectionTitle}" secara sistematis, logis, dan mendalam (3–5 paragraf substansial), tidak terlalu singkat dan tidak berulang-ulang.
+                - Jawab langsung poin rumusan masalah yang sesuai dengan subbab ini, gunakan kutipan langsung dan tidak langsung secara benar hanya dari daftar referensi terverifikasi. Jangan pernah mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL.
             """.trimIndent()
-            else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah."
+            else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah tanpa referensi fiktif."
         }
 
         val journalHeaderNote = when {
@@ -724,6 +740,15 @@ class GeminiAcademicRepository {
             """.trimIndent()
             else -> ""
         }
+
+        val isNonCitedMakalahSection = doc.parsedDocType == com.example.data.model.DocumentType.MAKALAH && (
+            lowerTitle.contains("kata pengantar") ||
+                lowerTitle.contains("rumusan masalah") ||
+                lowerTitle.contains("tujuan penulisan") ||
+                lowerTitle.contains("tujuan penelitian") ||
+                lowerTitle.contains("kesimpulan") ||
+                lowerTitle.contains("saran")
+            )
 
         val prompt = when {
             isJournalAbstract -> """
@@ -748,17 +773,28 @@ class GeminiAcademicRepository {
             $sectionSpecificGuidance
             - Arahan tambahan pengguna: ${extraInstruction.ifBlank { if (isAbdiUnisap) "Susun penutup dalam bentuk paragraf naratif (bukan penomoran) yang menjawab tujuan kegiatan dan dampak bagi mitra." else "Susun kesimpulan sebagai intisari dan jawaban berurutan atas permasalahan yang dikaji sesuai tujuan penelitian." }}
             """.trimIndent()
+            isNonCitedMakalahSection -> """
+            Anda adalah penulis akademik senior Indonesia yang berpedoman pada Buku Pedoman Penulisan Skripsi dan Makalah Institut KH. Abu Zairi. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
+            $journalHeaderNote
+            Ketentuan wajib:
+            - Bahasa Indonesia akademik baku sesuai EYD V yang mudah dipahami mahasiswa, alami, dan bebas frasa klise AI.
+            - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
+            - ATURAN KETAT BEBAS SITASI: Pada bagian "${section.sectionTitle}", DILARANG menambahkan sitasi dalam teks seperti (Penulis, Tahun) atau [1], serta DILARANG mengarang referensi fiktif.
+            $sectionSpecificGuidance
+            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun bagian ini secara ringkas, rapi, dan selaras dengan struktur makalah." }}
+            """.trimIndent()
             else -> """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
             $journalHeaderNote
             Ketentuan wajib:
-            - Bahasa Indonesia baku sesuai EYD V, alami, runtut, dan tanpa frasa klise AI.
+            - Bahasa Indonesia akademik baku sesuai EYD V yang mudah dipahami mahasiswa, alami, runtut, dan tanpa frasa klise AI.
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
-            - Gunakan sitasi ${when { isAbdiUnisap -> "APA 7th Edition (Wajib ABDI UNISAP)"; isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
+            - ATURAN ANTI-FABRIKASI: Jangan pernah mengarang nama penulis, judul jurnal/buku, tahun terbit, nomor halaman, DOI, atau URL.
+            - Gunakan sitasi ${when { isAbdiUnisap -> "APA 7th Edition (Wajib ABDI UNISAP)"; isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) HANYA dari daftar referensi terverifikasi berikut:
             $refContext
             $sectionSpecificGuidance
             $journalBibliographyNote
-            - Jika ada kutipan langsung, sertakan nomor halaman asli bila tersedia; bila belum tersedia, beri catatan bahwa halaman belum tersedia pada metadata sumber.
+            - Jika menggunakan kutipan langsung, sertakan nomor halaman asli hanya jika tersedia di metadata; bila tidak tersedia, gunakan kutipan tidak langsung (parafrase akurat) tanpa mengarang nomor halaman.
             - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun paragraf akademik yang mendalam, seimbang, dan terstruktur." }}
             """.trimIndent()
         }

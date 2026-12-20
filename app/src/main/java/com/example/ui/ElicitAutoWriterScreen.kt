@@ -108,7 +108,8 @@ fun ElicitAutoWriterScreen(
         targetCount: Int,
         campusName: String,
         reviewFirst: Boolean,
-        journalTemplateId: String
+        journalTemplateId: String,
+        includeKataPengantar: Boolean
     ) -> Unit,
     onToggleSelectRef: (String) -> Unit,
     onProceedSelectedRefs: (campusName: String) -> Unit,
@@ -140,7 +141,11 @@ fun ElicitAutoWriterScreen(
             onClose = onCloseReportViewer,
             evidenceMatrix = state.evidenceMatrix,
             sourceMetaByKey = state.sourceMetaByKey,
-            journalTemplateId = state.journalTemplateId
+            journalTemplateId = state.journalTemplateId,
+            includeKataPengantar = state.reportSections.any {
+                it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) && it.content.isNotBlank()
+            },
+            makalahQualityReport = state.makalahQualityReport
         )
         return
     }
@@ -157,12 +162,13 @@ fun ElicitAutoWriterScreen(
     var journalTemplateId by remember(defaultIazJournalMode, defaultIazMakalahMode) {
         mutableStateOf(
             when {
-                defaultIazMakalahMode -> IazMakalahHelper.TEMPLATE_ID
-                else -> BaitulHikmahJournalHelper.TEMPLATE_ID
+                defaultIazJournalMode -> BaitulHikmahJournalHelper.TEMPLATE_ID
+                else -> IazMakalahHelper.TEMPLATE_ID
             }
         )
     }
     var reviewFirst by remember { mutableStateOf(false) }
+    var includeKataPengantar by remember { mutableStateOf(true) }
 
     val isIazMakalahSelected = docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
     val isAbdiSelected = docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
@@ -294,6 +300,11 @@ fun ElicitAutoWriterScreen(
                                             if (IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)) {
                                                 journalTemplateId = BaitulHikmahJournalHelper.TEMPLATE_ID
                                             }
+                                        } else {
+                                            citationStyle = CitationStyle.APA7
+                                            if (!IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId) && journalTemplateId != "SN-Dikti") {
+                                                journalTemplateId = IazMakalahHelper.TEMPLATE_ID
+                                            }
                                         }
                                     },
                                     colors = chipColors,
@@ -319,12 +330,6 @@ fun ElicitAutoWriterScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 FilterChip(
-                                    selected = !isIazMakalahSelected,
-                                    onClick = { journalTemplateId = "SN-Dikti" },
-                                    colors = chipColors,
-                                    label = { Text("Makalah Standar", maxLines = 1) }
-                                )
-                                FilterChip(
                                     selected = isIazMakalahSelected,
                                     onClick = {
                                         journalTemplateId = IazMakalahHelper.TEMPLATE_ID
@@ -333,6 +338,19 @@ fun ElicitAutoWriterScreen(
                                     colors = chipColors,
                                     label = { Text("Makalah Wajib IAZ", maxLines = 1) },
                                     modifier = Modifier.testTag("elicit_template_iaz_makalah")
+                                )
+                                FilterChip(
+                                    selected = !isIazMakalahSelected,
+                                    onClick = { journalTemplateId = "SN-Dikti" },
+                                    colors = chipColors,
+                                    label = { Text("Makalah Standar", maxLines = 1) }
+                                )
+                                FilterChip(
+                                    selected = includeKataPengantar,
+                                    onClick = { includeKataPengantar = !includeKataPengantar },
+                                    colors = chipColors,
+                                    label = { Text("Kata Pengantar (Opsional)", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_toggle_kata_pengantar")
                                 )
                             }
                             if (isIazMakalahSelected) {
@@ -564,7 +582,7 @@ fun ElicitAutoWriterScreen(
                                     .fillMaxWidth()
                                     .clickable {
                                         promptInput = sample
-                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId)
+                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId, includeKataPengantar)
                                     }
                             ) {
                                 Row(
@@ -1001,7 +1019,7 @@ fun ElicitAutoWriterScreen(
                             val clean = promptInput.trim()
                             if (clean.length >= 4) {
                                 promptInput = ""
-                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId)
+                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId, includeKataPengantar)
                             }
                         },
                         enabled = promptInput.trim().length >= 4,
