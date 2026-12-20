@@ -908,9 +908,19 @@ class SkripsiViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                com.example.data.firebase.handleFirestoreError(
+                    e,
+                    com.example.data.firebase.OperationType.WRITE,
+                    "users/$currentUserId/documents"
+                )
+                val msg = readableFirestoreMessage(e, "Proses riset otomatis terhenti.")
+                val markedSteps = _elicitState.value.agentSteps.map { st ->
+                    if (st.status == ElicitStepStatus.ACTIVE) st.copy(status = ElicitStepStatus.ERROR, detail = msg) else st
+                }
                 _elicitState.value = _elicitState.value.copy(
                     stage = ElicitStage.ERROR,
-                    errorMessage = e.localizedMessage ?: "Proses riset otomatis terhenti."
+                    agentSteps = markedSteps,
+                    errorMessage = msg
                 )
             }
         }
@@ -937,9 +947,19 @@ class SkripsiViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                com.example.data.firebase.handleFirestoreError(
+                    e,
+                    com.example.data.firebase.OperationType.WRITE,
+                    "users/$currentUserId/documents"
+                )
+                val msg = readableFirestoreMessage(e, "Gagal menyusun laporan.")
+                val markedSteps = _elicitState.value.agentSteps.map { st ->
+                    if (st.status == ElicitStepStatus.ACTIVE) st.copy(status = ElicitStepStatus.ERROR, detail = msg) else st
+                }
                 _elicitState.value = _elicitState.value.copy(
                     stage = ElicitStage.ERROR,
-                    errorMessage = e.localizedMessage ?: "Gagal menyusun laporan."
+                    agentSteps = markedSteps,
+                    errorMessage = msg
                 )
             }
         }

@@ -176,3 +176,154 @@ test("users & documents: owner isolation and profile creation succeed while cros
   await assertFails(bobDb.collection("users").doc(USER_UID).get());
   await assertSucceeds(aliceDb.collection("users").doc(USER_UID).collection("documents").get());
 });
+
+test("documents, sections & references: createDocumentWithSections (with includeKataPengantar), update, and addReference succeed; ghost/cross-user denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(USER_UID, {
+    email: USER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, {
+    email: SECOND_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 3000);
+  const docId = "makalah_iaz_01";
+  const docRef = aliceDb.collection("users").doc(USER_UID).collection("documents").doc(docId);
+
+  // Batch create document + initial sections (mirrors SkripsiRepository.createDocumentWithSections)
+  const batch = aliceDb.batch();
+  batch.set(docRef, {
+    userId: USER_UID,
+    docType: "MAKALAH",
+    title: "Peran Ekonomi Syariah dalam Pemberdayaan UMKM Lokal",
+    subtitle: "",
+    courseName: "Ekonomi Syariah",
+    authorName: "Mahasiswa Uji",
+    nim: "20230101045",
+    lecturerName: "Dosen Pengampu",
+    studyProgram: "Ekonomi Syariah",
+    faculty: "",
+    campusName: "Institut KH. Abuzairi, Bondowoso",
+    year: "2026",
+    campusTemplate: "IAZ_MAKALAH_WAJIB",
+    citationStyle: "APA7",
+    citationMode: "IN_TEXT",
+    logoPosition: "ABOVE_TITLE",
+    logoSizeCm: 3.0,
+    journalColumns: 1,
+    fontName: "Times New Roman",
+    fontSizePt: 12,
+    lineSpacing: 1.5,
+    marginTopCm: 4.0,
+    marginLeftCm: 3.0,
+    marginRightCm: 3.0,
+    marginBottomCm: 3.0,
+    wordCount: 0,
+    targetWords: 2500,
+    sectionCount: 2,
+    completedSections: 0,
+    status: "DRAFT",
+    customTemplateAttached: false,
+    customTemplateName: "",
+    logoLocalPath: "",
+    includeKataPengantar: false,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  batch.set(docRef.collection("sections").doc("sec_0"), {
+    userId: USER_UID,
+    docId,
+    orderIndex: 0,
+    chapterGroup: "BAB I PENDAHULUAN",
+    sectionTitle: "1.1 Latar Belakang",
+    content: "",
+    wordCount: 0,
+    completed: false,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  batch.set(docRef.collection("sections").doc("sec_1"), {
+    userId: USER_UID,
+    docId,
+    orderIndex: 1,
+    chapterGroup: "BAB I PENDAHULUAN",
+    sectionTitle: "1.2 Rumusan Masalah",
+    content: "",
+    wordCount: 0,
+    completed: false,
+    createdAt: ts,
+    updatedAt: ts,
+  });
+  await assertSucceeds(batch.commit());
+
+  // Add verified reference (mirrors SkripsiRepository.addReference)
+  await assertSucceeds(
+    docRef.collection("references").doc("ref_1").set({
+      userId: USER_UID,
+      docId,
+      title: "Literasi Keuangan Syariah untuk Usaha Mikro",
+      authors: "Zainuddin, Ahmad",
+      year: "2023",
+      journalName: "Jurnal Ekonomi Islam Nusantara",
+      publisherCity: "",
+      volume: "8",
+      issue: "2",
+      pages: "101-118",
+      doi: "10.1234/jein.2023.82",
+      doiVerified: true,
+      sourceDb: "Crossref",
+      directQuote: "Abstrak penelitian...",
+      quotePageNote: "Halaman belum tersedia pada metadata sumber",
+      createdAt: new Date(Date.now() - 2000),
+      updatedAt: new Date(Date.now() - 2000),
+    })
+  );
+
+  // Update metadata including includeKataPengantar (mirrors updateDocumentMetadata)
+  await assertSucceeds(
+    docRef.update({
+      includeKataPengantar: true,
+      status: "REVIEW",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Replace sections batch: update sec_1 & create sec_2 (mirrors replaceDocumentSections)
+  const replaceBatch = aliceDb.batch();
+  replaceBatch.update(docRef.collection("sections").doc("sec_1"), {
+    orderIndex: 1,
+    chapterGroup: "BAB I PENDAHULUAN",
+    sectionTitle: "1.2 Rumusan Masalah",
+    content: "1. Bagaimana peran prinsip ekonomi syariah?",
+    wordCount: 6,
+    completed: true,
+    updatedAt: new Date(Date.now() - 1000),
+  });
+  replaceBatch.set(docRef.collection("sections").doc("sec_2"), {
+    userId: USER_UID,
+    docId,
+    orderIndex: 2,
+    chapterGroup: "BAB II TEKS UTAMA / PEMBAHASAN",
+    sectionTitle: "2.1 Peran Prinsip Ekonomi Syariah",
+    content: "",
+    wordCount: 0,
+    completed: false,
+    createdAt: new Date(Date.now() - 1000),
+    updatedAt: new Date(Date.now() - 1000),
+  });
+  await assertSucceeds(replaceBatch.commit());
+
+  // Cross-user access & ghost key injection must be rejected
+  await assertFails(bobDb.collection("users").doc(USER_UID).collection("documents").doc(docId).get());
+  await assertFails(
+    aliceDb.collection("users").doc(USER_UID).collection("documents").doc("bad_doc").set({
+      userId: USER_UID,
+      docType: "MAKALAH",
+      title: "Ghost",
+      ghostField: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});

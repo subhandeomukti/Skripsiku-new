@@ -99,7 +99,8 @@ service cloud.firestore {
         data.status in ['DRAFT', 'REVIEW', 'COMPLETED'] &&
         data.customTemplateAttached is bool &&
         (!('customTemplateName' in data) || (data.customTemplateName is string && data.customTemplateName.size() <= 150)) &&
-        (!('logoLocalPath' in data) || (data.logoLocalPath is string && data.logoLocalPath.size() <= 300));
+        (!('logoLocalPath' in data) || (data.logoLocalPath is string && data.logoLocalPath.size() <= 300)) &&
+        (!('includeKataPengantar' in data) || data.includeKataPengantar is bool);
     }
 
     function isValidDocumentSection(data, docId) {
@@ -180,7 +181,7 @@ service cloud.firestore {
             'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
             'marginRightCm', 'marginBottomCm', 'wordCount', 'targetWords', 'sectionCount',
             'completedSections', 'status', 'customTemplateAttached', 'customTemplateName',
-            'logoLocalPath', 'createdAt', 'updatedAt'
+            'logoLocalPath', 'includeKataPengantar', 'createdAt', 'updatedAt'
           ]) &&
           isValidTimestamp(incoming().createdAt) &&
           isValidTimestamp(incoming().updatedAt) &&
@@ -198,7 +199,7 @@ service cloud.firestore {
               'citationStyle', 'citationMode', 'logoPosition', 'logoSizeCm', 'journalColumns',
               'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
               'marginRightCm', 'marginBottomCm', 'customTemplateAttached', 'customTemplateName',
-              'logoLocalPath', 'status', 'updatedAt'
+              'logoLocalPath', 'includeKataPengantar', 'status', 'updatedAt'
             ]) ||
             incoming().diff(existing()).affectedKeys().hasOnly([
               'wordCount', 'targetWords', 'sectionCount', 'completedSections', 'status', 'updatedAt'

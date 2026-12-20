@@ -56,6 +56,7 @@
         "customTemplateAttached": { "type": "boolean" },
         "customTemplateName": { "type": "string" },
         "logoLocalPath": { "type": "string" },
+        "includeKataPengantar": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
       },

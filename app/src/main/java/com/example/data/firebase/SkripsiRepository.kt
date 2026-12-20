@@ -191,9 +191,9 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
             val secData = hashMapOf<String, Any>(
                 "userId" to uid,
                 "docId" to docId,
-                "orderIndex" to idx.toLong(),
-                "chapterGroup" to tpl.chapterGroup.take(100),
-                "sectionTitle" to tpl.sectionTitle.take(150),
+                "orderIndex" to idx.toLong().coerceIn(0L, 100L),
+                "chapterGroup" to tpl.chapterGroup.ifBlank { "BAGIAN" }.take(100),
+                "sectionTitle" to tpl.sectionTitle.ifBlank { "Subbab ${idx + 1}" }.take(150),
                 "content" to "",
                 "wordCount" to 0L,
                 "completed" to false,
@@ -269,6 +269,7 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
         newSections: List<DocumentSection>
     ): List<DocumentSection> {
         val existing = sectionsRef(uid, docId).get().await()
+        val existingIds = existing.documents.map { it.id }.toSet()
         val newIds = newSections.indices.map { "sec_$it" }.toSet()
         val batch = db.batch()
         for (snap in existing.documents) {
@@ -281,21 +282,44 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
             val newId = "sec_$idx"
             val ref = sectionsRef(uid, docId).document(newId)
             val trimmed = sec.content.take(150000)
-            val words = countWords(trimmed)
-            val data = hashMapOf<String, Any>(
-                "userId" to uid,
-                "docId" to docId,
-                "orderIndex" to idx.toLong(),
-                "chapterGroup" to sec.chapterGroup.take(100),
-                "sectionTitle" to sec.sectionTitle.take(150),
-                "content" to trimmed,
-                "wordCount" to words,
-                "completed" to sec.completed,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
+            val words = countWords(trimmed).coerceIn(0L, 100000L)
+            val safeOrder = idx.toLong().coerceIn(0L, 100L)
+            val safeGroup = sec.chapterGroup.ifBlank { "BAGIAN" }.take(100)
+            val safeTitle = sec.sectionTitle.ifBlank { "Subbab ${idx + 1}" }.take(150)
+            if (newId in existingIds) {
+                val updateData = hashMapOf<String, Any>(
+                    "orderIndex" to safeOrder,
+                    "chapterGroup" to safeGroup,
+                    "sectionTitle" to safeTitle,
+                    "content" to trimmed,
+                    "wordCount" to words,
+                    "completed" to sec.completed,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                batch.update(ref, updateData)
+            } else {
+                val createData = hashMapOf<String, Any>(
+                    "userId" to uid,
+                    "docId" to docId,
+                    "orderIndex" to safeOrder,
+                    "chapterGroup" to safeGroup,
+                    "sectionTitle" to safeTitle,
+                    "content" to trimmed,
+                    "wordCount" to words,
+                    "completed" to sec.completed,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                batch.set(ref, createData)
+            }
+            persisted += sec.copy(
+                id = newId,
+                orderIndex = safeOrder,
+                chapterGroup = safeGroup,
+                sectionTitle = safeTitle,
+                content = trimmed,
+                wordCount = words
             )
-            batch.set(ref, data)
-            persisted += sec.copy(id = newId, orderIndex = idx.toLong(), wordCount = words)
         }
         batch.commit().await()
         recomputeDocumentStats(uid, docId)
