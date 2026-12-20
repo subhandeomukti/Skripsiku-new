@@ -402,46 +402,71 @@ class GeminiAcademicRepository {
 
         val lowerTitle = section.sectionTitle.lowercase()
         val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
+        val isJournalAbstract = isJournal && (lowerTitle.contains("abstrak") || lowerTitle.contains("abstract"))
+        val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion"))
         val sectionSpecificGuidance = if (isJournal) {
             when {
-                lowerTitle.contains("abstrak") || lowerTitle.contains("abstract") -> """
+                isJournalAbstract -> """
                     - WAJIB mengikuti format dwibahasa resmi Jurnal Baitul Hikmah (Institut KH Abu Zairi) dengan urutan PERSIS seperti berikut:
                       Abstract:
-                      [1 paragraf bahasa Inggris akademik formal, maksimal 250 kata, memuat purpose of research, issue/problem, method, dan result of research]
+                      [1 paragraf bahasa Inggris akademik formal, maksimal 250 kata, memuat secara eksplisit keempat unsur: (1) tujuan penulisan/penelitian (research purpose), (2) rumusan masalah (research problem), (3) metode penulisan/penelitian (research method), dan (4) hasil penulisan/penelitian (research findings)]
 
-                      Keywords: keyword 1, keyword 2, keyword 3, keyword 4
+                      Keywords: frase kunci satu, frase kunci dua, frase kunci tiga, frase kunci empat
 
                       Abstrak:
-                      [1 paragraf Bahasa Indonesia baku EYD V, maksimal 250 kata, memuat tujuan penelitian, rumusan masalah, metode penelitian, dan hasil penelitian]
+                      [1 paragraf Bahasa Indonesia baku EYD V, maksimal 250 kata, memuat secara eksplisit keempat unsur: (1) tujuan penulisan/penelitian, (2) rumusan masalah, (3) metode penulisan/penelitian, dan (4) hasil penulisan/penelitian]
 
-                      Kata Kunci: kata kunci 1, kata kunci 2, kata kunci 3, kata kunci 4
-                    - Pilih 3–5 kata atau frase paling relevan untuk Keywords dan Kata Kunci.
-                    - Jangan menambah subjudul lain, simbol Markdown (** / ###), atau kalimat pengantar di luar format di atas.
+                      Kata Kunci: frase kunci satu, frase kunci dua, frase kunci tiga, frase kunci empat
+                    - ATURAN KETAT BEBAS SITASI: DILARANG KERAS mencantumkan sitasi dalam teks dalam bentuk apa pun di dalam Abstract maupun Abstrak — tanpa (Penulis, Tahun), tanpa (Penulis dkk., Tahun), tanpa [1], tanpa nama peneliti rujukan, tanpa tahun terbit, tanpa DOI, dan tanpa nomor halaman (hlm.).
+                    - Keywords dan Kata Kunci WAJIB terdiri atas 3–5 kata atau 3–5 frase (SEBAIKNYA berupa frase bermakna 2–3 kata, dipisahkan koma, tanpa tanda kutip dan tanpa titik di akhir).
+                    - Pastikan isi Abstract (Inggris) dan Abstrak (Indonesia) saling padan dan masing-masing TIDAK melebihi 250 kata.
+                    - Jangan menambah subjudul lain, simbol Markdown (** / * / ###), atau kalimat pengantar di luar format di atas.
                 """.trimIndent()
                 lowerTitle.contains("pendahuluan") -> """
-                    - Tulis Pendahuluan artikel Jurnal Baitul Hikmah secara jelas dan padat (4–6 paragraf substansial):
-                      1. Latar belakang masalah & konteks isu terkini.
-                      2. Permasalahan yang dikaji dan tujuan penelitian secara eksplisit.
-                      3. Tinjauan penelitian terdahulu dari sumber primer/jurnal relevan (gunakan HANYA daftar referensi terverifikasi di atas dengan sitasi APA!).
-                      4. Penegasan kesenjangan penelitian (research gap), urgensi, dan kebaruan (novelty).
+                    - Tulis bagian Pendahuluan artikel Jurnal Baitul Hikmah secara jelas, sistematis, dan padat (target ~800–1.100 kata dalam 5–7 paragraf substansial mengalir, tanpa subjudul tambahan atau simbol Markdown) yang WAJIB memuat seluruh unsur berikut secara utuh:
+                      1. Latar belakang masalah: konteks isu terkini, fenomena empiris/normatif, dan alasan topik "${doc.title}" penting untuk dikaji.
+                      2. Tinjauan penelitian terdahulu sebagai pembanding: sajikan dan bandingkan temuan dari penelitian dan publikasi terdahulu — utamakan sumber primer berupa artikel jurnal relevan dan publikasi terkini (baik jurnal internasional maupun nasional) yang benar-benar ada pada daftar referensi terverifikasi di atas dengan sitasi APA 7 wajib. Tegaskan posisi artikel ini sebagai karya sendiri yang orisinal.
+                      3. Kesenjangan penelitian (research gap) dan urgensi: jelaskan secara eksplisit apa yang belum terjawab, belum dikaji, atau masih menyisakan perbedaan temuan dalam publikasi terdahulu sehingga penelitian ini mendesak dan diperlukan.
+                      4. Penegasan kebaruan (novelty): nyatakan secara tegas kontribusi baru penelitian ini terhadap ilmu pengetahuan yang penting untuk dipublikasikan, diperkuat perbandingan langsung dengan penelitian terdahulu.
+                      5. Masalah yang akan dijabarkan (rumusan masalah) dan tujuan penelitian secara eksplisit dan selaras di paragraf penutup Pendahuluan.
+                    - DILARANG mengarang penulis, tahun, nama jurnal, status indeksasi, angka statistik, atau DOI di luar daftar referensi terverifikasi. Bila data publikasi belum lengkap di metadata, jelaskan secara jujur tanpa mereka-reka.
                 """.trimIndent()
                 lowerTitle.contains("metode") -> """
-                    - Tulis bagian Metode Penelitian secara sistematis sebagai bab tersendiri (2–4 paragraf substansial) sesuai standar Jurnal Baitul Hikmah (Abu Zairi College of Sharia Sciences):
-                      * Jelaskan jenis penelitian (penelitian hukum normatif/yuridis-normatif atau kajian pustaka syariah, atau penelitian empiris/lapangan sesuai topik).
-                      * Sebutkan metode pendekatan (misalnya pendekatan perundang-undangan, konseptual, kasus, historis, atau komparatif; atau studi dokumen & lapangan).
-                      * Jelaskan sumber bahan hukum/data (primer, sekunder, tersier), teknik pengumpulan, serta metode analisis data/bahan hukum.
+                    - Tulis bagian Metode Penelitian secara sistematis sebagai bab tersendiri setelah Pendahuluan (3–5 paragraf substansial dalam prosa mengalir, tanpa simbol Markdown) sesuai standar Jurnal Baitul Hikmah (Abu Zairi College of Sharia Sciences). WAJIB mencakup keenam unsur berikut secara berurutan dan eksplisit:
+                      1. Jenis penelitian.
+                      2. Metode pendekatan.
+                      3. Sumber bahan hukum dan sumber data (primer, sekunder, tersier yang relevan).
+                      4. Teknik pengumpulan bahan hukum.
+                      5. Teknik pengumpulan data.
+                      6. Metode analisis bahan hukum dan analisis data.
+                    - Pilih jalur metodologis yang paling tepat sesuai fokus kajian "${doc.title}":
+                      * JIKA fokus kajian berangkat dari kekaburan norma, kekosongan hukum, atau norma yang saling bertentangan: gunakan jenis **penelitian hukum normatif** dengan pendekatan yang relevan dari daftar berikut: pendekatan perundang-undangan (statute approach), pendekatan konseptual (conceptual approach), pendekatan kasus (case approach), pendekatan historis (historical approach), dan/atau pendekatan komparatif (comparative approach). Uraikan teknik penelusuran/pengumpulan bahan hukum (studi dokumen/kepustakaan) dan metode analisis bahan hukum secara preskriptif/yuridis-kualitatif.
+                      * JIKA fokus kajian berangkat dari realitas atau fenomena empiris di lapangan: gunakan pendekatan **penelitian lapangan (Field Research)**, **teknik studi dokumen** untuk penelusuran bahan hukum, serta **analisis empiris** untuk analisis kajian/data.
+                    - Kejujuran metodologis: JANGAN mengarang jumlah responden, lokasi survei, tanggal wawancara, nomor putusan, atau pasal fiktif apabila tidak diberikan oleh pengguna atau sumber terverifikasi. Jika data lapangan belum tersedia, jelaskan rancangan/batasan studi dokumen secara jujur.
                 """.trimIndent()
                 lowerTitle.contains("hasil") || lowerTitle.contains("pembahasan") -> """
-                    - Tulis bagian Hasil dan Pembahasan secara ilmiah, analitis, kritis, dan deskriptif (minimal 5–7 paragraf substansial, boleh dipecah menjadi subjudul 1., 2., 3. mengikuti urutan permasalahan!).
-                    - Elaborasi teori yang relevan dan penelitian terdahulu dari daftar referensi terverifikasi dengan sitasi APA wajib: (Penulis, Tahun) atau (Penulis & Penulis, Tahun).
-                    - Jika menampilkan ringkasan data/perbandingan, boleh sertakan 1 tabel teks rapi dengan judul "Table 1. Judul Tabel" dan baris "Sumber: ..." di bawahnya, lalu diikuti ulasan analisis peneliti.
-                    - Jangan mengarang pasal, ayat, penulis, tahun, atau DOI fiktif.
+                    - Tulis bagian Hasil dan Pembahasan secara ilmiah, gamblang, analitis, kritis, dan deskriptif (target mendalam menuju total naskah 5.000–7.000 kata; idealnya ~3.200–4.500 kata atau 8–12+ paragraf substansial yang boleh dipecah dengan subjudul bernomor 1., 2., 3. mengikuti urutan permasalahan hukum!).
+                    - WAJIB memenuhi seluruh ketentuan berikut:
+                      1. Urutan pembahasan disesuaikan secara konsisten dengan urutan permasalahan hukum (rumusan masalah) yang telah dinyatakan pada Pendahuluan.
+                      2. Teori yang sejalan dengan topik penelitian wajib dikutip dan dielaborasi dalam analisis kerangka teori pada bab ini.
+                      3. Penelitian terdahulu yang disebut pada Bagian Pendahuluan wajib ditelaah kembali dan dielaborasi sebagai pembanding pada Bagian Hasil dan Pembahasan dengan sitasi APA 7 hanya dari daftar referensi terverifikasi: (Penulis, Tahun) atau (Penulis & Penulis, Tahun).
+                      4. Apabila menyajikan data perbandingan/ringkasan sebagai bahan pendukung, sajikan sebagai **tabel horizontal** dalam format Markdown baku (tanpa baris kosong antarbaris tabel!) dengan struktur persis:
+                         Table 1. Judul Tabel
+                         | Sub Tabel 1 | Sub Tabel 2 | Sub Tabel 3 |
+                         | --- | --- | --- |
+                         | isi | isi | isi |
+                         Sumber: ...
+                         Setiap tabel WAJIB diikuti paragraf tinjauan dan komentar peneliti sebagai analisis kritis terhadap isi tabel.
+                      5. Apabila menampilkan gambar/skema ilustrasi sebagai bahan pendukung, gunakan format keterangan "Gambar 1. Judul Gambar" (beserta "Sumber: ..." bila relevan) dan iringi dengan ulasan analisis penulis; jangan mengarang URL gambar fiktif.
+                      6. Setiap ketentuan peraturan perundang-undangan atau peraturan lain yang dikutip/disajikan WAJIB disertai kajian yuridis dan pendapat penulis sendiri untuk memperkuat dan mempertajam analisis.
+                    - DILARANG mengarang nomor pasal, ayat, putusan, penulis, tahun, angka statistik, atau DOI fiktif di luar daftar referensi terverifikasi.
                 """.trimIndent()
-                lowerTitle.contains("kesimpulan") -> """
-                    - Tulis Kesimpulan sesuai standar Jurnal Baitul Hikmah (1–3 paragraf padat atau poin 1., 2., 3.):
-                      * Memuat intisari penelitian sekaligus jawaban langsung atas urutan permasalahan dan relevan dengan tujuan.
-                      * TIDAK BOLEH memunculkan pembahasan baru atau sitasi baru yang belum dibahas pada Hasil dan Pembahasan.
-                      * Boleh diakhiri rekomendasi ringkas penulis jika relevan.
+                isJournalConclusion -> """
+                    - Tulis bagian Kesimpulan sesuai standar resmi Jurnal Baitul Hikmah (2–4 paragraf padat atau poin 1., 2., 3. yang rapi, tanpa simbol Markdown):
+                      1. Memuat **intisari penelitian** sekaligus menjadi **jawaban langsung atas permasalahan** yang dikaji dalam artikel.
+                      2. Penulisan kesimpulan **wajib disesuaikan dengan urutan permasalahan** yang dikaji dan **relevan dengan tujuan penelitian** yang dinyatakan pada Pendahuluan.
+                      3. **LARANGAN TEGAS**: TIDAK BOLEH terdapat pembahasan baru, komentar baru, interpretasi baru, data/temuan baru, maupun sitasi baru dari penulis yang belum dibahas pada bagian Hasil dan Pembahasan.
+                      4. Di paragraf/poin penutup, **rekomendasi penulis dapat dicantumkan secara ringkas**, jika memang relevan dan bertumpu pada temuan yang telah dibahas.
                 """.trimIndent()
                 else -> "- Susun bagian ini sesuai gaya selingkung resmi Jurnal Baitul Hikmah (Institut KH Abu Zairi) dengan sitasi APA wajib."
             }
@@ -501,10 +526,38 @@ class GeminiAcademicRepository {
         }
 
         val journalHeaderNote = if (isJournal) {
-            "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA (American Psychological Association)."
+            "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA 7 (American Psychological Association) dan target total artikel 5.000–7.000 kata."
+        } else ""
+        val journalBibliographyNote = if (isJournal && !isJournalAbstract && !isJournalConclusion) {
+            """
+            - Ketentuan rujukan Jurnal Baitul Hikmah: utamakan publikasi **10 tahun terakhir** dan maksimalkan **sumber primer** (jurnal nasional, jurnal internasional, tesis, disertasi, prosiding konferensi; target ~80% primer, sisanya buku/web relevan). Minimal 10 rujukan (ideal: 15 jurnal ilmiah, buku, dan web yang benar-benar tersedia di daftar terverifikasi). **Hanya rujukan yang benar-benar disitasi di teks** yang akan otomatis masuk ke Daftar Pustaka APA 7 secara alfabetis (A–Z).
+            """.trimIndent()
         } else ""
 
-        val prompt = """
+        val prompt = when {
+            isJournalAbstract -> """
+            Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
+            $journalHeaderNote
+            Ketentuan wajib:
+            - Abstrak ditulis dalam 2 bahasa (Inggris lalu Indonesia baku EYD V), ringkas, ilmiah, dan tanpa frasa klise AI.
+            - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** / * / ###).
+            - DILARANG KERAS menuliskan sitasi, nama penulis rujukan, tahun terbit, DOI, tautan, atau nomor halaman di dalam Abstract maupun Abstrak. Gunakan konteks riset berikut hanya sebagai latar pengetahuan untuk merangkum tujuan, rumusan masalah, metode, dan hasil secara orisinal:
+            $refContext
+            $sectionSpecificGuidance
+            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun abstrak dwibahasa yang padat, utuh, maksimal 250 kata per bahasa, tanpa sitasi." }}
+            """.trimIndent()
+            isJournalConclusion -> """
+            Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
+            $journalHeaderNote
+            Ketentuan wajib:
+            - Bahasa Indonesia baku sesuai EYD V, tegas, padat, objektif, dan tanpa frasa klise AI.
+            - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** / * / ###).
+            - Gunakan konteks penelitian berikut HANYA untuk menjaga konsistensi istilah dengan pembahasan yang sudah ada — JANGAN menambahkan pembahasan baru, komentar baru, teori baru, kutipan langsung baru, atau sitasi baru:
+            $refContext
+            $sectionSpecificGuidance
+            - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun kesimpulan sebagai intisari dan jawaban berurutan atas permasalahan yang dikaji sesuai tujuan penelitian." }}
+            """.trimIndent()
+            else -> """
             Anda adalah penulis akademik senior Indonesia. Tulis bagian "${section.sectionTitle}" untuk ${doc.parsedDocType.label} berjudul "${doc.title}".
             $journalHeaderNote
             Ketentuan wajib:
@@ -513,9 +566,11 @@ class GeminiAcademicRepository {
             - Gunakan sitasi ${if (isJournal) "APA 7 (Wajib Jurnal Baitul Hikmah)" else doc.parsedCitationStyle.label} (${doc.parsedCitationMode.label}) hanya dari daftar referensi terverifikasi berikut:
             $refContext
             $sectionSpecificGuidance
+            $journalBibliographyNote
             - Jika ada kutipan langsung, sertakan nomor halaman asli bila tersedia; bila belum tersedia, beri catatan bahwa halaman belum tersedia pada metadata sumber.
             - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun paragraf akademik yang mendalam, seimbang, dan terstruktur." }}
-        """.trimIndent()
+            """.trimIndent()
+        }
 
         var emittedAny = false
         var lastError: Exception? = null

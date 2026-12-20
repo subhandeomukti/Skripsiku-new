@@ -101,13 +101,18 @@ object BaitulHikmahPdfRenderer {
         }
         val abstractItalicPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 9.6f
+            textSize = 10f
             typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
         }
         val kwBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 9.6f
+            textSize = 10f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val kwBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 10f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
         }
         val sectionHeadingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = BH_GREEN_DARK
@@ -123,6 +128,11 @@ object BaitulHikmahPdfRenderer {
             color = Color.BLACK
             textSize = 10.4f
             typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        val sourceLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 9.4f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
         }
         val runningPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
@@ -385,14 +395,14 @@ object BaitulHikmahPdfRenderer {
 
         if (absParts.abstractEn.isNotBlank()) {
             canvas.drawText("Abstract:", PAGE_W / 2f, y, abstractLabelPaint)
-            y += 13f
+            y += 12f
             drawWrapped(
                 text = absParts.abstractEn,
                 paint = abstractItalicPaint,
                 leftX = absLeft,
                 width = absW,
-                lineHeightFactor = 1.12f,
-                extraAfter = 6f,
+                lineHeightFactor = 1.08f,
+                extraAfter = 5f,
                 justify = true
             )
             if (absParts.keywordsEn.isNotBlank()) {
@@ -402,26 +412,26 @@ object BaitulHikmahPdfRenderer {
                 canvas.drawText(kwLabel, absLeft, y, kwBoldPaint)
                 drawWrapped(
                     text = absParts.keywordsEn,
-                    paint = bodyPaint.apply { textSize = 9.6f },
+                    paint = kwBodyPaint,
                     leftX = absLeft,
                     width = absW,
                     firstIndent = lw,
-                    lineHeightFactor = 1.15f,
-                    extraAfter = 10f
+                    lineHeightFactor = 1.08f,
+                    extraAfter = 9f
                 )
             }
         }
 
         if (absParts.abstractId.isNotBlank()) {
             canvas.drawText("Abstrak:", PAGE_W / 2f, y, abstractLabelPaint)
-            y += 13f
+            y += 12f
             drawWrapped(
                 text = absParts.abstractId,
                 paint = abstractItalicPaint,
                 leftX = absLeft,
                 width = absW,
-                lineHeightFactor = 1.12f,
-                extraAfter = 6f,
+                lineHeightFactor = 1.08f,
+                extraAfter = 5f,
                 justify = true
             )
             if (absParts.keywordsId.isNotBlank()) {
@@ -431,11 +441,11 @@ object BaitulHikmahPdfRenderer {
                 canvas.drawText(kwLabel, absLeft, y, kwBoldPaint)
                 drawWrapped(
                     text = absParts.keywordsId,
-                    paint = bodyPaint.apply { textSize = 9.6f },
+                    paint = kwBodyPaint,
                     leftX = absLeft,
                     width = absW,
                     firstIndent = lw,
-                    lineHeightFactor = 1.15f,
+                    lineHeightFactor = 1.08f,
                     extraAfter = 8f
                 )
             }
@@ -502,16 +512,24 @@ object BaitulHikmahPdfRenderer {
                     is AcademicBlock.Paragraph -> {
                         val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||
                             BaitulHikmahJournalHelper.isFigureCaption(block.text)
-                        if (isCaption) {
-                            drawWrapped(
+                        val isSource = BaitulHikmahJournalHelper.isSourceLine(block.text)
+                        when {
+                            isCaption -> drawWrapped(
                                 text = block.text,
                                 paint = bodyBoldPaint,
                                 lineHeightFactor = 1.18f,
                                 extraAfter = 4f,
                                 centered = true
                             )
-                        } else {
-                            drawWrapped(
+                            isSource -> drawWrapped(
+                                text = block.text,
+                                paint = sourceLinePaint,
+                                firstIndent = 0f,
+                                lineHeightFactor = 1.16f,
+                                extraAfter = 7f,
+                                justify = false
+                            )
+                            else -> drawWrapped(
                                 text = block.text,
                                 paint = bodyPaint,
                                 firstIndent = 24f,
@@ -530,7 +548,7 @@ object BaitulHikmahPdfRenderer {
             if (y + 44f > PAGE_H - marginB) newPage()
             canvas.drawText("Daftar Pustaka", marginL, y, sectionHeadingPaint)
             y += 16f
-            val sortedRefs = references.sortedBy { it.authors.lowercase() }
+            val sortedRefs = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
             sortedRefs.forEachIndexed { idx, ref ->
                 val formatted = CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1)
                 drawWrapped(

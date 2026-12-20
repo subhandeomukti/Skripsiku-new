@@ -751,14 +751,24 @@ class SkripsiViewModel(
                         } ?: grp.first()
                     }
                     .sortedByDescending { item ->
+                        val isRecent10Y = com.example.data.model.BaitulHikmahJournalHelper.isWithinLastYears(item.year)
+                        val isPrimaryJournal = item.journalName.isNotBlank() && item.doiVerified
                         (if (item.doiVerified) 40 else 0) +
+                            (if (isPrimaryJournal && parsed.detectedDocType == DocumentType.JURNAL) 22 else 0) +
                             (if (item.fullAbstract.length >= 120) 35 else if (item.abstractSnippet.isNotBlank() && !item.abstractSnippet.contains("belum tersedia", ignoreCase = true)) 15 else 0) +
                             (if (item.openAccessPdfUrl.isNotBlank()) 10 else 0) +
-                            (if ((item.year.toIntOrNull() ?: 0) >= 2020) 12 else 0) +
+                            (if (isRecent10Y) 24 else 0) +
+                            (if ((item.year.toIntOrNull() ?: 0) >= 2020) 8 else 0) +
                             (if (item.pages.isNotBlank()) 4 else 0) +
                             minOf(item.citationCount / 5, 25)
                     }
-                    .take(targetCount.coerceIn(4, 15))
+                    .take(
+                        if (parsed.detectedDocType == DocumentType.JURNAL) {
+                            targetCount.coerceIn(com.example.data.model.BaitulHikmahJournalHelper.MIN_REFERENCES, 24)
+                        } else {
+                            targetCount.coerceIn(4, 15)
+                        }
+                    )
 
                 if (ranked.isEmpty()) {
                     updateElicitStep("search", ElicitStepStatus.ERROR, "Tidak ditemukan sumber relevan.")
@@ -978,7 +988,42 @@ class SkripsiViewModel(
                 statusText = "Menulis ${sec.sectionTitle} (${index + 1}/${docSections.size})..."
             )
             try {
-                val baseInstruction = "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, perbandingan metode, dan bukti empiris) dari ${savedRefs.size} sumber asli dan matriks perbandingan terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, angka statistik, atau DOI di luar daftar sumber."
+                val isJournalAbstract = docType == DocumentType.JURNAL &&
+                    com.example.data.model.BaitulHikmahJournalHelper.isAbstractSection(sec)
+                val isJournalIntro = docType == DocumentType.JURNAL &&
+                    sec.sectionTitle.contains("pendahuluan", ignoreCase = true)
+                val isJournalMethod = docType == DocumentType.JURNAL &&
+                    sec.sectionTitle.contains("metode", ignoreCase = true)
+                val isJournalDiscussion = docType == DocumentType.JURNAL &&
+                    (sec.sectionTitle.contains("hasil", ignoreCase = true) || sec.sectionTitle.contains("pembahasan", ignoreCase = true))
+                val isJournalConclusion = docType == DocumentType.JURNAL &&
+                    (sec.sectionTitle.contains("kesimpulan", ignoreCase = true) || sec.sectionTitle.contains("simpulan", ignoreCase = true))
+                val baseInstruction = when {
+                    isJournalAbstract ->
+                        "Susun abstrak dwibahasa (Abstract Inggris lalu Abstrak Indonesia) TANPA sitasi dalam teks apa pun, tanpa nama penulis rujukan, tanpa tahun, dan tanpa nomor halaman. Masing-masing maksimal 250 kata, wajib memuat tujuan penulisan/penelitian, rumusan masalah, metode penulisan/penelitian, dan hasil penulisan/penelitian. Keywords dan Kata Kunci terdiri dari 3-5 frase (utamakan frase, bukan kalimat panjang)."
+                    isJournalIntro ->
+                        "Susun Pendahuluan artikel jurnal secara runtut (5-7 paragraf mengalir) yang memuat: latar belakang masalah, tinjauan penelitian terdahulu sebagai pembanding (utamakan artikel jurnal primer terkini baik internasional maupun nasional dari ${savedRefs.size} sumber asli dan matriks bukti terlampir), penegasan orisinalitas karya, kesenjangan penelitian (research gap) dan urgensi penelitian, pernyataan kebaruan (novelty) bagi ilmu pengetahuan, serta masalah yang akan dijabarkan dan tujuan penelitian. Sertakan sitasi APA 7 seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) secara jujur tanpa mengarang sumber atau DOI."
+                    isJournalMethod ->
+                        "Susun Metode Penelitian sebagai bab tersendiri setelah Pendahuluan yang mencakup jenis penelitian, metode pendekatan, sumber bahan hukum dan sumber data, teknik pengumpulan bahan hukum, teknik pengumpulan data, serta metode analisis bahan hukum dan analisis data. Jika fokusnya kekaburan norma/kekosongan hukum/konflik norma, gunakan penelitian hukum normatif dengan pendekatan perundang-undangan, konseptual, kasus, historis, dan/atau komparatif; jika fokusnya empiris, gunakan penelitian lapangan (Field Research), teknik studi dokumen untuk penelusuran bahan hukum, serta analisis empiris. Jangan mengarang jumlah responden, wawancara, pasal, atau putusan fiktif."
+                    isJournalDiscussion ->
+                        "Susun Hasil dan Pembahasan secara ilmiah, gamblang, analitis, kritis, dan deskriptif sesuai urutan permasalahan hukum. Wajib mengutip teori yang relevan serta menelaah kembali dan mengelaborasi penelitian terdahulu dari ${savedRefs.size} sumber asli dan matriks bukti terlampir (sitasi APA 7). Sertakan tabel horizontal dalam format Markdown baku dengan judul 'Table 1. Judul Tabel' di atas tabel, 'Sumber: ...' di bawah tabel, lalu diikuti tinjauan dan komentar peneliti; gunakan format 'Gambar 1. Judul Gambar' bila ada gambar pendukung. Setiap ketentuan peraturan perundang-undangan yang disajikan wajib disertai kajian dan pendapat penulis. Jangan mengarang pasal, angka, atau DOI fiktif."
+                    isJournalConclusion -> {
+                        val introExcerpt = docSections.firstOrNull { it.sectionTitle.contains("pendahuluan", ignoreCase = true) }
+                            ?.content.orEmpty().takeLast(900)
+                        val discExcerpt = docSections.firstOrNull {
+                            it.sectionTitle.contains("hasil", ignoreCase = true) || it.sectionTitle.contains("pembahasan", ignoreCase = true)
+                        }?.content.orEmpty().take(2400)
+                        buildString {
+                            append("Susun Kesimpulan sebagai intisari penelitian sekaligus jawaban atas permasalahan yang dikaji, disesuaikan dengan urutan permasalahan dan relevan dengan tujuan penelitian. ")
+                            append("TIDAK BOLEH ada pembahasan baru, komentar baru, atau sitasi baru di luar bagian Hasil dan Pembahasan. ")
+                            append("Rekomendasi penulis boleh dicantumkan secara ringkas di bagian akhir jika relevan.")
+                            if (introExcerpt.isNotBlank()) append("\nRujukan urutan masalah/tujuan dari Pendahuluan:\n$introExcerpt")
+                            if (discExcerpt.isNotBlank()) append("\nRujukan intisari dari Hasil dan Pembahasan:\n$discExcerpt")
+                        }
+                    }
+                    else ->
+                        "Gaya laporan ilmiah Elicit AI: utamakan sintesis berimbang (manfaat, risiko, perbandingan metode, dan bukti empiris) dari ${savedRefs.size} sumber asli dan matriks perbandingan terlampir. Sertakan sitasi dalam teks seperti (Penulis, Tahun) atau (Penulis dkk., Tahun) segera setelah klaim faktual. Jangan mengarang penulis, tahun, angka statistik, atau DOI di luar daftar sumber."
+                }
                 val alignedInstruction = buildAlignedSectionInstruction(
                     docType = docType,
                     section = sec,

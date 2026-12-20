@@ -66,14 +66,17 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ai.EvidenceMatrixRow
+import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
@@ -174,7 +177,10 @@ fun ElicitReportViewer(
                                         appendLine()
                                     }
                                     appendLine("Daftar Pustaka")
-                                    references.forEachIndexed { idx, ref ->
+                                    val copyRefs = if (docType == DocumentType.JURNAL) {
+                                        BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+                                    } else references
+                                    copyRefs.forEachIndexed { idx, ref ->
                                         appendLine(CitationFormatter.formatBibliography(ref, citationStyle, idx + 1))
                                     }
                                 }
@@ -276,6 +282,11 @@ fun ElicitReportViewer(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
+            val displayRefs = remember(docType, sections, references) {
+                if (docType == DocumentType.JURNAL) {
+                    BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+                } else references
+            }
             // Crisp document body with black font and inline citation pills
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -419,37 +430,114 @@ fun ElicitReportViewer(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
                             )
-                            AcademicTextFormatter.parseBlocks(section.content).forEach { block ->
-                                when (block) {
-                                    is AcademicBlock.Subheading -> Text(
-                                        text = block.text,
-                                        style = MaterialTheme.typography.titleSmall,
+                            val isJournalAbstract = docType == DocumentType.JURNAL &&
+                                BaitulHikmahJournalHelper.isAbstractSection(section)
+                            if (isJournalAbstract) {
+                                val absParts = remember(section.content) {
+                                    BaitulHikmahJournalHelper.parseAbstractParts(section.content)
+                                }
+                                if (absParts.abstractEn.isNotBlank()) {
+                                    Text(
+                                        text = "Abstract:",
+                                        fontFamily = FontFamily.Serif,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.Black
+                                        fontSize = 13.sp,
+                                        color = Color.Black,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                    is AcademicBlock.ListItem -> InlineCitationParagraph(
-                                        text = "${block.marker} ${block.text}",
-                                        references = references,
-                                        citationStyle = citationStyle,
-                                        onCitationClick = { ref -> selectedRef = ref }
+                                    Text(
+                                        text = absParts.abstractEn,
+                                        fontFamily = FontFamily.Serif,
+                                        fontStyle = FontStyle.Italic,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        color = Color.Black,
+                                        textAlign = TextAlign.Justify,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                    is AcademicBlock.Table -> InlineAcademicTable(
-                                        table = block,
-                                        isJournal = docType == DocumentType.JURNAL
+                                    if (absParts.keywordsEn.isNotBlank()) {
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Keywords: ") }
+                                                append(absParts.keywordsEn)
+                                            },
+                                            fontFamily = FontFamily.Serif,
+                                            fontSize = 13.sp,
+                                            lineHeight = 16.sp,
+                                            color = Color.Black,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                                if (absParts.abstractId.isNotBlank()) {
+                                    Text(
+                                        text = "Abstrak:",
+                                        fontFamily = FontFamily.Serif,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = Color.Black,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
-                                    is AcademicBlock.Paragraph -> InlineCitationParagraph(
-                                        text = block.text,
-                                        references = references,
-                                        citationStyle = citationStyle,
-                                        onCitationClick = { ref -> selectedRef = ref }
+                                    Text(
+                                        text = absParts.abstractId,
+                                        fontFamily = FontFamily.Serif,
+                                        fontStyle = FontStyle.Italic,
+                                        fontSize = 13.sp,
+                                        lineHeight = 16.sp,
+                                        color = Color.Black,
+                                        textAlign = TextAlign.Justify,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
+                                    if (absParts.keywordsId.isNotBlank()) {
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Kata Kunci: ") }
+                                                append(absParts.keywordsId)
+                                            },
+                                            fontFamily = FontFamily.Serif,
+                                            fontSize = 13.sp,
+                                            lineHeight = 16.sp,
+                                            color = Color.Black,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            } else {
+                                AcademicTextFormatter.parseBlocks(section.content).forEach { block ->
+                                    when (block) {
+                                        is AcademicBlock.Subheading -> Text(
+                                            text = block.text,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black
+                                        )
+                                        is AcademicBlock.ListItem -> InlineCitationParagraph(
+                                            text = "${block.marker} ${block.text}",
+                                            references = references,
+                                            citationStyle = citationStyle,
+                                            onCitationClick = { ref -> selectedRef = ref }
+                                        )
+                                        is AcademicBlock.Table -> InlineAcademicTable(
+                                            table = block,
+                                            isJournal = docType == DocumentType.JURNAL
+                                        )
+                                        is AcademicBlock.Paragraph -> InlineCitationParagraph(
+                                            text = block.text,
+                                            references = references,
+                                            citationStyle = citationStyle,
+                                            onCitationClick = { ref -> selectedRef = ref }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                if (references.isNotEmpty()) {
+                if (displayRefs.isNotEmpty()) {
                     item {
                         HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(vertical = 4.dp))
                         Text(
@@ -460,7 +548,7 @@ fun ElicitReportViewer(
                         )
                     }
 
-                    itemsIndexed(references, key = { idx, ref -> "${ref.id}_${ref.doi}_$idx" }) { idx, ref ->
+                    itemsIndexed(displayRefs, key = { idx, ref -> "${ref.id}_${ref.doi}_$idx" }) { idx, ref ->
                         val bibText = CitationFormatter.formatBibliography(ref, citationStyle, idx + 1)
                         val doiUrl = if (ref.doi.isNotBlank()) "https://doi.org/${ref.doi.trim()}" else ""
                         val meta = sourceMetaByKey[referenceSourceKey(ref)]

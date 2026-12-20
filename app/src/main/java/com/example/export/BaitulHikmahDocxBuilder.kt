@@ -96,10 +96,11 @@ object BaitulHikmahDocxBuilder {
                         is AcademicBlock.Paragraph -> {
                             val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||
                                 BaitulHikmahJournalHelper.isFigureCaption(block.text)
-                            if (isCaption) {
-                                appendLine(styledPara(block.text, "center", FONT_BODY, 21, true, false, "000000", 80, 60, 240))
-                            } else {
-                                appendLine(bodyJustifyPara(block.text, FONT_BODY, 22, 276))
+                            val isSource = BaitulHikmahJournalHelper.isSourceLine(block.text)
+                            when {
+                                isCaption -> appendLine(styledPara(block.text, "center", FONT_BODY, 21, true, false, "000000", 80, 60, 240))
+                                isSource -> appendLine(styledPara(block.text, "left", FONT_BODY, 19, false, true, "000000", 20, 100, 240))
+                                else -> appendLine(bodyJustifyPara(block.text, FONT_BODY, 22, 276))
                             }
                         }
                     }
@@ -109,7 +110,8 @@ object BaitulHikmahDocxBuilder {
             // Daftar Pustaka (APA 7 alphabetical)
             if (references.isNotEmpty()) {
                 appendLine(sectionHeadingPara("Daftar Pustaka"))
-                references.sortedBy { it.authors.lowercase() }.forEachIndexed { idx, ref ->
+                val citedSorted = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+                citedSorted.forEachIndexed { idx, ref ->
                     val entry = CitationFormatter.formatBibliography(ref, CitationStyle.APA7, idx + 1)
                     appendLine(hangingPara(entry, FONT_BODY, 22, 276))
                 }

@@ -25,6 +25,15 @@ object BaitulHikmahJournalHelper {
     const val EMAIL_PLACEHOLDER = "address@mail.ac.id"
     const val TARGET_WORDS_MIN = 5000L
     const val TARGET_WORDS_MAX = 7000L
+    const val MIN_REFERENCES = 10
+    const val RECENCY_YEARS = 10
+    const val TARGET_JOURNAL_REFS = 15
+
+    fun isWithinLastYears(year: String, years: Int = RECENCY_YEARS): Boolean {
+        val parsed = Regex("(19|20)\\d{2}").find(year)?.value?.toIntOrNull() ?: return false
+        val currentYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+        return parsed in (currentYear - years + 1)..(currentYear + 1)
+    }
 
     fun volumeLine(year: String): String {
         val cleanYear = year.trim().ifBlank { "2025" }
@@ -114,15 +123,59 @@ object BaitulHikmahJournalHelper {
             }
         }
 
-        val (enBody, enKw) = splitBodyAndKeywords(enChunk, kwEnRegex)
-        val (idBody, idKw) = splitBodyAndKeywords(idChunk, kwIdRegex)
+        val (rawEnBody, rawEnKw) = splitBodyAndKeywords(enChunk, kwEnRegex)
+        val (rawIdBody, rawIdKw) = splitBodyAndKeywords(idChunk, kwIdRegex)
 
         return BaitulHikmahAbstractParts(
-            abstractEn = enBody,
-            keywordsEn = enKw,
-            abstractId = idBody,
-            keywordsId = idKw
+            abstractEn = enforceMaxWords(stripCitationsFromAbstract(rawEnBody), 250),
+            keywordsEn = normalizeKeywords(rawEnKw),
+            abstractId = enforceMaxWords(stripCitationsFromAbstract(rawIdBody), 250),
+            keywordsId = normalizeKeywords(rawIdKw)
         )
+    }
+
+    private fun stripCitationsFromAbstract(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw
+            // Strip parenthesized/bracketed citations containing a year, e.g. [(Ulum, 2023)], (Firdaus dkk., 2024, hlm. 130-146), (Smith & Jones, 2022)
+            .replace(Regex("\\[?\\([^()\\n]*?(?:19|20)\\d{2}[a-z]?[^()\\n]*?\\)\\]?"), "")
+            // Strip numeric bracket citations like [1], [1, 2], [1-3]
+            .replace(Regex("\\[\\s*\\d+(?:\\s*[,\\-–]\\s*\\d+)*\\s*]"), "")
+            // Strip stray inline asterisk italics
+            .replace(Regex("(?<!\\*)\\*([^\\*\\n]{1,120}?)\\*(?!\\*)"), "$1")
+            .replace("**", "")
+            // Clean spacing before punctuation and collapse whitespace
+            .replace(Regex("\\s+([.,;:!?])"), "$1")
+            .replace(Regex("\\(\\s*\\)"), "")
+            .replace(Regex("[ \\t]{2,}"), " ")
+            .replace(Regex("\\n{2,}"), " ")
+            .trim()
+    }
+
+    private fun enforceMaxWords(text: String, maxWords: Int): String {
+        val clean = text.trim()
+        if (clean.isBlank()) return ""
+        val words = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.size <= maxWords) return clean
+        val sliced = words.take(maxWords).joinToString(" ")
+        val lastPeriod = sliced.lastIndexOf('.')
+        return if (lastPeriod > sliced.length * 0.6) {
+            sliced.substring(0, lastPeriod + 1).trim()
+        } else {
+            sliced.trimEnd(',', ';', ':') + "."
+        }
+    }
+
+    private fun normalizeKeywords(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw
+            .replace(Regex("[“”\"']"), "")
+            .split(Regex("[,;]"))
+            .map { it.trim().trimEnd('.') }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .take(5)
+            .joinToString(", ")
     }
 
     fun isAbstractSection(section: DocumentSection): Boolean {
@@ -136,4 +189,65 @@ object BaitulHikmahJournalHelper {
 
     fun isFigureCaption(line: String): Boolean =
         Regex("(?i)^(gambar|figure)\\s+\\d+\\.?\\s*").containsMatchIn(line.trim())
+
+    fun isSourceLine(line: String): Boolean =
+        Regex("(?i)^(sumber|source)\\s*:").containsMatchIn(line.trim())
+
+    /**
+     * Sesuai aturan Jurnal Baitul Hikmah: hanya rujukan yang benar-benar disitasi
+     * di dalam isi naskah (di luar Abstrak) yang dicantumkan dalam Daftar Pustaka,
+     * diurutkan secara alfabetis (A–Z) berdasarkan nama penulis (APA 7).
+     * Bila teks belum memiliki sitasi eksplisit, semua rujukan diurutkan A–Z sebagai cadangan aman.
+     */
+    fun filterCitedAndSortAlphabetically(
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): List<ReferenceItem> {
+        if (references.isEmpty()) return emptyList()
+        val bodyLower = sections
+            .filterNot { isAbstractSection(it) }
+            .joinToString("\n") { it.content }
+            .lowercase()
+
+        val sortedAll = references.sortedWith(
+            compareBy<ReferenceItem>(
+                { it.authors.trim().ifBlank { "zzz" }.lowercase() },
+                { it.year.trim() },
+                { it.title.trim().lowercase() }
+            )
+        )
+        if (bodyLower.isBlank()) return sortedAll
+
+        val cited = sortedAll.filter { ref ->
+            val cleanDoi = ref.doi.trim().lowercase()
+            if (cleanDoi.startsWith("10.") && bodyLower.contains(cleanDoi)) return@filter true
+
+            val yearNum = Regex("(19|20)\\d{2}").find(ref.year)?.value.orEmpty()
+            val firstAuthor = ref.authors
+                .split(";", "&", " dan ", " and ")
+                .firstOrNull()
+                .orEmpty()
+                .trim()
+            val authorTokens = firstAuthor
+                .replace(Regex("[^\\p{L}\\s-]"), " ")
+                .split(Regex("\\s+"))
+                .map { it.trim().lowercase() }
+                .filter { it.length >= 3 && it !in setOf("dkk", "and", "dan", "bin", "binti", "prof", "drs", "dra", "phd") }
+
+            val authorHit = authorTokens.any { token ->
+                Regex("(?i)\\b${Regex.escape(token)}\\b").containsMatchIn(bodyLower)
+            }
+            if (yearNum.isNotBlank() && authorHit && bodyLower.contains(yearNum)) {
+                return@filter true
+            }
+            // Fallback check for APA parenthetical surname + year when author has initials/compound name
+            val surname = firstAuthor.split(",").firstOrNull()?.trim()?.split(Regex("\\s+"))?.lastOrNull()?.lowercase().orEmpty()
+            if (surname.length >= 2 && yearNum.isNotBlank()) {
+                val pattern = Regex("(?i)${Regex.escape(surname)}[^)\\n]{0,40}${Regex.escape(yearNum)}")
+                if (pattern.containsMatchIn(bodyLower)) return@filter true
+            }
+            false
+        }
+        return if (cited.isNotEmpty()) cited else sortedAll
+    }
 }
