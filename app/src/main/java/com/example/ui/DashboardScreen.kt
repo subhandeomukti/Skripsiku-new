@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.Notifications
@@ -112,6 +113,7 @@ fun DashboardScreen(
     playingAdzanTitle: String? = null,
     onStopAdzan: () -> Unit = {},
     onOpenPrayer: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     onOpenElicit: () -> Unit = {},
     onOpenIazJournal: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
@@ -188,6 +190,12 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    FrostedHeaderActionButton(
+                        icon = Icons.Rounded.HelpOutline,
+                        contentDescription = "Panduan Aplikasi",
+                        onClick = onOpenGuide,
+                        testTag = "open_guide_menu_button"
+                    )
                     FrostedHeaderActionButton(
                         icon = Icons.Rounded.Mosque,
                         contentDescription = "Pengingat Sholat",

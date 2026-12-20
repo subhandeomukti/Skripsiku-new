@@ -82,6 +82,8 @@ import com.example.ui.DocumentSetupScreen
 import com.example.ui.EditorScreen
 import com.example.ui.ElicitAutoWriterScreen
 import com.example.ui.ExportShareScreen
+import com.example.ui.GuideActionTarget
+import com.example.ui.InteractiveGuideScreen
 import com.example.ui.PrayerScreen
 import com.example.ui.ResearchScreen
 import com.example.ui.SkripsiViewModel
@@ -407,6 +409,7 @@ private fun AuthenticatedSkripsiApp(
     var currentTab by remember { mutableStateOf(TAB_HOME) }
     var showAdminScreen by remember { mutableStateOf(false) }
     var showPrayerScreen by remember { mutableStateOf(false) }
+    var showGuideScreen by remember { mutableStateOf(false) }
     var showElicitScreen by remember { mutableStateOf(false) }
     var openElicitInIazMode by remember { mutableStateOf(false) }
     LaunchedEffect(isAdmin) {
@@ -496,6 +499,8 @@ private fun AuthenticatedSkripsiApp(
         BackHandler { showAdminScreen = false }
     } else if (showPrayerScreen) {
         BackHandler { showPrayerScreen = false }
+    } else if (showGuideScreen) {
+        BackHandler { showGuideScreen = false }
     } else if (showElicitScreen) {
         BackHandler {
             showElicitScreen = false
@@ -519,7 +524,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen && !showElicitScreen) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showElicitScreen) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -651,6 +656,30 @@ private fun AuthenticatedSkripsiApp(
                                 onNotify = { localSnackTrigger = it },
                                 onBack = { showPrayerScreen = false }
                             )
+                        } else if (showGuideScreen) {
+                            InteractiveGuideScreen(
+                                onBack = { showGuideScreen = false },
+                                onNavigateTarget = { target ->
+                                    showGuideScreen = false
+                                    when (target) {
+                                        GuideActionTarget.JOURNAL_IAZ -> {
+                                            openElicitInIazMode = true
+                                            viewModel.resetElicitState()
+                                            showElicitScreen = true
+                                        }
+                                        GuideActionTarget.NEW_MAKALAH -> {
+                                            setupModeDocType = DocumentType.MAKALAH
+                                        }
+                                        GuideActionTarget.RESEARCH -> {
+                                            currentTab = TAB_RESEARCH
+                                        }
+                                        GuideActionTarget.EXPORT -> {
+                                            currentTab = TAB_EXPORT
+                                        }
+                                        GuideActionTarget.NONE -> Unit
+                                    }
+                                }
+                            )
                         } else if (showElicitScreen) {
                             val profile = (profileState as? UiState.Success)?.data
                             ElicitAutoWriterScreen(
@@ -750,6 +779,7 @@ private fun AuthenticatedSkripsiApp(
                                         }
                                     },
                                     onOpenPrayer = { showPrayerScreen = true },
+                                    onOpenGuide = { showGuideScreen = true },
                                     onOpenElicit = {
                                         openElicitInIazMode = false
                                         showElicitScreen = true
