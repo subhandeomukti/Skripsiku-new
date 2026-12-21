@@ -36,6 +36,9 @@ data class UserActivityLog(
     val loginCount: Long = 0L,
     val totalUsageSeconds: Long = 0L,
     val lastSessionSeconds: Long = 0L,
+    val aiQuotaUsedWords: Long = 0L,
+    val aiQuotaResetCount: Long = 0L,
+    val aiQuotaResetByEmail: String = "",
     val firstLoginAt: Timestamp? = null,
     val lastLoginAt: Timestamp? = null,
     val lastActiveAt: Timestamp? = null,
@@ -137,6 +140,27 @@ class UserActivityRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun observeMyActivityLog(uid: String): Flow<UserActivityLog?> {
+        if (uid.isBlank()) return flowOf(null)
+        val path = "user_activity_logs/$uid"
+        return callbackFlow {
+            val reg = logsRef().document(uid)
+                .addSnapshotListener { snap, err ->
+                    if (err != null) {
+                        handleFirestoreError(err, OperationType.GET, path)
+                        trySend(null)
+                        return@addSnapshotListener
+                    }
+                    trySend(snap?.takeIf { it.exists() }?.toUserActivityLog())
+                }
+            awaitClose { reg.remove() }
+        }.catch { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(err, OperationType.GET, path)
+            emit(null)
+        }
+    }
+
     suspend fun recordSessionStart(
         uid: String,
         email: String,
@@ -167,6 +191,9 @@ class UserActivityRepository(private val db: FirebaseFirestore) {
                     "loginCount" to 1L,
                     "totalUsageSeconds" to 0L,
                     "lastSessionSeconds" to 0L,
+                    "aiQuotaUsedWords" to 0L,
+                    "aiQuotaResetCount" to 0L,
+                    "aiQuotaResetByEmail" to "",
                     "firstLoginAt" to FieldValue.serverTimestamp(),
                     "lastLoginAt" to FieldValue.serverTimestamp(),
                     "lastActiveAt" to FieldValue.serverTimestamp(),
@@ -258,6 +285,60 @@ class UserActivityRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun syncAiQuotaUsedWords(
+        uid: String,
+        usedWords: Long
+    ): Result<Unit> = writeMutex.withLock {
+        if (uid.isBlank()) return@withLock Result.success(Unit)
+        val safeUsed = usedWords.coerceIn(0L, 10_000_000L)
+        val path = "user_activity_logs/$uid"
+        return@withLock try {
+            val docRef = logsRef().document(uid)
+            val snap = runCatching { docRef.get(Source.SERVER).await() }
+                .getOrElse { docRef.get().await() }
+            if (snap.exists()) {
+                docRef.update(
+                    mapOf(
+                        "aiQuotaUsedWords" to safeUsed,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resetUserAiQuota(
+        targetUserId: String,
+        adminEmail: String
+    ): Result<Unit> {
+        if (targetUserId.isBlank()) return Result.failure(IllegalArgumentException("UID pengguna kosong."))
+        val cleanAdmin = adminEmail.trim().lowercase().take(150)
+        if (cleanAdmin.isBlank()) return Result.failure(IllegalArgumentException("Email admin kosong."))
+        val path = "user_activity_logs/$targetUserId"
+        return try {
+            logsRef().document(targetUserId).update(
+                mapOf(
+                    "aiQuotaUsedWords" to 0L,
+                    "aiQuotaResetCount" to FieldValue.increment(1L),
+                    "aiQuotaResetByEmail" to cleanAdmin,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteUserLog(targetUserId: String): Result<Unit> {
         if (targetUserId.isBlank()) return Result.failure(IllegalArgumentException("UID kosong."))
         val path = "user_activity_logs/$targetUserId"
@@ -286,6 +367,9 @@ class UserActivityRepository(private val db: FirebaseFirestore) {
             loginCount = (get("loginCount") as? Number)?.toLong() ?: 0L,
             totalUsageSeconds = (get("totalUsageSeconds") as? Number)?.toLong() ?: 0L,
             lastSessionSeconds = (get("lastSessionSeconds") as? Number)?.toLong() ?: 0L,
+            aiQuotaUsedWords = (get("aiQuotaUsedWords") as? Number)?.toLong() ?: 0L,
+            aiQuotaResetCount = (get("aiQuotaResetCount") as? Number)?.toLong() ?: 0L,
+            aiQuotaResetByEmail = getString("aiQuotaResetByEmail").orEmpty().trim().lowercase(),
             firstLoginAt = getTimestamp("firstLoginAt", est),
             lastLoginAt = getTimestamp("lastLoginAt", est),
             lastActiveAt = getTimestamp("lastActiveAt", est),

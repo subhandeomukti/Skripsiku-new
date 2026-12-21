@@ -137,6 +137,8 @@ fun AdminScreen(
     cloudAdminEmails: Set<String> = emptySet(),
     isUpdatingCloudAdmin: Boolean = false,
     userLogs: List<UserActivityLog> = emptyList(),
+    resettingQuotaUserId: String? = null,
+    onResetUserQuota: (UserActivityLog) -> Unit = {},
     onDeleteUserLog: (String) -> Unit = {},
     updateCheckState: UpdateCheckUiState,
     updateDownloadState: UpdateDownloadUiState,
@@ -256,6 +258,8 @@ fun AdminScreen(
             item {
                 AdminUserActivitySection(
                     userLogs = userLogs,
+                    resettingQuotaUserId = resettingQuotaUserId,
+                    onResetUserQuota = onResetUserQuota,
                     onDeleteUserLog = onDeleteUserLog
                 )
             }

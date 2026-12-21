@@ -14,4 +14,6 @@
     <string name="admin_gmail_logs_search_hint">Cari email Gmail, nama, atau HP…</string>
     <string name="admin_gmail_logs_empty">Belum ada log aktivitas pengguna tercatat. Akun yang masuk akan muncul otomatis di sini.</string>
     <string name="admin_gmail_logs_no_match">Tidak ada log Gmail yang cocok dengan pencarian.</string>
+    <string name="admin_reset_quota_button">Reset Kuota AI</string>
+    <string name="admin_reset_quota_dialog_title">Reset Kuota AI Pengguna?</string>
 </resources>

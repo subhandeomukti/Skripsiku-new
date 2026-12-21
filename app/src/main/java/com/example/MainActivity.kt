@@ -253,6 +253,9 @@ private fun AuthenticatedSkripsiApp(
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val sharedWordUsageManager = remember(context.applicationContext) {
+        com.example.data.usage.WordUsageManager(context.applicationContext)
+    }
     val viewModel: SkripsiViewModel = viewModel(
         key = currentUserId,
         factory = viewModelFactory {
@@ -265,7 +268,7 @@ private fun AuthenticatedSkripsiApp(
                     aiRepository = GeminiAcademicRepository(),
                     searchRepository = AcademicSearchRepository(),
                     currentUserId = currentUserId,
-                    wordUsageManager = com.example.data.usage.WordUsageManager(app)
+                    wordUsageManager = sharedWordUsageManager
                 )
             }
         }
@@ -572,6 +575,32 @@ private fun AuthenticatedSkripsiApp(
         )
     }
 
+    val myActivityLog by userActivityRepo.observeMyActivityLog(currentUserId)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val appliedCloudResetCount by sharedWordUsageManager.appliedCloudResetCountFlow
+        .collectAsStateWithLifecycle(initialValue = 0L)
+    var quotaResetNotifySnack by remember(currentUserId) { mutableStateOf(false) }
+    var resettingQuotaUserId by remember(currentUserId) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(myActivityLog?.aiQuotaResetCount, appliedCloudResetCount) {
+        val cloudReset = myActivityLog?.aiQuotaResetCount ?: 0L
+        if (cloudReset > appliedCloudResetCount) {
+            val clearedUsed = sharedWordUsageManager.applyCloudResetIfNewer(cloudReset)
+            if (clearedUsed) {
+                quotaResetNotifySnack = true
+            }
+        }
+    }
+
+    LaunchedEffect(currentUserId, wordUsage.usedWords, wordUsage.windowStartMillis, myActivityLog?.userId, myActivityLog?.aiQuotaResetCount, appliedCloudResetCount) {
+        val log = myActivityLog ?: return@LaunchedEffect
+        if (log.aiQuotaResetCount > appliedCloudResetCount) return@LaunchedEffect
+        val effectiveUsed = wordUsage.effectiveUsedWords()
+        if (log.aiQuotaUsedWords != effectiveUsed) {
+            userActivityRepo.syncAiQuotaUsedWords(currentUserId, effectiveUsed)
+        }
+    }
+
     suspend fun flushUsageDeltaNow(): Unit = withContext(NonCancellable) {
         val startMs = activeWindowStartElapsedMs
         if (startMs <= 0L) return@withContext
@@ -739,6 +768,13 @@ private fun AuthenticatedSkripsiApp(
         }
     }
 
+    LaunchedEffect(quotaResetNotifySnack) {
+        if (quotaResetNotifySnack) {
+            snackbarHostState.showSnackbar("Kuota kata AI Anda telah direset oleh Admin.")
+            quotaResetNotifySnack = false
+        }
+    }
+
     if (showUpdatePromptDialog && latestVersion != null) {
         AppUpdateDialog(
             latestVersion = latestVersion,
@@ -888,6 +924,22 @@ private fun AuthenticatedSkripsiApp(
                                 cloudAdminEmails = cloudAdminEmails,
                                 isUpdatingCloudAdmin = isUpdatingCloudAdmin,
                                 userLogs = allUserActivityLogs,
+                                resettingQuotaUserId = resettingQuotaUserId,
+                                onResetUserQuota = { targetLog ->
+                                    coroutineScope.launch {
+                                        resettingQuotaUserId = targetLog.userId
+                                        userActivityRepo.resetUserAiQuota(
+                                            targetUserId = targetLog.userId,
+                                            adminEmail = userEmail
+                                        ).onSuccess {
+                                            val targetLabel = targetLog.email.ifBlank { targetLog.displayName }
+                                            localSnackTrigger = "Kuota AI $targetLabel berhasil direset ke 0."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal mereset kuota AI pengguna."
+                                        }
+                                        resettingQuotaUserId = null
+                                    }
+                                },
                                 onDeleteUserLog = { targetUid ->
                                     coroutineScope.launch {
                                         userActivityRepo.deleteUserLog(targetUid)

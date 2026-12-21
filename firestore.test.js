@@ -550,15 +550,46 @@ test("user_activity_logs: owner logs Gmail & duration, cannot spoof/decrease or 
   // Valid create by owner
   await assertSucceeds(studentDb.collection("user_activity_logs").doc(USER_UID).set(validLog));
 
-  // Owner updates duration & login count
+  // Owner updates duration, login count & AI quota used words
   const later = new Date(Date.now() - 1000);
   await assertSucceeds(
     studentDb.collection("user_activity_logs").doc(USER_UID).update({
       loginCount: 2,
       totalUsageSeconds: 185,
       lastSessionSeconds: 185,
+      aiQuotaUsedWords: 14500,
       lastLoginAt: later,
       lastActiveAt: later,
+      updatedAt: later,
+    })
+  );
+
+  // Owner CANNOT self-reset by bumping aiQuotaResetCount or spoofing aiQuotaResetByEmail
+  await assertFails(
+    studentDb.collection("user_activity_logs").doc(USER_UID).update({
+      aiQuotaUsedWords: 0,
+      aiQuotaResetCount: 1,
+      aiQuotaResetByEmail: OWNER_EMAIL,
+      updatedAt: later,
+    })
+  );
+
+  // Non-admin user CANNOT reset another user's quota
+  await assertFails(
+    otherDb.collection("user_activity_logs").doc(USER_UID).update({
+      aiQuotaUsedWords: 0,
+      aiQuotaResetCount: 1,
+      aiQuotaResetByEmail: SECOND_ADMIN_EMAIL,
+      updatedAt: later,
+    })
+  );
+
+  // Admin CAN reset another user's AI quota to 0
+  await assertSucceeds(
+    ownerDb.collection("user_activity_logs").doc(USER_UID).update({
+      aiQuotaUsedWords: 0,
+      aiQuotaResetCount: 1,
+      aiQuotaResetByEmail: OWNER_EMAIL,
       updatedAt: later,
     })
   );

@@ -21,13 +21,18 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -51,8 +56,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.firebase.ActivityTimeFormatter
 import com.example.data.firebase.UserActivityLog
+import com.example.data.usage.WordUsageManager
 import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.GlassDarkCard
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.HairlineBorderStrong
@@ -67,6 +74,8 @@ import com.example.ui.theme.SuccessGreenSoft
 import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
+import java.text.NumberFormat
+import java.util.Locale
 
 private enum class UserLogSortMode(val label: String) {
     RECENT("Terbaru Aktif"),
@@ -77,11 +86,15 @@ private enum class UserLogSortMode(val label: String) {
 @Composable
 fun AdminUserActivitySection(
     userLogs: List<UserActivityLog>,
+    resettingQuotaUserId: String? = null,
+    onResetUserQuota: (UserActivityLog) -> Unit = {},
     onDeleteUserLog: (String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(UserLogSortMode.RECENT) }
     var pendingDeleteLog by remember { mutableStateOf<UserActivityLog?>(null) }
+    var pendingResetQuotaLog by remember { mutableStateOf<UserActivityLog?>(null) }
+    val numberFmt = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID")) }
 
     val nowMillis = remember(userLogs) { System.currentTimeMillis() }
     val activeNowCount = remember(userLogs, nowMillis) {
@@ -408,10 +421,128 @@ fun AdminUserActivitySection(
                                 )
                             }
                         }
+
+                        val quotaLimit = WordUsageManager.DEFAULT_WINDOW_WORD_LIMIT
+                        val quotaUsed = log.aiQuotaUsedWords.coerceAtLeast(0L)
+                        val quotaProgress = (quotaUsed.toFloat() / quotaLimit.toFloat()).coerceIn(0f, 1f)
+                        val isQuotaFull = quotaUsed >= quotaLimit
+                        val isResettingThisUser = resettingQuotaUserId == log.userId
+
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isQuotaFull) CoralAlert.copy(alpha = 0.45f) else HairlineBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Kuota Kata AI: ${numberFmt.format(quotaUsed)} / ${numberFmt.format(quotaLimit)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isQuotaFull) CoralAlert else InkPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (log.aiQuotaResetCount > 0L) {
+                                            Text(
+                                                text = "Direset admin ${log.aiQuotaResetCount}x" +
+                                                    if (log.aiQuotaResetByEmail.isNotBlank()) " · oleh ${log.aiQuotaResetByEmail}" else "",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = InkSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { pendingResetQuotaLog = log },
+                                        enabled = !isResettingThisUser,
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = DockActivePill,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("reset_user_quota_${log.userId}")
+                                    ) {
+                                        if (isResettingThisUser) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                color = Color.White,
+                                                strokeWidth = 2.dp
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.RestartAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.size(4.dp))
+                                            Text(
+                                                text = stringResource(R.string.admin_reset_quota_button),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                                LinearProgressIndicator(
+                                    progress = { quotaProgress },
+                                    color = if (isQuotaFull) CoralAlert else AccentCobalt,
+                                    trackColor = PillSurfaceNeutral,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(CircleShape)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    val targetReset = pendingResetQuotaLog
+    if (targetReset != null) {
+        AlertDialog(
+            onDismissRequest = { pendingResetQuotaLog = null },
+            title = { Text(stringResource(R.string.admin_reset_quota_dialog_title)) },
+            text = {
+                Text(
+                    "Kuota kata AI untuk ${targetReset.email.ifBlank { targetReset.displayName }} akan langsung dikembalikan ke 0 / 15.000 kata di perangkatnya."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onResetUserQuota(targetReset)
+                        pendingResetQuotaLog = null
+                    },
+                    modifier = Modifier.testTag("confirm_reset_user_quota_button")
+                ) {
+                    Text("Reset Sekarang", color = DockActivePill, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingResetQuotaLog = null }) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 
     val targetDelete = pendingDeleteLog

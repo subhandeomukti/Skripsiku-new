@@ -70,6 +70,11 @@ class WordUsageManager(private val context: Context) {
 
     private val keyUsedWords = longPreferencesKey("used_words")
     private val keyWindowStart = longPreferencesKey("window_start_millis")
+    private val keyAppliedCloudResetCount = longPreferencesKey("applied_cloud_reset_count")
+
+    val appliedCloudResetCountFlow: Flow<Long> = context.wordUsageDataStore.data.map { prefs ->
+        (prefs[keyAppliedCloudResetCount] ?: 0L).coerceAtLeast(0L)
+    }
 
     val snapshotFlow: Flow<WordUsageSnapshot> = context.wordUsageDataStore.data.map { prefs ->
         val now = System.currentTimeMillis()
@@ -149,6 +154,26 @@ class WordUsageManager(private val context: Context) {
             }
         }
         return didReset
+    }
+
+    /**
+     * Menerapkan reset kuota dari Cloud Firestore jika counter admin lebih baru daripada
+     * yang terakhir diterapkan di perangkat ini. Mengembalikan `true` bila sebelumnya ada
+     * kuota terpakai yang direset (untuk notifikasi ke pengguna).
+     */
+    suspend fun applyCloudResetIfNewer(cloudResetCount: Long): Boolean {
+        if (cloudResetCount <= 0L) return false
+        var hadUsedWords = false
+        context.wordUsageDataStore.edit { prefs ->
+            val applied = prefs[keyAppliedCloudResetCount] ?: 0L
+            if (cloudResetCount > applied) {
+                hadUsedWords = (prefs[keyUsedWords] ?: 0L) > 0L
+                prefs[keyUsedWords] = 0L
+                prefs[keyWindowStart] = 0L
+                prefs[keyAppliedCloudResetCount] = cloudResetCount
+            }
+        }
+        return hadUsedWords
     }
 
     suspend fun resetNow() {
