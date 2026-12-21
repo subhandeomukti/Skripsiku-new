@@ -625,7 +625,7 @@ service cloud.firestore {
     }
 
     match /app_config/{configId} {
-      allow get: if isSignedIn() && configId == 'update';
+      allow get: if isSignedIn() && (configId == 'update' || configId == 'maintenance');
       allow list: if isCloudAdmin();
 
       allow create: if isCloudAdmin() && configId == 'update' &&
@@ -643,6 +643,12 @@ service cloud.firestore {
         isValidTimestamp(incoming().updatedAt) &&
         isValidAppUpdateConfig(incoming());
 
+      allow create: if isCloudAdmin() && configId == 'maintenance' &&
+        incoming().keys().hasAll(['isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt);
+
       allow update: if isCloudAdmin() && configId == 'update' &&
         isValidAppUpdateConfig(incoming()) &&
         incoming().createdAt == existing().createdAt &&
@@ -651,6 +657,13 @@ service cloud.firestore {
           'updateUrl', 'latestVersionCode', 'latestVersionName', 'apkUrl',
           'releaseUrl', 'sha256', 'sizeBytes', 'releaseNotes', 'publishedAt',
           'updatedByUid', 'updatedByEmail', 'updatedAt'
+        ]);
+
+      allow update: if isCloudAdmin() && configId == 'maintenance' &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'updatedAt'
         ]);
 
       allow delete: if false;

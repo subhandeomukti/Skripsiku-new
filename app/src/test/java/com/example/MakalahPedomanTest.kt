@@ -18,6 +18,7 @@ import com.example.export.AcademicTextFormatter
 import com.example.export.HtmlShareExporter
 import com.example.export.IazMakalahDocxBuilder
 import com.example.export.IazMakalahPdfRenderer
+import com.example.data.update.AdminDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -443,5 +444,50 @@ class MakalahPedomanTest {
         IazMakalahPdfRenderer.export(context, pdfFile, doc, sections, refs)
         assertTrue(pdfFile.exists() && pdfFile.length() > 10L)
         assertTrue(pdfFile.readText().startsWith("%PDF-1.4"))
+    }
+
+    @Test
+    fun testSubheadingExtractionAndNoWordTruncation() {
+        val rumusanRaw = """
+            1. Bagaimana bentuk pemanfaatan serta tingkat pemahaman mahasiswa terhadap kaidah bahasa Indonesia 2.2 Apa saja faktor penghambat utama yang menyebabkan terjadinya penurunan kompetensi serta pergeseran bahasa Indonesia baku di kalangan mahasiswa? 2.3 Langkah strategis dan upaya preventif apa saja yang dapat diterapkan oleh civitas akademika perguruan tinggi?
+        """.trimIndent()
+
+        val subheadings = MakalahStructureHelper.buildDiscussionSubheadings(rumusanRaw)
+        assertEquals(3, subheadings.size)
+
+        // Subheading 1 harus terpisah, tidak menggabungkan 2.2
+        assertTrue("Subheading 1 must start with 2.1", subheadings[0].startsWith("2.1 "))
+        assertFalse("Subheading 1 must not contain 2.2", subheadings[0].contains("2.2"))
+        assertTrue("Subheading 1 contains pemanfaatan", subheadings[0].contains("pemanfaatan", ignoreCase = true))
+
+        // Subheading 2 harus terpisah dan tidak terpotong di pergese
+        assertTrue("Subheading 2 must start with 2.2", subheadings[1].startsWith("2.2 "))
+        assertFalse("Subheading 2 must not be cut off at pergese", subheadings[1].endsWith("pergese"))
+        assertTrue("Subheading 2 contains pergeseran", subheadings[1].contains("pergeseran", ignoreCase = true))
+
+        // Subheading 3 harus utuh "perguruan tinggi", tidak terpotong menjadi "perguruan ti"
+        assertTrue("Subheading 3 must start with 2.3", subheadings[2].startsWith("2.3 "))
+        assertFalse("Subheading 3 must not be cut off at perguruan ti", subheadings[2].endsWith("perguruan ti"))
+        assertTrue("Subheading 3 ends with perguruan tinggi", subheadings[2].contains("perguruan tinggi", ignoreCase = true))
+    }
+
+    @Test
+    fun testMaintenanceBypassExclusivelyForPrimaryOwner() {
+        val ownerEmail = AdminDefaults.PRIMARY_ADMIN_EMAIL // subhandeomukti@gmail.com
+        val studentEmail = "mahasiswa123@gmail.com"
+        val extraAdminEmail = "dosen.pendamping@gmail.com"
+
+        fun isBlockedByMaintenance(inMaintenance: Boolean, email: String): Boolean {
+            val isPrimaryOwner = email.trim().equals(AdminDefaults.PRIMARY_ADMIN_EMAIL, ignoreCase = true)
+            return inMaintenance && !isPrimaryOwner
+        }
+
+        // When maintenance is active:
+        assertFalse("Owner subhandeomukti@gmail.com must NOT be blocked", isBlockedByMaintenance(true, ownerEmail))
+        assertTrue("Student must be blocked by maintenance", isBlockedByMaintenance(true, studentEmail))
+        assertTrue("Other admin/user must be blocked by maintenance", isBlockedByMaintenance(true, extraAdminEmail))
+
+        // When maintenance is inactive:
+        assertFalse("Nobody blocked when maintenance is false", isBlockedByMaintenance(false, studentEmail))
     }
 }

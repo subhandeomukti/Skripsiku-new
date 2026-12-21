@@ -102,6 +102,7 @@ import com.example.ui.ExportShareScreen
 import com.example.ui.GuideActionTarget
 import com.example.ui.IazMakalahScreen
 import com.example.ui.InteractiveGuideScreen
+import com.example.ui.MaintenanceNoticeScreen
 import com.example.ui.PrayerScreen
 import com.example.ui.SkripsiAiMode
 import com.example.ui.SkripsiAiScreen
@@ -459,6 +460,9 @@ private fun AuthenticatedSkripsiApp(
 
     val cloudUpdateConfig by adminCloudRepo.observeCloudUpdateConfig()
         .collectAsStateWithLifecycle(initialValue = null)
+    val cloudMaintenanceConfig by adminCloudRepo.observeCloudMaintenanceConfig()
+        .collectAsStateWithLifecycle(initialValue = null)
+
     val effectiveUpdateUrl = remember(cloudUpdateConfig?.updateUrl, adminSettings.updateUrl) {
         val cloudUrl = cloudUpdateConfig?.updateUrl?.trim().orEmpty()
         val localUrl = adminSettings.updateUrl.trim()
@@ -478,6 +482,13 @@ private fun AuthenticatedSkripsiApp(
         localExtraAdmins = adminSettings.extraAdminEmails,
         isCloudAdmin = isCloudAdmin
     )
+
+    val isPrimaryOwnerAdmin = userEmail.trim().equals(AdminDefaults.PRIMARY_ADMIN_EMAIL, ignoreCase = true)
+    val isSystemMaintenance = remember(cloudMaintenanceConfig?.isMaintenance, isPrimaryOwnerAdmin) {
+        val inMaintenance = cloudMaintenanceConfig?.isMaintenance == true
+        inMaintenance && !isPrimaryOwnerAdmin
+    }
+    val maintenanceMessage = cloudMaintenanceConfig?.maintenanceMessage.orEmpty()
     val cloudAdminRecords by adminCloudRepo.observeCloudAdmins(enabled = isAdmin)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val cloudAdminEmails = remember(cloudAdminRecords) {
@@ -841,6 +852,18 @@ private fun AuthenticatedSkripsiApp(
 
     val isFullScreenReportViewer = currentTab == TAB_AI && aiMode == SkripsiAiMode.AUTO_WRITER && elicitState.showReportViewer
 
+    if (isSystemMaintenance) {
+        MaintenanceNoticeScreen(
+            maintenanceMessage = maintenanceMessage,
+            currentUserEmail = userEmail,
+            onCheckStatus = {
+                localSnackTrigger = "Mengecek status server..."
+            },
+            onSignOut = handleSignOut
+        )
+        return
+    }
+
     MistyBackground {
         Scaffold(
             containerColor = Color.Transparent,
@@ -924,6 +947,22 @@ private fun AuthenticatedSkripsiApp(
                                 cloudAdminEmails = cloudAdminEmails,
                                 isUpdatingCloudAdmin = isUpdatingCloudAdmin,
                                 userLogs = allUserActivityLogs,
+                                isMaintenanceActive = cloudMaintenanceConfig?.isMaintenance == true,
+                                initialMaintenanceMessage = cloudMaintenanceConfig?.maintenanceMessage.orEmpty(),
+                                onSaveMaintenanceMode = { active, msg ->
+                                    coroutineScope.launch {
+                                        adminCloudRepo.setMaintenanceMode(
+                                            isMaintenance = active,
+                                            maintenanceMessage = msg,
+                                            adminUid = currentUserId,
+                                            adminEmail = userEmail
+                                        ).onSuccess {
+                                            localSnackTrigger = if (active) "Mode maintenance server diaktifkan untuk semua perangkat." else "Mode maintenance dinonaktifkan."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal memperbarui mode maintenance."
+                                        }
+                                    }
+                                },
                                 resettingQuotaUserId = resettingQuotaUserId,
                                 onResetUserQuota = { targetLog ->
                                     coroutineScope.launch {

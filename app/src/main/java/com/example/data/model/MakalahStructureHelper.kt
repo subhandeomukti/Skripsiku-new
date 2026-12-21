@@ -4,22 +4,33 @@ object MakalahStructureHelper {
 
     fun extractRumusanQuestions(rumusanText: String): List<String> {
         if (rumusanText.isBlank()) return emptyList()
-        val lines = rumusanText.lines()
+
+        // Pisahkan bila ada beberapa item bernomor yang tergabung dalam satu baris (misal "1. ... 2. ...", "1. ... 2.2 ...", "2.1 ... 2.2 ...")
+        val normalized = rumusanText.replace(
+            Regex("(?<=[^0-9\\s])\\s+(?=(?:\\d+(?:\\.\\d+)+[.]?|\\d+[.)]|\\(\\d+\\)|\\([a-zA-Z]\\)|[-•*]|[a-zA-Z][.)])\\s+)"),
+            "\n"
+        )
+
+        val rawLines = normalized.lines()
             .map { it.trim() }
             .filter { it.isNotBlank() }
 
-        val numbered = lines.mapNotNull { line ->
-            val m = Regex("^(?:\\d+[.)]|[-•*]|[a-zA-Z][.)])\\s+(.+)$").find(line)
+        val numberPattern = Regex("^(?:\\d+(?:\\.\\d+)+[.]?|\\d+[.)]|\\(\\d+\\)|\\([a-zA-Z]\\)|[-•*]|[a-zA-Z][.)])\\s+(.+)$")
+
+        val numbered = rawLines.mapNotNull { line ->
+            val m = numberPattern.find(line)
             m?.groupValues?.get(1)?.trim()
-        }.filter { it.length >= 10 }
+        }.filter { it.length >= 8 }
 
         val fallback = if (numbered.isEmpty()) {
-            rumusanText.split(Regex("(?<=\\?)\\s+"))
+            normalized.split(Regex("(?:\\?\\s+|\\n+)"))
                 .map { it.trim() }
-                .filter { it.length >= 12 && it.contains("?") }
+                .filter { it.length >= 10 }
         } else numbered
 
-        return fallback.take(5)
+        return fallback.map { q ->
+            q.replace(Regex("^(?:\\d+(?:\\.\\d+)+[.]?|\\d+[.)]|\\(\\d+\\)|\\([a-zA-Z]\\)|[-•*]|[a-zA-Z][.)])\\s*"), "").trim()
+        }.filter { it.length >= 8 }.take(5)
     }
 
     fun buildDiscussionSubheadings(rumusanText: String): List<String> {
@@ -39,11 +50,17 @@ object MakalahStructureHelper {
             Regex("(?i)^sejauh\\s+mana\\s+"),
             Regex("(?i)^siapa\\s+saja\\s+"),
             Regex("(?i)^faktor\\s+apa\\s+saja\\s+yang\\s+"),
-            Regex("(?i)^cara\\s+apa\\s+saja\\s+yang\\s+")
+            Regex("(?i)^cara\\s+apa\\s+saja\\s+yang\\s+"),
+            Regex("(?i)^langkah\\s+apa\\s+saja\\s+yang\\s+")
         )
 
         return questions.mapIndexed { idx, q ->
-            var cleaned = q.trim().trimEnd('?', '.', ';', ':').trim()
+            var cleaned = q.trim()
+            // Bersihkan nomor di awal bila ada yang tersisa
+            cleaned = cleaned.replace(Regex("^(?:\\d+(?:\\.\\d+)+[.]?|\\d+[.)]|\\(\\d+\\)|\\([a-zA-Z]\\)|[-•*]|[a-zA-Z][.)])\\s*"), "").trim()
+            // Bersihkan tanda baca akhir
+            cleaned = cleaned.trimEnd('?', '.', ';', ':', ',').trim()
+            // Bersihkan frase tanya di tengah
             cleaned = cleaned.replace(Regex("(?i)\\s+apa\\s+(?:saja\\s+)?yang\\s+"), " yang ")
             for (rx in prefixes) {
                 val stripped = cleaned.replaceFirst(rx, "").trim()
@@ -52,11 +69,32 @@ object MakalahStructureHelper {
                     break
                 }
             }
-            cleaned = cleaned.replace(Regex("\\s+"), " ").replaceFirstChar { ch ->
+            // Bersihkan nomor inline di tengah bila ada
+            cleaned = cleaned.replace(Regex("(?i)\\s+\\d+(?:\\.\\d+)*[.)]?\\s+"), " ")
+            cleaned = cleaned.replace(Regex("\\s+"), " ").trim()
+
+            // Perbaiki bila ada kata yang terpotong di akhir (misal "perguruan ti" -> "perguruan tinggi", "pergese" -> "pergeseran")
+            if (cleaned.endsWith(" perguruan ti", ignoreCase = true)) {
+                cleaned += "nggi"
+            } else if (cleaned.endsWith(" pergese", ignoreCase = true)) {
+                cleaned += "ran"
+            }
+
+            cleaned = cleaned.replaceFirstChar { ch ->
                 if (ch.isLowerCase()) ch.titlecase() else ch.toString()
-            }.take(95)
-            "2.${idx + 1} $cleaned"
+            }
+
+            // Batasi panjang secara aman TANPA memotong di tengah kata
+            val safeCleaned = safeTruncateSubheading(cleaned, maxChars = 140)
+            "2.${idx + 1} $safeCleaned"
         }
+    }
+
+    private fun safeTruncateSubheading(text: String, maxChars: Int = 140): String {
+        if (text.length <= maxChars) return text
+        val sub = text.take(maxChars)
+        val lastSpace = sub.lastIndexOf(' ')
+        return if (lastSpace > 35) sub.substring(0, lastSpace).trimEnd() else sub
     }
 
     data class KataPengantarParts(

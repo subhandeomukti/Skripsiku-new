@@ -1313,26 +1313,35 @@ class SkripsiViewModel(
                     baseExtra = baseInstruction
                 )
                 var latest = ""
-                aiRepository.streamSectionDraft(
-                    doc = createdDoc,
-                    section = sec,
-                    references = savedRefs,
-                    extraInstruction = alignedInstruction,
-                    evidenceMatrix = matrixRows
-                ).collect { chunk ->
-                    latest = chunk
-                    val sanitizedChunk = if (docType == DocumentType.MAKALAH) {
-                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, chunk)
-                    } else chunk
-                    docSections[index] = sec.copy(content = sanitizedChunk)
-                    _elicitState.value = _elicitState.value.copy(
-                        reportSections = docSections.toList(),
-                        streamingSnippet = sanitizedChunk.takeLast(240)
-                    )
+                try {
+                    aiRepository.streamSectionDraft(
+                        doc = createdDoc,
+                        section = sec,
+                        references = savedRefs,
+                        extraInstruction = alignedInstruction,
+                        evidenceMatrix = matrixRows
+                    ).collect { chunk ->
+                        latest = chunk
+                        val sanitizedChunk = if (docType == DocumentType.MAKALAH) {
+                            com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, chunk)
+                        } else chunk
+                        docSections[index] = sec.copy(content = sanitizedChunk)
+                        _elicitState.value = _elicitState.value.copy(
+                            reportSections = docSections.toList(),
+                            streamingSnippet = sanitizedChunk.takeLast(240)
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("SkripsiViewModel", "Exception streaming ${sec.sectionTitle}: ${e.message}")
                 }
+
+                val finalCandidate = latest.ifBlank { sec.content }
                 val finalOutput = if (docType == DocumentType.MAKALAH) {
-                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, latest)
-                } else latest
+                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, finalCandidate)
+                } else finalCandidate
+
                 if (finalOutput.isNotBlank()) {
                     recordAiWords(finalOutput)
                     repository.saveSection(currentUserId, docId, sec.id, finalOutput, true)
@@ -1370,7 +1379,7 @@ class SkripsiViewModel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 failed += sec.sectionTitle
             }
             index++

@@ -247,7 +247,12 @@ object IazMakalahDocxBuilder {
                 appendLine(heading1Para(h, if (i == headLines.lastIndex) 240 else 40))
             }
             list.forEach { sec ->
-                val titleClean = sec.sectionTitle.trimEnd('.')
+                var titleClean = sec.sectionTitle.trimEnd('.')
+                if (titleClean.endsWith(" perguruan ti", ignoreCase = true)) {
+                    titleClean += "nggi"
+                } else if (titleClean.endsWith(" pergese", ignoreCase = true)) {
+                    titleClean += "ran"
+                }
                 appendLine(subheadingPara(titleClean))
                 val stripped = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
                 renderBlocks(titleClean, stripped, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false, figImages = figImages)

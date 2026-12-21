@@ -98,14 +98,23 @@ data class CloudAppUpdateConfig(
     }
 }
 
+@Keep
+@IgnoreExtraProperties
+data class CloudMaintenanceConfig(
+    val isMaintenance: Boolean = false,
+    val maintenanceMessage: String = "",
+    val updatedByEmail: String = ""
+)
+
 /**
- * Repositori sinkronisasi daftar Gmail admin di Cloud Firestore (`/app_admins/{adminEmail}`)
- * serta konfigurasi pembaruan APK global (`/app_config/update`) agar update aktif di semua HP.
+ * Repositori sinkronisasi daftar Gmail admin di Cloud Firestore (`/app_admins/{adminEmail}`),
+ * konfigurasi pembaruan APK global (`/app_config/update`), serta mode maintenance server (`/app_config/maintenance`).
  */
 class AdminCloudRepository(private val db: FirebaseFirestore) {
 
     private fun adminsCollection() = db.collection("app_admins")
     private fun updateConfigDoc() = db.collection("app_config").document("update")
+    private fun maintenanceConfigDoc() = db.collection("app_config").document("maintenance")
 
     fun observeIsEmailCloudAdmin(email: String): Flow<Boolean> {
         val normalized = email.trim().lowercase()
@@ -192,6 +201,73 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
             if (err is CancellationException) throw err
             handleFirestoreError(err, OperationType.GET, path)
             emit(null)
+        }
+    }
+
+    fun observeCloudMaintenanceConfig(): Flow<CloudMaintenanceConfig?> {
+        val path = "app_config/maintenance"
+        return callbackFlow {
+            val reg = maintenanceConfigDoc().addSnapshotListener { snap, err ->
+                if (err != null) {
+                    handleFirestoreError(err, OperationType.GET, path)
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                if (snap == null || !snap.exists()) {
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                val cfg = CloudMaintenanceConfig(
+                    isMaintenance = snap.getBoolean("isMaintenance") ?: false,
+                    maintenanceMessage = snap.getString("maintenanceMessage").orEmpty().trim(),
+                    updatedByEmail = snap.getString("updatedByEmail").orEmpty().trim().lowercase()
+                )
+                trySend(cfg)
+            }
+            awaitClose { reg.remove() }
+        }.catch { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(err, OperationType.GET, path)
+            emit(null)
+        }
+    }
+
+    suspend fun setMaintenanceMode(
+        isMaintenance: Boolean,
+        maintenanceMessage: String,
+        adminUid: String,
+        adminEmail: String
+    ): Result<Unit> {
+        val callerEmail = adminEmail.trim().lowercase().take(150)
+        val cleanMsg = maintenanceMessage.trim().take(500)
+        if (adminUid.isBlank() || callerEmail.isBlank()) {
+            return Result.failure(IllegalStateException("Akun admin belum terverifikasi."))
+        }
+        val path = "app_config/maintenance"
+        return try {
+            val docRef = maintenanceConfigDoc()
+            val existing = runCatching { docRef.get(com.google.firebase.firestore.Source.SERVER).await() }
+                .getOrElse { docRef.get().await() }
+
+            val data = hashMapOf<String, Any>(
+                "isMaintenance" to isMaintenance,
+                "maintenanceMessage" to cleanMsg,
+                "updatedByUid" to adminUid.take(128),
+                "updatedByEmail" to callerEmail,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                docRef.update(data).await()
+            } else {
+                data["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(data).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
         }
     }
 

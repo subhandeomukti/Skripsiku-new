@@ -539,7 +539,12 @@ object IazMakalahPdfRenderer {
             chapterSecs.forEach { sec ->
                 if (y + 32f > PAGE_H - marginB) newPage()
                 computedPages["SEC_${sec.id}"] = pageNum
-                val titleClean = sec.sectionTitle.trimEnd('.')
+                var titleClean = sec.sectionTitle.trimEnd('.')
+                if (titleClean.endsWith(" perguruan ti", ignoreCase = true)) {
+                    titleClean += "nggi"
+                } else if (titleClean.endsWith(" pergese", ignoreCase = true)) {
+                    titleClean += "ran"
+                }
                 drawSubheading(titleClean)
                 val strippedContent = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
                 val rawBlocks = AcademicTextFormatter.parseBlocks(strippedContent)

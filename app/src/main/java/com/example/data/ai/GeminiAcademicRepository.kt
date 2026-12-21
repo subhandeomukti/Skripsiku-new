@@ -30,8 +30,8 @@ import org.json.JSONObject
 import java.io.IOException
 
 private const val TAG = "GeminiAcademicRepo"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val PRIMARY_TIMEOUT_MS = 50_000L
+private const val FALLBACK_TIMEOUT_MS = 45_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -848,14 +848,22 @@ class GeminiAcademicRepository {
                     }
                 }
             }
-            if (emittedAny) return@flow
+            if (emittedAny && acc.isNotBlank()) return@flow
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
+            if (emittedAny) {
+                Log.w(TAG, "Primary stream timed out but already emitted content; finalizing draft")
+                return@flow
+            }
             lastError = e
-            Log.w(TAG, "Primary stream timed out; falling back", e)
+            Log.w(TAG, "Primary stream timed out; falling back to flash-lite", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (emittedAny) {
+                Log.w(TAG, "Primary stream threw ${e.message} but already emitted content; finalizing draft")
+                return@flow
+            }
             if (!isTransientAiFailure(e)) {
                 Log.e(TAG, "Primary stream non-transient failure", e)
                 throw mapAiException(e)
@@ -877,14 +885,22 @@ class GeminiAcademicRepository {
                     }
                 }
             }
-            if (emittedAny) return@flow
+            if (emittedAny && acc.isNotBlank()) return@flow
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
+            if (emittedAny) {
+                Log.w(TAG, "Fallback stream timed out but already emitted content; finalizing draft")
+                return@flow
+            }
             lastError = e
             Log.w(TAG, "Fallback stream timed out; trying unary generateContent", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (emittedAny) {
+                Log.w(TAG, "Fallback stream threw ${e.message} but already emitted content; finalizing draft")
+                return@flow
+            }
             if (!isTransientAiFailure(e)) {
                 Log.e(TAG, "Fallback stream non-transient failure", e)
                 throw mapAiException(e)

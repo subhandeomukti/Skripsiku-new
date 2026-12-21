@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -154,6 +155,9 @@ fun AdminScreen(
     templateReports: List<TemplateReportItem> = emptyList(),
     onUpdateReportStatus: (String, ReportStatus, String) -> Unit = { _, _, _ -> },
     onPublishReportAsTemplate: (TemplateReportItem, String) -> Unit = { _, _ -> },
+    isMaintenanceActive: Boolean = false,
+    initialMaintenanceMessage: String = "",
+    onSaveMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -163,6 +167,8 @@ fun AdminScreen(
     var reportFilter by remember { mutableStateOf<ReportStatus?>(null) }
     var moderatingReport by remember { mutableStateOf<TemplateReportItem?>(null) }
     var modNoteDraft by remember { mutableStateOf("") }
+    var maintenanceActiveDraft by remember(isMaintenanceActive) { mutableStateOf(isMaintenanceActive) }
+    var maintenanceMsgDraft by remember(initialMaintenanceMessage) { mutableStateOf(initialMaintenanceMessage) }
 
     val context = LocalContext.current
     var urlDraft by remember(activeUpdateUrl) { mutableStateOf(activeUpdateUrl) }
@@ -782,6 +788,53 @@ fun AdminScreen(
                     }
                 }
             }
+        }
+
+        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK) {
+        item {
+            GlassDarkCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Build, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
+                    Text("Mode Maintenance Server (Matikan Fitur Perangkat Lain)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                }
+                Text(
+                    text = "Jika diaktifkan, seluruh perangkat pengguna lain langsung terhubung dan tidak dapat mengakses fitur aplikasi (hanya melihat surat pengumuman maintenance). Khusus akun subhandeomukti@gmail.com tetap dapat mengakses aplikasi secara penuh dan menu admin ini untuk menonaktifkan maintenance sewaktu-waktu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Status Maintenance", style = MaterialTheme.typography.bodyMedium, color = TextOnDark, fontWeight = FontWeight.Bold)
+                    androidx.compose.material3.Switch(
+                        checked = maintenanceActiveDraft,
+                        onCheckedChange = { maintenanceActiveDraft = it },
+                        modifier = Modifier.testTag("admin_maintenance_switch")
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = maintenanceMsgDraft,
+                    onValueChange = { maintenanceMsgDraft = it },
+                    label = { Text("Pesan / Alasan Maintenance") },
+                    colors = darkFieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("admin_maintenance_msg_input")
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { onSaveMaintenanceMode(maintenanceActiveDraft, maintenanceMsgDraft) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = TextOnDark),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_maintenance_button")
+                ) {
+                    Text("Terapkan ke Semua Perangkat", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         }
         }
 
