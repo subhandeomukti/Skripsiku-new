@@ -84,13 +84,24 @@ import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.network.AcademicSourceFilter
 import com.example.data.usage.WordUsageSnapshot
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentCobaltSoft
+import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.InkTertiary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
+import com.example.ui.theme.SurfacePureWhite
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 
@@ -198,10 +209,10 @@ fun ElicitAutoWriterScreen(
     }
 
     val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = Color.White.copy(alpha = 0.08f),
-        labelColor = TextMutedOnDark,
-        selectedContainerColor = MintGlow,
-        selectedLabelColor = InkDarkTeal
+        containerColor = PillSurfaceNeutral,
+        labelColor = InkPrimary,
+        selectedContainerColor = ObsidianBlack,
+        selectedLabelColor = Color.White
     )
 
     val quickPrompts = remember(defaultIazJournalMode, docType, isIazMakalahSelected) {
@@ -310,9 +321,9 @@ fun ElicitAutoWriterScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(40.dp).background(MintGlow, CircleShape)
+                                modifier = Modifier.size(40.dp).background(ObsidianBlack, CircleShape)
                             ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = InkDarkTeal, modifier = Modifier.size(22.dp))
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Tulis makalah atau jurnal otomatis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TextOnDark)
@@ -646,8 +657,9 @@ fun ElicitAutoWriterScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         quickPrompts.forEach { sample ->
                             Surface(
-                                color = Color.White.copy(alpha = 0.08f),
+                                color = SurfacePureWhite,
                                 shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, HairlineBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -677,14 +689,14 @@ fun ElicitAutoWriterScreen(
                         horizontalArrangement = Arrangement.End
                     ) {
                         Surface(
-                            color = MintGlow,
+                            color = ObsidianBlack,
                             shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp),
                             modifier = Modifier.widthIn(max = 290.dp)
                         ) {
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = InkDarkTeal,
+                                color = Color.White,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
@@ -705,9 +717,9 @@ fun ElicitAutoWriterScreen(
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(40.dp).background(InkDarkTeal, RoundedCornerShape(10.dp))
+                                modifier = Modifier.size(40.dp).background(ObsidianBlack, RoundedCornerShape(10.dp))
                             ) {
-                                Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Description, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -794,8 +806,9 @@ fun ElicitAutoWriterScreen(
                 } else {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                         Surface(
-                            color = Color.White.copy(alpha = 0.08f),
+                            color = SurfacePureWhite,
                             shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, HairlineBorder),
                             modifier = Modifier.widthIn(max = 310.dp)
                         ) {
                             Text(
@@ -841,7 +854,7 @@ fun ElicitAutoWriterScreen(
                                     ElicitStepStatus.ERROR -> Icon(
                                         Icons.Rounded.ErrorOutline,
                                         contentDescription = null,
-                                        tint = Color(0xFFFCA5A5),
+                                        tint = CoralAlert,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     ElicitStepStatus.PENDING -> Icon(
@@ -883,13 +896,13 @@ fun ElicitAutoWriterScreen(
                             ) {
                                 state.searchBatches.forEach { batch ->
                                     Surface(
-                                        color = if (batch.done) MintGlow.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f),
+                                        color = if (batch.done) AccentCobaltSoft else PillSurfaceNeutral,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
                                             text = if (batch.done) "${batch.label} (${batch.foundCount})" else batch.label,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (batch.done) MintGlow else TextMutedOnDark,
+                                            color = if (batch.done) AccentCobalt else InkSecondary,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -902,8 +915,8 @@ fun ElicitAutoWriterScreen(
                             val progress = (state.currentSectionIndex.toFloat() / state.totalSections.toFloat()).coerceIn(0.05f, 1f)
                             LinearProgressIndicator(
                                 progress = { progress },
-                                color = MintGlow,
-                                trackColor = Color.White.copy(alpha = 0.2f),
+                                color = ObsidianBlack,
+                                trackColor = PillSurfaceNeutral,
                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                             )
                             Spacer(Modifier.height(6.dp))
@@ -911,21 +924,22 @@ fun ElicitAutoWriterScreen(
                                 onClick = onOpenReportViewer,
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
-                                Text("Lihat Laporan Langsung", color = MintGlow, fontWeight = FontWeight.SemiBold)
+                                Text("Lihat Laporan Langsung", color = ObsidianBlack, fontWeight = FontWeight.SemiBold)
                             }
                         }
 
                         if (state.streamingSnippet.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
                             Surface(
-                                color = Color.White.copy(alpha = 0.07f),
+                                color = SurfaceSubtle,
                                 shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, HairlineBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = state.streamingSnippet,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = TextOnDark,
+                                    color = InkPrimary,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(10.dp)
@@ -935,7 +949,7 @@ fun ElicitAutoWriterScreen(
 
                         if (state.stage == ElicitStage.ERROR && !state.errorMessage.isNullOrBlank()) {
                             Spacer(Modifier.height(6.dp))
-                            Text(state.errorMessage, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFCA5A5))
+                            Text(state.errorMessage, style = MaterialTheme.typography.bodySmall, color = CoralAlert)
                         }
 
                         if (state.failedSections.isNotEmpty()) {
@@ -943,7 +957,7 @@ fun ElicitAutoWriterScreen(
                             Text(
                                 text = "Perlu dilengkapi di Editor: ${state.failedSections.joinToString(", ")}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFFDE68A)
+                                color = Color(0xFFB45309)
                             )
                         }
                     }
@@ -970,7 +984,7 @@ fun ElicitAutoWriterScreen(
                             onClick = { onProceedSelectedRefs(defaultCampus) },
                             enabled = state.selectedKeys.isNotEmpty(),
                             shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                            colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
                             modifier = Modifier.height(48.dp).testTag("elicit_write_selected_button")
                         ) {
                             Text("Susun (${state.selectedKeys.size})", fontWeight = FontWeight.Bold)
@@ -1002,7 +1016,7 @@ fun ElicitAutoWriterScreen(
                                     modifier = Modifier.horizontalScroll(rememberScrollState())
                                 ) {
                                     StatusPill(item.sourceDb, InkDarkTeal.copy(alpha = 0.08f), InkDarkTeal)
-                                    if (item.year.isNotBlank()) StatusPill(item.year, MintGlow.copy(alpha = 0.5f), InkDarkTeal)
+                                    if (item.year.isNotBlank()) StatusPill(item.year, AccentCobaltSoft, AccentCobalt)
                                     if (item.citationCount > 0) StatusPill("Dikutip ${item.citationCount}x", Color(0xFFDBEAFE), Color(0xFF1E3A8A))
                                     if (item.openAccessPdfUrl.isNotBlank()) StatusPill("PDF Gratis", Color(0xFFD1FAE5), Color(0xFF065F46))
                                     if (item.doiVerified) Icon(Icons.Rounded.Verified, contentDescription = "DOI Terverifikasi", tint = DockActivePill, modifier = Modifier.size(15.dp))
@@ -1032,10 +1046,10 @@ fun ElicitAutoWriterScreen(
 
         // Fixed bottom chat composer matching Elicit AI prompt / follow-up bar
         Surface(
-            color = Color(0xE60F172A),
+            color = SurfacePureWhite,
             shape = if (embeddedInSkripsiAi) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp),
-            border = if (embeddedInSkripsiAi) BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)) else null,
-            shadowElevation = 6.dp,
+            border = BorderStroke(1.dp, HairlineBorder),
+            shadowElevation = if (embeddedInSkripsiAi) 4.dp else 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -1056,7 +1070,7 @@ fun ElicitAutoWriterScreen(
                             } else {
                                 "Contoh: Buatkan saya makalah berjudul..."
                             },
-                            color = TextMutedOnDark,
+                            color = InkSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1064,13 +1078,13 @@ fun ElicitAutoWriterScreen(
                     maxLines = 3,
                     shape = RoundedCornerShape(22.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White.copy(alpha = 0.09f),
-                        unfocusedContainerColor = Color.White.copy(alpha = 0.07f),
-                        focusedBorderColor = MintGlow,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
-                        focusedTextColor = TextOnDark,
-                        unfocusedTextColor = TextOnDark,
-                        cursorColor = MintGlow
+                        focusedContainerColor = SurfaceSubtle,
+                        unfocusedContainerColor = SurfaceSubtle,
+                        focusedBorderColor = ObsidianBlack,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedTextColor = InkPrimary,
+                        unfocusedTextColor = InkPrimary,
+                        cursorColor = ObsidianBlack
                     ),
                     modifier = Modifier.weight(1f).testTag("elicit_title_input")
                 )
@@ -1098,7 +1112,7 @@ fun ElicitAutoWriterScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .background(
-                                if (promptInput.trim().length >= 4) MintGlow else Color.White.copy(alpha = 0.14f),
+                                if (promptInput.trim().length >= 4) ObsidianBlack else PillSurfaceNeutral,
                                 CircleShape
                             )
                             .testTag("elicit_run_all_button")
@@ -1106,7 +1120,7 @@ fun ElicitAutoWriterScreen(
                         Icon(
                             Icons.Rounded.ArrowUpward,
                             contentDescription = "Kirim perintah",
-                            tint = if (promptInput.trim().length >= 4) InkDarkTeal else TextMutedOnDark
+                            tint = if (promptInput.trim().length >= 4) Color.White else InkTertiary
                         )
                     }
                 }

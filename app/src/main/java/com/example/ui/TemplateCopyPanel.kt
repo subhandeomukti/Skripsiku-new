@@ -115,9 +115,9 @@ fun TemplateCopyPanel(
     ) {
         item {
             Surface(
-                color = GlassDarkPanel.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                color = com.example.ui.theme.SurfacePureWhite,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -129,13 +129,13 @@ fun TemplateCopyPanel(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(DockActivePill),
+                            .background(com.example.ui.theme.ObsidianBlack),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Salin ke Template",
-                            tint = MintGlow,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -188,14 +188,14 @@ fun TemplateCopyPanel(
                         OutlinedButton(
                             onClick = { templatePicker.launch(SUPPORTED_DOC_MIMES) },
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.65f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorderStrong),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = com.example.ui.theme.InkPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .testTag("template_copy_pick_template")
                         ) {
-                            Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Unggah File Template (.docx / .pdf / .txt)", fontWeight = FontWeight.SemiBold)
                         }
@@ -224,8 +224,8 @@ fun TemplateCopyPanel(
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = Color.White.copy(alpha = 0.14f),
-                                            labelColor = TextOnDark
+                                            containerColor = com.example.ui.theme.PillSurfaceNeutral,
+                                            labelColor = com.example.ui.theme.InkPrimary
                                         ),
                                         modifier = Modifier.heightIn(min = 48.dp)
                                     )
@@ -261,14 +261,14 @@ fun TemplateCopyPanel(
                     OutlinedButton(
                         onClick = { articlePicker.launch(SUPPORTED_DOC_MIMES) },
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.65f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorderStrong),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = com.example.ui.theme.InkPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("template_copy_pick_article")
                     ) {
-                        Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Description, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Unggah File Artikel (.docx / .pdf / .txt)", fontWeight = FontWeight.SemiBold)
                     }
@@ -281,13 +281,13 @@ fun TemplateCopyPanel(
                     minLines = 3,
                     maxLines = 7,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MintGlow,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
-                        focusedTextColor = TextOnDark,
-                        unfocusedTextColor = TextOnDark,
-                        focusedLabelColor = MintGlow,
-                        unfocusedLabelColor = TextMutedOnDark,
-                        cursorColor = MintGlow
+                        focusedBorderColor = com.example.ui.theme.ObsidianBlack,
+                        unfocusedBorderColor = com.example.ui.theme.HairlineBorderStrong,
+                        focusedTextColor = com.example.ui.theme.InkPrimary,
+                        unfocusedTextColor = com.example.ui.theme.InkPrimary,
+                        focusedLabelColor = com.example.ui.theme.ObsidianBlack,
+                        unfocusedLabelColor = com.example.ui.theme.InkSecondary,
+                        cursorColor = com.example.ui.theme.ObsidianBlack
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -301,13 +301,13 @@ fun TemplateCopyPanel(
                     label = { Text("Catatan tambahan (opsional, mis. pertahankan sitasi APA 7)") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MintGlow,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
-                        focusedTextColor = TextOnDark,
-                        unfocusedTextColor = TextOnDark,
-                        focusedLabelColor = MintGlow,
-                        unfocusedLabelColor = TextMutedOnDark,
-                        cursorColor = MintGlow
+                        focusedBorderColor = com.example.ui.theme.ObsidianBlack,
+                        unfocusedBorderColor = com.example.ui.theme.HairlineBorderStrong,
+                        focusedTextColor = com.example.ui.theme.InkPrimary,
+                        unfocusedTextColor = com.example.ui.theme.InkPrimary,
+                        focusedLabelColor = com.example.ui.theme.ObsidianBlack,
+                        unfocusedLabelColor = com.example.ui.theme.InkSecondary,
+                        cursorColor = com.example.ui.theme.ObsidianBlack
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -319,9 +319,9 @@ fun TemplateCopyPanel(
         state.errorMessage?.let { err ->
             item {
                 Surface(
-                    color = Color(0xFF7F1D1D).copy(alpha = 0.85f),
+                    color = Color(0xFFFEE2E2),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, com.example.ui.theme.CoralAlert.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -329,8 +329,8 @@ fun TemplateCopyPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFFECACA), modifier = Modifier.size(18.dp))
-                        Text(err, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = com.example.ui.theme.CoralInk, modifier = Modifier.size(18.dp))
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = com.example.ui.theme.CoralInk)
                     }
                 }
             }
@@ -343,10 +343,10 @@ fun TemplateCopyPanel(
                 enabled = hasTemplate && hasArticle && !state.isProcessing,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = DockActivePill,
+                    containerColor = com.example.ui.theme.ObsidianBlack,
                     contentColor = Color.White,
-                    disabledContainerColor = Color.White.copy(alpha = 0.16f),
-                    disabledContentColor = TextMutedOnDark
+                    disabledContainerColor = com.example.ui.theme.HairlineBorder,
+                    disabledContentColor = com.example.ui.theme.InkSecondary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -355,14 +355,14 @@ fun TemplateCopyPanel(
             ) {
                 if (state.isProcessing) {
                     CircularProgressIndicator(
-                        color = MintGlow,
+                        color = Color.White,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(10.dp))
                     Text("Sedang menyalin & merapikan ke template...", fontWeight = FontWeight.Bold)
                 } else {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Salin & Rapikan ke Template", fontWeight = FontWeight.Bold)
                 }
@@ -521,11 +521,11 @@ private fun StepGlassCard(
     content: @Composable () -> Unit
 ) {
     Surface(
-        color = GlassDarkPanel.copy(alpha = 0.68f),
-        shape = RoundedCornerShape(16.dp),
+        color = com.example.ui.theme.SurfacePureWhite,
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(
             width = 1.dp,
-            color = if (done) MintGlow.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.16f)
+            color = if (done) com.example.ui.theme.ObsidianBlack else com.example.ui.theme.HairlineBorder
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -541,14 +541,14 @@ private fun StepGlassCard(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(if (done) MintGlow else Color.White.copy(alpha = 0.18f)),
+                        .background(if (done) com.example.ui.theme.ObsidianBlack else com.example.ui.theme.PillSurfaceNeutral),
                     contentAlignment = Alignment.Center
                 ) {
                     if (done) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = "Siap",
-                            tint = InkDarkTeal,
+                            tint = Color.White,
                             modifier = Modifier.size(18.dp)
                         )
                     } else {
@@ -556,7 +556,7 @@ private fun StepGlassCard(
                             text = stepNumber,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = com.example.ui.theme.InkPrimary
                         )
                     }
                 }
@@ -587,9 +587,9 @@ private fun SelectedFilePill(
     clearTag: String
 ) {
     Surface(
-        color = Color.White.copy(alpha = 0.12f),
+        color = com.example.ui.theme.PillSurfaceNeutral,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorderStrong),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -597,7 +597,7 @@ private fun SelectedFilePill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Description, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(20.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = name,
@@ -610,7 +610,7 @@ private fun SelectedFilePill(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MintGlow,
+                    color = com.example.ui.theme.AccentCobalt,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

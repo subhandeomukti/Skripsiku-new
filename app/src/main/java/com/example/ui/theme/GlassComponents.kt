@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,12 +15,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -43,45 +44,34 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.ui.unit.sp
 
 private val FrostedLightColorScheme = lightColorScheme(
-    primary = DockActivePill,
+    primary = ObsidianBlack,
     onPrimary = Color.White,
-    primaryContainer = MintSoftBadge,
-    onPrimaryContainer = Color.Black,
-    secondary = DockActivePill,
+    primaryContainer = AccentCobaltSoft,
+    onPrimaryContainer = InkPrimary,
+    secondary = AccentCobalt,
     onSecondary = Color.White,
-    secondaryContainer = MintSoftBadge,
-    onSecondaryContainer = Color.Black,
-    background = FrostedMintSurface,
-    onBackground = Color.Black,
-    surface = FrostedMintElevated,
-    onSurface = Color.Black,
-    surfaceVariant = Color(0xFFE5ECF5),
-    onSurfaceVariant = Color(0xFF1F2937),
-    outline = Color(0xFF374151),
-    outlineVariant = Color(0xFF9CA3AF),
-    error = CoralInk,
+    secondaryContainer = PillSurfaceNeutral,
+    onSecondaryContainer = InkPrimary,
+    background = CanvasLight,
+    onBackground = InkPrimary,
+    surface = SurfacePureWhite,
+    onSurface = InkPrimary,
+    surfaceVariant = PillSurfaceNeutral,
+    onSurfaceVariant = InkSecondary,
+    outline = HairlineBorderStrong,
+    outlineVariant = HairlineBorder,
+    error = CoralAlert,
     onError = Color.White
 )
-
-private val LiquidGlassBorderBrush: Brush
-    get() = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xC2FFFFFF),
-            Color(0x4DFFFFFF),
-            Color(0x88FFFFFF)
-        )
-    )
 
 data class DockDestination(
     val route: String,
@@ -100,31 +90,10 @@ fun MistyBackground(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(TealDeepTop, TealMid, TealBottom)
+                    colors = listOf(CanvasLightTop, CanvasLight, CanvasLightBottom)
                 )
             )
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_misty_forest_bg),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        // Subtle atmospheric scrim: gives white header text strong contrast over pale mist
-        // while keeping the foggy pine silhouettes clear in the middle and dark base below.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color(0x42373E47),
-                        0.28f to Color(0x1E2D333B),
-                        0.55f to Color(0x1F181D24),
-                        0.82f to Color(0x66090D12),
-                        1.0f to Color(0xB805070A)
-                    )
-                )
-        )
         content()
     }
 }
@@ -137,14 +106,14 @@ fun FrostedLightCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = FrostedMintSurface.copy(alpha = 0.96f),
-        contentColor = Color.Black,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.78f)),
-        shadowElevation = 6.dp
+        shape = RoundedCornerShape(22.dp),
+        color = SurfacePureWhite,
+        contentColor = InkPrimary,
+        border = BorderStroke(1.dp, HairlineBorder),
+        shadowElevation = 2.dp
     ) {
         MaterialTheme(colorScheme = FrostedLightColorScheme) {
-            CompositionLocalProvider(LocalContentColor provides Color.Black) {
+            CompositionLocalProvider(LocalContentColor provides InkPrimary) {
                 Column(
                     modifier = Modifier.padding(padding),
                     content = content
@@ -157,31 +126,31 @@ fun FrostedLightCard(
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     padding: Dp = 16.dp,
     darkStyle: Boolean = false,
+    featuredDark: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val bgBrush = if (darkStyle) {
-        Brush.verticalGradient(
-            colors = listOf(DarkGlassTop, DarkGlassBottom)
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(LiquidGlassTop, LiquidGlassMid, LiquidGlassBottom)
-        )
-    }
+    val bgColor = if (featuredDark) ObsidianBlack else SurfacePureWhite
+    val borderColor = if (featuredDark) Color(0xFF232730) else HairlineBorder
+    val contentInk = if (featuredDark) Color.White else InkPrimary
+    val elevation = if (featuredDark) 6.dp else 2.dp
+
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bgBrush)
-            .border(width = 1.dp, brush = LiquidGlassBorderBrush, shape = shape)
-            .then(clickMod)
+            .then(clickMod),
+        shape = shape,
+        color = bgColor,
+        contentColor = contentInk,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = elevation
     ) {
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
+        CompositionLocalProvider(LocalContentColor provides contentInk) {
             Column(
                 modifier = Modifier.padding(padding),
                 content = content
@@ -198,9 +167,9 @@ fun GlassDarkCard(
 ) {
     LiquidGlassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         padding = padding,
-        darkStyle = true,
+        featuredDark = false,
         content = content
     )
 }
@@ -211,49 +180,23 @@ fun GlowingActionPill(
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val shape = CircleShape
-    val bgColor = if (active) GlowingPillFill else Color(0x3DFFFFFF)
-    val textColor = if (active) InkDarkTeal else Color.White
-    val borderBrush = if (active) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White,
-                GlowingPillBorder,
-                LuminousBlueGlow
-            )
-        )
-    } else {
-        LiquidGlassBorderBrush
-    }
-    Box(
-        modifier = modifier
-            .then(
-                if (active) {
-                    Modifier.shadow(
-                        elevation = 10.dp,
-                        shape = shape,
-                        ambientColor = LuminousBlueGlow,
-                        spotColor = LuminousBlue
-                    )
-                } else Modifier
-            )
-            .clip(shape)
-            .background(bgColor)
-            .border(
-                width = if (active) 2.dp else 1.dp,
-                brush = borderBrush,
-                shape = shape
-            ),
-        contentAlignment = Alignment.Center
+    val bgColor = if (active) ObsidianBlack else PillSurfaceNeutral
+    val textColor = if (active) Color.White else InkPrimary
+    val borderColor = if (active) ObsidianBlack else HairlineBorder
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
     ) {
         Text(
             text = text,
             color = textColor,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         )
     }
 }
@@ -261,8 +204,8 @@ fun GlowingActionPill(
 @Composable
 fun StatusPill(
     text: String,
-    containerColor: Color = MintSoftBadge,
-    contentColor: Color = InkDarkTeal,
+    containerColor: Color = PillSurfaceNeutral,
+    contentColor: Color = InkPrimary,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -274,7 +217,7 @@ fun StatusPill(
             text = text,
             color = contentColor,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -301,168 +244,111 @@ fun FloatingBottomDock(
         Box(
             modifier = Modifier
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .widthIn(max = 520.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .widthIn(max = 540.dp)
                 .fillMaxWidth()
-                .shadow(
-                    elevation = 16.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black,
-                    spotColor = Color.Black
-                )
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x88374151),
-                            Color(0xBD0F172A),
-                            Color(0xD605080D)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.dp,
-                    brush = LiquidGlassBorderBrush,
-                    shape = CircleShape
-                )
         ) {
-            Row(
+            Surface(
                 modifier = Modifier
-                    .padding(horizontal = 6.dp, vertical = 5.dp)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = RoundedCornerShape(28.dp),
+                        ambientColor = Color(0x280F1115),
+                        spotColor = Color(0x280F1115)
+                    ),
+                shape = RoundedCornerShape(28.dp),
+                color = SurfacePureWhite,
+                border = BorderStroke(1.dp, HairlineBorder)
             ) {
-                destinations.forEach { dest ->
-                    val active = dest.route == currentRoute
-                    if (dest.isProminent) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1.08f)
-                                .height(60.dp)
-                                .padding(horizontal = 2.dp)
-                                .shadow(
-                                    elevation = if (active) 18.dp else 12.dp,
-                                    shape = CircleShape,
-                                    ambientColor = LuminousBlueGlow,
-                                    spotColor = if (active) MintGlow else LuminousBlue
-                                )
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) {
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                MintGlow,
-                                                LuminousBlueGlow,
-                                                Color(0xFF1D4ED8)
-                                            )
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    destinations.forEach { dest ->
+                        val active = dest.route == currentRoute
+                        if (dest.isProminent) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1.05f)
+                                    .height(58.dp)
+                                    .clickable { onSelect(dest.route) }
+                                    .testTag("dock_${dest.route}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(y = (-4).dp)
+                                        .size(52.dp)
+                                        .shadow(
+                                            elevation = if (active) 10.dp else 6.dp,
+                                            shape = CircleShape,
+                                            ambientColor = Color(0x330F1115),
+                                            spotColor = Color(0x330F1115)
                                         )
-                                    } else {
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color(0xFF60A5FA),
-                                                Color(0xFF2563EB),
-                                                Color(0xFF0F3D5E)
-                                            )
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFECEFF4))
+                                        .padding(4.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) ObsidianBlack else Color(0xFF1B1F27)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = dest.icon,
+                                            contentDescription = dest.label,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = dest.label,
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 1
                                         )
                                     }
-                                )
-                                .border(
-                                    width = if (active) 1.8.dp else 1.2.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White,
-                                            LuminousBlueLight,
-                                            MintGlow.copy(alpha = 0.8f)
-                                        )
-                                    ),
-                                    shape = CircleShape
-                                )
-                                .clickable { onSelect(dest.route) }
-                                .testTag("dock_${dest.route}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = dest.icon,
-                                    contentDescription = dest.label,
-                                    tint = if (active) InkDarkTeal else Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Text(
-                                    text = dest.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (active) InkDarkTeal else Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                }
                             }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
-                                .then(
-                                    if (active) {
-                                        Modifier
-                                            .shadow(
-                                                elevation = 12.dp,
-                                                shape = CircleShape,
-                                                ambientColor = LuminousBlueGlow,
-                                                spotColor = LuminousBlue
-                                            )
-                                            .clip(CircleShape)
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color(0xFF93C5FD),
-                                                        Color(0xFF2563EB),
-                                                        Color(0xFF1D4ED8)
-                                                    )
-                                                )
-                                            )
-                                            .border(
-                                                width = 1.2.dp,
-                                                brush = Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color(0xE6FFFFFF),
-                                                        Color(0x5593C5FD),
-                                                        Color(0xB360A5FA)
-                                                    )
-                                                ),
-                                                shape = CircleShape
-                                            )
-                                    } else {
-                                        Modifier.clip(CircleShape)
-                                    }
-                                )
-                                .clickable { onSelect(dest.route) }
-                                .testTag("dock_${dest.route}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(56.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (active) PillSurfaceNeutral else Color.Transparent)
+                                    .clickable { onSelect(dest.route) }
+                                    .testTag("dock_${dest.route}"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = dest.icon,
-                                    contentDescription = dest.label,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Text(
-                                    text = dest.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = dest.icon,
+                                        contentDescription = dest.label,
+                                        tint = if (active) ObsidianBlack else InkSecondary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = dest.label,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) ObsidianBlack else InkSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

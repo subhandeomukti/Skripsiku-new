@@ -133,12 +133,12 @@ fun WordUsageCard(
                 modifier = Modifier.size(38.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (snapshot.justReset || used == 0L) Icons.Rounded.Refresh else Icons.Rounded.Schedule,
-                    contentDescription = "Kuota Kata 3 Jam",
-                    tint = if (isFull) Color(0xFFFDE68A) else LuminousBlueGlow,
-                    modifier = Modifier.size(26.dp)
-                )
+            Icon(
+                imageVector = if (snapshot.justReset || used == 0L) Icons.Rounded.Refresh else Icons.Rounded.Schedule,
+                contentDescription = "Kuota Kata 3 Jam",
+                tint = if (isFull) Color(0xFFD97706) else com.example.ui.theme.InkPrimary,
+                modifier = Modifier.size(26.dp)
+            )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -152,7 +152,7 @@ fun WordUsageCard(
                 Text(
                     text = snapshot.formatCountdown(nowMillis),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isFull) Color(0xFFFDE68A) else TextMutedOnDark,
+                    color = if (isFull) Color(0xFFB45309) else TextMutedOnDark,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -165,8 +165,8 @@ fun WordUsageCard(
         Spacer(Modifier.height(8.dp))
         LinearProgressIndicator(
             progress = { progress },
-            color = if (isFull) Color(0xFFF59E0B) else LuminousBlueGlow,
-            trackColor = Color.White.copy(alpha = 0.22f),
+            color = if (isFull) Color(0xFFD97706) else com.example.ui.theme.ObsidianBlack,
+            trackColor = com.example.ui.theme.PillSurfaceNeutral,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -183,7 +183,7 @@ fun WordUsageCompactPill(
 ) {
     if (isUnlimited) {
         Surface(
-            color = LuminousBlueGlow.copy(alpha = 0.22f),
+            color = com.example.ui.theme.PillSurfaceNeutral,
             shape = RoundedCornerShape(50),
             modifier = modifier
         ) {
@@ -197,14 +197,14 @@ fun WordUsageCompactPill(
                 Icon(
                     Icons.Rounded.AllInclusive,
                     contentDescription = null,
-                    tint = LuminousBlueLight,
+                    tint = com.example.ui.theme.InkPrimary,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = "Kuota AI: Tanpa Batas",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = LuminousBlueLight,
+                    color = com.example.ui.theme.InkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -223,7 +223,7 @@ fun WordUsageCompactPill(
     val used = snapshot.effectiveUsedWords(nowMillis)
     val formatter = remember { NumberFormat.getNumberInstance(Locale("id", "ID")) }
     Surface(
-        color = Color.White.copy(alpha = 0.16f),
+        color = com.example.ui.theme.PillSurfaceNeutral,
         shape = RoundedCornerShape(50),
         modifier = modifier
     ) {
@@ -234,11 +234,11 @@ fun WordUsageCompactPill(
                 .height(28.dp)
                 .padding(horizontal = 10.dp)
         ) {
-            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = MintGlow, modifier = Modifier.size(13.dp))
+            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(13.dp))
             Text(
                 text = "${formatter.format(used)}/${formatter.format(snapshot.limitWords)} kata · ${snapshot.formatCountdown(nowMillis)}",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextOnDark,
+                color = com.example.ui.theme.InkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

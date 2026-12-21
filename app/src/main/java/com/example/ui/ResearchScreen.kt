@@ -187,7 +187,7 @@ fun ResearchScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Surface(
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = com.example.ui.theme.SurfaceSubtle,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {

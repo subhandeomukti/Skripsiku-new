@@ -72,12 +72,19 @@ import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.LogoPosition
 import com.example.export.ImportedTemplateResult
+import androidx.compose.foundation.BorderStroke
+import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.CoralInk
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 import java.io.File
@@ -545,14 +552,14 @@ fun DocumentSetupScreen(
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(
                             progress = { uploadState.progress.coerceIn(0f, 1f) },
-                            color = MintGlow,
-                            trackColor = Color.White.copy(alpha = 0.2f),
+                            color = ObsidianBlack,
+                            trackColor = PillSurfaceNeutral,
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
                         )
                     }
                     is FileUploadState.Success -> {
                         Spacer(Modifier.height(10.dp))
-                        Surface(color = MintGlow.copy(alpha = 0.16f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(color = MintGlow.copy(alpha = 0.1f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -565,14 +572,14 @@ fun DocumentSetupScreen(
                     }
                     is FileUploadState.Error -> {
                         Spacer(Modifier.height(10.dp))
-                        Surface(color = Color(0xFF7F1D1D).copy(alpha = 0.7f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(color = Color(0xFFFEE2E2), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
-                                Text(uploadState.message, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CoralInk, modifier = Modifier.size(18.dp))
+                                Text(uploadState.message, style = MaterialTheme.typography.bodySmall, color = CoralInk)
                             }
                         }
                     }
@@ -582,14 +589,19 @@ fun DocumentSetupScreen(
                     Text("Berkas di Firebase Storage (${cloudFiles.size})", style = MaterialTheme.typography.labelMedium, color = TextMutedOnDark)
                     if (isLoadingCloudFiles) {
                         LinearProgressIndicator(
-                            color = MintGlow,
-                            trackColor = Color.White.copy(alpha = 0.15f),
+                            color = ObsidianBlack,
+                            trackColor = PillSurfaceNeutral,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp).clip(CircleShape)
                         )
                     } else {
                         Spacer(Modifier.height(6.dp))
                         cloudFiles.forEach { file ->
-                            Surface(color = Color.White.copy(alpha = 0.08f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Surface(
+                                color = SurfaceSubtle,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, HairlineBorder),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -604,7 +616,7 @@ fun DocumentSetupScreen(
                                         onClick = { onDeleteCloudFile(storageKey, file) },
                                         modifier = Modifier.testTag("delete_cloud_file_button")
                                     ) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus ${file.name} dari cloud", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus ${file.name} dari cloud", tint = CoralAlert, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }

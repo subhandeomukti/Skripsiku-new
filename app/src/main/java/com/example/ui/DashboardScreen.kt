@@ -1,10 +1,12 @@
 package com.example.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,35 +16,46 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,11 +66,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,21 +91,23 @@ import com.example.data.prayer.DailyPrayerSchedule
 import com.example.data.prayer.PrayerRepository
 import com.example.data.prayer.PrayerSettings
 import com.example.data.usage.WordUsageSnapshot
-import com.example.ui.theme.GlassIconFill
-import com.example.ui.theme.GlassSearchBottom
-import com.example.ui.theme.GlassSearchTop
-import com.example.ui.theme.GlowingActionPill
-import com.example.ui.theme.LiquidGlassCard
-import com.example.ui.theme.LuminousBlue
-import com.example.ui.theme.LuminousBlueGlow
-import com.example.ui.theme.LuminousBlueLight
-import com.example.ui.theme.MintGlow
-import com.example.ui.theme.MintSoftBadge
-import com.example.ui.theme.StatusPill
-import com.example.ui.theme.TextMutedOnDark
-import com.example.ui.theme.TextOnDark
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentCobaltSoft
+import com.example.ui.theme.CharcoalTile
+import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.InkTertiary
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.SurfacePureWhite
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.UnreadDotRed
 import kotlinx.coroutines.delay
+import java.text.NumberFormat
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
@@ -122,29 +136,37 @@ fun DashboardScreen(
     onOpenIazMakalah: () -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
     onOpenTemplateLibrary: () -> Unit = {},
+    onOpenTemplateCopy: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
+    var selectedFilterType by remember { mutableStateOf<DocumentType?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(prayerSchedule) {
-        if (prayerSchedule != null) {
-            while (true) {
-                nowMillis = System.currentTimeMillis()
-                delay(1000L)
+
+    LaunchedEffect(prayerSchedule, wordUsage.windowStartMillis, wordUsage.usedWords) {
+        while (true) {
+            val current = System.currentTimeMillis()
+            nowMillis = current
+            if (wordUsage.isExpired(current)) {
+                onCheckWordUsageReset()
             }
+            delay(if (prayerSchedule != null) 1000L else 15_000L)
         }
     }
+
     val nextPrayer = remember(prayerSchedule, nowMillis) {
         prayerSchedule?.let { PrayerRepository.computeNextPrayer(it, nowMillis) }
     }
     val profile = (profileState as? UiState.Success)?.data
     val docs = (documentsState as? UiState.Success)?.data.orEmpty()
-    val filtered = remember(docs, query) {
-        if (query.isBlank()) docs
-        else docs.filter {
-            it.title.contains(query, ignoreCase = true) ||
-                it.parsedDocType.label.contains(query, ignoreCase = true)
+    val filtered = remember(docs, query, selectedFilterType) {
+        docs.filter { doc ->
+            val typeOk = selectedFilterType == null || doc.parsedDocType == selectedFilterType
+            val qOk = query.isBlank() ||
+                doc.title.contains(query, ignoreCase = true) ||
+                doc.parsedDocType.label.contains(query, ignoreCase = true)
+            typeOk && qOk
         }
     }
     val activeDoc = docs.firstOrNull { it.id == selectedDocId } ?: docs.firstOrNull()
@@ -153,63 +175,91 @@ fun DashboardScreen(
         (activeDoc.wordCount.toFloat() / activeDoc.targetWords.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    val textShadow = remember {
-        Shadow(
-            color = Color(0x66000000),
-            offset = Offset(0f, 2f),
-            blurRadius = 6f
-        )
-    }
+    val formatter = remember { NumberFormat.getNumberInstance(Locale("id", "ID")) }
+    val usedWords = wordUsage.effectiveUsedWords(nowMillis)
+    val docRows = remember(filtered) { filtered.chunked(2) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header: Greeting + 3 frosted glass action buttons
+        // 1. Minimalist Top Header (Brand Mark + Greeting + Status + Utility Actions)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        text = "Halo, ${profile?.displayName?.ifBlank { "Mahasiswa" } ?: "Mahasiswa"}",
-                        style = MaterialTheme.typography.headlineMedium.copy(
+                Row(
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(ObsidianBlack),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_skripsiku_mark),
+                            contentDescription = "Logo SkripsiKu",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Halo, ${profile?.displayName?.ifBlank { "Mahasiswa" } ?: "Mahasiswa"}",
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            shadow = textShadow
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Total $totalWords kata · ${docs.size} naskah akademik",
-                        style = MaterialTheme.typography.bodySmall.copy(shadow = textShadow),
-                        color = Color(0xFFF1F5F9),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                            color = InkPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(SuccessGreen)
+                            )
+                            Text(
+                                text = "${docs.size} NASKAH · ${formatter.format(totalWords)} KATA",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.6.sp,
+                                color = InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
-                    FrostedHeaderActionButton(
+                    HeaderIconAction(
                         icon = Icons.Rounded.HelpOutline,
                         contentDescription = "Panduan Aplikasi",
                         onClick = onOpenGuide,
                         testTag = "open_guide_menu_button"
                     )
-                    FrostedHeaderActionButton(
+                    HeaderIconAction(
                         icon = Icons.Rounded.Mosque,
                         contentDescription = "Pengingat Sholat",
                         onClick = onOpenPrayer,
                         testTag = "open_prayer_menu_button"
                     )
                     if (isAdmin) {
-                        FrostedHeaderActionButton(
+                        HeaderIconAction(
                             icon = Icons.Rounded.AdminPanelSettings,
                             contentDescription = "Menu Admin",
                             onClick = onOpenAdmin,
@@ -217,7 +267,7 @@ fun DashboardScreen(
                             testTag = "open_admin_menu_button"
                         )
                     }
-                    FrostedHeaderActionButton(
+                    HeaderIconAction(
                         icon = Icons.Rounded.Logout,
                         contentDescription = "Keluar",
                         onClick = onSignOut,
@@ -227,9 +277,290 @@ fun DashboardScreen(
             }
         }
 
-        // Translucent frosted glass search pill
+        // Optional App Update Alert Strip
+        if (hasAppUpdate) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.35f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenAppUpdate)
+                        .testTag("dashboard_app_update_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(AccentCobaltSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Pembaruan Aplikasi",
+                                tint = AccentCobalt,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Update SkripsiKu ${latestVersionName?.let { "v$it " } ?: ""}Tersedia",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Ketuk untuk pasang versi terbaru",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AccentCobalt,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(shape = CircleShape, color = ObsidianBlack) {
+                            Text(
+                                text = "Update",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Hero Showcase Card (Active Document + Black Pill CTA + 3-Column Metrics Strip)
         item {
-            LiquidGlassSearchBar(
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = SurfacePureWhite,
+                border = BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (activeDoc != null) onOpenEditor(activeDoc.id)
+                        else onOpenNewDoc(DocumentType.MAKALAH)
+                    }
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stroke = 7.dp.toPx()
+                                val inset = stroke / 2f
+                                val arcSize = Size(size.width - stroke, size.height - stroke)
+                                val topLeft = Offset(inset, inset)
+                                drawArc(
+                                    color = PillSurfaceNeutral,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(stroke, cap = StrokeCap.Round)
+                                )
+                                if (progress > 0f) {
+                                    drawArc(
+                                        color = ObsidianBlack,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f * progress,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(stroke, cap = StrokeCap.Round)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (activeDoc != null) activeDoc.parsedDocType.shortLabel.uppercase() else "SIAP MENULIS",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.9.sp,
+                                color = InkSecondary
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = activeDoc?.title?.ifBlank { "Tanpa Judul" } ?: "Mulai Naskah Pertama",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (activeDoc != null) {
+                                    "${formatter.format(activeDoc.wordCount)} / ${formatter.format(activeDoc.targetWords)} kata"
+                                } else {
+                                    "Pilih template di bawah"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                if (activeDoc != null) onOpenEditor(activeDoc.id)
+                                else onOpenNewDoc(DocumentType.MAKALAH)
+                            },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ObsidianBlack,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(
+                                text = if (activeDoc != null) "Lanjut" else "Mulai",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (sections.isNotEmpty()) {
+                        Spacer(Modifier.height(14.dp))
+                        val maxSecWords = (sections.maxOfOrNull { it.wordCount } ?: 1L).coerceAtLeast(1L)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(22.dp)
+                        ) {
+                            val barCount = sections.size.coerceAtMost(10)
+                            val gap = 6.dp.toPx()
+                            val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(6f)
+                            for (i in 0 until barCount) {
+                                val ratio = (sections[i].wordCount.toFloat() / maxSecWords.toFloat()).coerceIn(0.18f, 1f)
+                                val h = size.height * ratio
+                                drawRoundRect(
+                                    color = if (sections[i].completed) ObsidianBlack else Color(0xFFD1D5DB),
+                                    topLeft = Offset(i * (barW + gap), size.height - h),
+                                    size = Size(barW, h),
+                                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = PillSurfaceNeutral, thickness = 1.dp)
+                    Spacer(Modifier.height(12.dp))
+
+                    // 3-Column Metrics Strip (Bagian | Kuota AI | Sholat)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HeroMetricItem(
+                            icon = Icons.Rounded.Description,
+                            label = "Bagian",
+                            value = if (activeDoc != null) "${activeDoc.completedSections}/${activeDoc.sectionCount}" else "0/0",
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(
+                            color = HairlineBorder,
+                            modifier = Modifier.height(32.dp)
+                        )
+                        HeroMetricItem(
+                            icon = if (isAdmin) Icons.Rounded.AllInclusive else Icons.Rounded.Schedule,
+                            label = "Kuota AI",
+                            value = if (isAdmin) "Tanpa Batas" else "${formatter.format(usedWords)}/${formatter.format(wordUsage.limitWords)}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(
+                            color = HairlineBorder,
+                            modifier = Modifier.height(32.dp)
+                        )
+                        HeroMetricItem(
+                            icon = if (prayerSettings.remindersEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
+                            label = nextPrayer?.prayer?.label ?: "Sholat",
+                            value = nextPrayer?.timeText ?: if (prayerSettings.remindersEnabled) "Aktif" else "Atur",
+                            showDot = prayerSettings.remindersEnabled,
+                            onClick = onOpenPrayer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_prayer_card")
+                        )
+                    }
+
+                    if (!playingAdzanTitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        Surface(
+                            color = Color(0xFFFEF2F2),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = playingAdzanTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CoralAlert,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = onStopAdzan,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CoralAlert,
+                                        contentColor = Color.White
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("dashboard_stop_adzan_button")
+                                ) {
+                                    Icon(Icons.Rounded.Stop, contentDescription = "Stop Adzan", modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Stop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Clean Pill Search Bar
+        item {
+            MinimalistSearchBar(
                 query = query,
                 onQueryChange = { query = it },
                 placeholder = "Cari judul makalah, jurnal, atau skripsi...",
@@ -239,563 +570,303 @@ fun DashboardScreen(
             )
         }
 
-        if (hasAppUpdate) {
-            item {
-                LiquidGlassCard(
-                    shape = RoundedCornerShape(24.dp),
-                    padding = 12.dp,
-                    onClick = onOpenAppUpdate,
-                    modifier = Modifier.testTag("dashboard_app_update_banner")
+        // 4. AKSI CEPAT — 2x2 Bento Grid (1 Obsidian Featured + 3 Pure White)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "AKSI CEPAT",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = InkPrimary
+                    )
+                    Text(
+                        text = "Satu Ketuk",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkSecondary
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Featured Dark Card (SkripsiKu AI)
+                    BentoActionCard(
+                        title = "SkripsiKu\nAI",
+                        subtitle = "Chat & Riset",
+                        featuredDark = true,
+                        onClick = onOpenAiAssistant,
+                        leadingBadge = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CharcoalTile),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "SkripsiKu AI",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dashboard_skripsiku_ai_card")
+                    )
+
+                    // Light Card (Perpustakaan Template & Report)
+                    BentoActionCard(
+                        title = "Template\n& Report",
+                        subtitle = "Perpustakaan",
+                        featuredDark = false,
+                        onClick = onOpenTemplateLibrary,
+                        leadingBadge = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PillSurfaceNeutral),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LibraryBooks,
+                                    contentDescription = "Perpustakaan Template",
+                                    tint = InkPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dashboard_latest_features_card")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Light Card (Makalah Wajib IAZ)
+                    BentoActionCard(
+                        title = "Makalah\nWajib IAZ",
+                        subtitle = "Cover & BAB I-III",
+                        featuredDark = false,
+                        onClick = onOpenIazMakalah,
+                        leadingBadge = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SurfaceSubtle)
+                                    .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                if (logoBmp != null) {
+                                    Image(
+                                        bitmap = logoBmp,
+                                        contentDescription = "Logo Makalah Wajib IAZ",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.Description, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("open_iaz_makalah_button")
+                    )
+
+                    // Light Card (Jurnal Baitul Hikmah IAZ)
+                    BentoActionCard(
+                        title = "Jurnal\nBaitul Hikmah",
+                        subtitle = "Template IAZ",
+                        featuredDark = false,
+                        onClick = onOpenIazJournal,
+                        leadingBadge = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SurfaceSubtle)
+                                    .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
+                                    contentDescription = "Logo Jurnal Baitul Hikmah",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("open_iaz_journal_button")
+                    )
+                }
+
+                // Compact AI Salin Template Banner Pill
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenTemplateCopy)
+                        .testTag("dashboard_template_copy_card")
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MintGlow),
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(PillSurfaceNeutral),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
-                                contentDescription = "Pembaruan Aplikasi Tersedia",
-                                tint = Color(0xFF0A2E2B),
-                                modifier = Modifier.size(22.dp)
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = "Salin Artikel ke Template",
+                                tint = InkPrimary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Update SkripsiKu ${latestVersionName?.let { "v$it " } ?: ""}Tersedia",
+                                text = "Salin Artikel ke Template AI",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TextOnDark,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Ketuk untuk pasang pembaruan langsung tanpa hapus aplikasi",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MintGlow,
+                                text = "Unggah template & artikel mentah, langsung rapi",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
+                            imageVector = Icons.Rounded.NorthEast,
                             contentDescription = null,
-                            tint = MintGlow
+                            tint = InkPrimary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
         }
 
-        // Prayer Reminder Glass Pill Card
+        // 5. Horizontal Category Filter Pills & Quick Create Strip
         item {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(28.dp),
-                padding = 12.dp,
-                onClick = onOpenPrayer,
-                modifier = Modifier.testTag("dashboard_prayer_card")
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterPill(
+                        label = "Semua",
+                        selected = selectedFilterType == null,
+                        onClick = { selectedFilterType = null }
+                    )
+                    DocumentType.entries.forEach { type ->
+                        FilterPill(
+                            label = type.shortLabel,
+                            selected = selectedFilterType == type,
+                            onClick = {
+                                selectedFilterType = if (selectedFilterType == type) null else type
+                            }
+                        )
+                    }
+                }
+
+                // Quick Create New Document Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(modifier = Modifier.size(44.dp)) {
-                        Box(
+                    DocumentType.entries.forEach { type ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = SurfacePureWhite,
+                            border = BorderStroke(1.dp, HairlineBorder),
                             modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(Color(0x40FFFFFF))
-                                .border(
-                                    width = 1.dp,
-                                    color = Color(0x80FFFFFF),
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (prayerSettings.remindersEnabled) {
-                                    Icons.Rounded.NotificationsActive
-                                } else {
-                                    Icons.Rounded.Notifications
-                                },
-                                contentDescription = "Pengingat Sholat",
-                                tint = Color.White,
-                                modifier = Modifier.size(23.dp)
-                            )
-                        }
-                        if (prayerSettings.remindersEnabled) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 1.dp, end = 1.dp)
-                                    .size(10.dp)
-                                    .background(UnreadDotRed, CircleShape)
-                                    .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (!playingAdzanTitle.isNullOrBlank()) {
-                                playingAdzanTitle
-                            } else if (nextPrayer != null) {
-                                "Sholat Berikutnya: ${nextPrayer.prayer.label} · ${nextPrayer.timeText}"
-                            } else {
-                                "Pengingat Sholat Harian"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = TextOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (!playingAdzanTitle.isNullOrBlank()) {
-                                "Suara Adzan sedang diputar · Ketuk Stop untuk berhenti"
-                            } else if (nextPrayer != null) {
-                                "${prayerSchedule?.locationLabel ?: prayerSettings.city} · ${PrayerRepository.formatCountdown(nextPrayer.remainingMillis)}"
-                            } else {
-                                "Ketuk untuk memuat jadwal KEMENAG RI & aktifkan adzan"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (!playingAdzanTitle.isNullOrBlank()) {
-                        Button(
-                            onClick = onStopAdzan,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFDC2626),
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier
+                                .weight(1f)
                                 .height(48.dp)
-                                .testTag("dashboard_stop_adzan_button")
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onOpenNewDoc(type) }
+                                .testTag("new_${type.name.lowercase()}_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Stop,
-                                contentDescription = "Hentikan Adzan",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.size(4.dp))
-                            Text(
-                                text = "Stop",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    } else {
-                        GlowingActionPill(
-                            text = if (prayerSettings.remindersEnabled) "Aktif" else "Atur",
-                            active = prayerSettings.remindersEnabled
-                        )
-                    }
-                }
-            }
-        }
-
-        // Large Frosted Glass Progress Card with Luminous Blue Ring
-        item {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(28.dp),
-                padding = 18.dp,
-                onClick = if (activeDoc != null) {
-                    { onOpenEditor(activeDoc.id) }
-                } else {
-                    { onOpenNewDoc(DocumentType.MAKALAH) }
-                }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Box(modifier = Modifier.size(92.dp), contentAlignment = Alignment.Center) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val stroke = 11.dp.toPx()
-                            val inset = stroke / 2f
-                            val arcSize = Size(size.width - stroke, size.height - stroke)
-                            val topLeft = Offset(inset, inset)
-                            // Luminous frosted sky-blue base ring matching the glass mockup
-                            drawArc(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color(0x99FFFFFF),
-                                        Color(0xB393C5FD),
-                                        Color(0xCC3B82F6)
-                                    ),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, size.height)
-                                ),
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                topLeft = topLeft,
-                                size = arcSize,
-                                style = Stroke(stroke, cap = StrokeCap.Round)
-                            )
-                            if (progress > 0f) {
-                                drawArc(
-                                    brush = Brush.sweepGradient(
-                                        colors = listOf(
-                                            LuminousBlueLight,
-                                            LuminousBlueGlow,
-                                            LuminousBlue,
-                                            LuminousBlueLight
-                                        )
-                                    ),
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * progress,
-                                    useCenter = false,
-                                    topLeft = topLeft,
-                                    size = arcSize,
-                                    style = Stroke(stroke, cap = StrokeCap.Round)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Buat ${type.shortLabel}",
+                                    tint = InkPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = type.shortLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        Text(
-                            text = "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = activeDoc?.title?.ifBlank { "Belum ada naskah aktif" } ?: "Mulai Naskah Pertama",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (activeDoc != null) {
-                                "${activeDoc.wordCount} / ${activeDoc.targetWords} kata · ${activeDoc.completedSections}/${activeDoc.sectionCount} bagian"
-                            } else {
-                                "Pilih Makalah, Artikel Jurnal, atau Skripsi di bawah."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                if (sections.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    val maxSecWords = (sections.maxOfOrNull { it.wordCount } ?: 1L).coerceAtLeast(1L)
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                    ) {
-                        val barCount = sections.size.coerceAtMost(10)
-                        val gap = 8.dp.toPx()
-                        val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(6f)
-                        for (i in 0 until barCount) {
-                            val ratio = (sections[i].wordCount.toFloat() / maxSecWords.toFloat()).coerceIn(0.10f, 1f)
-                            val h = size.height * ratio
-                            drawRect(
-                                color = if (sections[i].completed) LuminousBlueGlow else Color.White.copy(alpha = 0.42f),
-                                topLeft = Offset(i * (barW + gap), size.height - h),
-                                size = Size(barW, h)
-                            )
-                        }
                     }
                 }
             }
         }
 
-        // AI Word Quota Glass Card
+        // 6. DAFTAR NASKAH — 2-Column Editorial Card Grid
         item {
-            WordUsageCard(
-                snapshot = wordUsage,
-                isUnlimited = isAdmin,
-                onExpiredReset = onCheckWordUsageReset
-            )
-        }
-
-        // SkripsiKu AI Assistant Prominent Shortcut Card
-        item {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(26.dp),
-                padding = 14.dp,
-                onClick = onOpenAiAssistant,
-                modifier = Modifier.testTag("dashboard_skripsiku_ai_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(MintGlow, LuminousBlueGlow, LuminousBlue)
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Buka SkripsiKu AI",
-                            tint = Color(0xFF06252B),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "SkripsiKu AI — Asisten Pintar",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Chat, Google Search & Riset Otomatis bersitasi",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    GlowingActionPill(text = "Tanya", active = true)
-                }
-            }
-        }
-
-        // Info Fitur Terbaru (Perpustakaan Template, Report, SkripsiKu AI)
-        item {
-            LiquidGlassCard(
-                darkStyle = true,
-                shape = RoundedCornerShape(24.dp),
-                padding = 14.dp,
-                onClick = onOpenTemplateLibrary,
-                modifier = Modifier.testTag("dashboard_latest_features_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    StatusPill(text = "BARU", containerColor = MintGlow, contentColor = Color(0xFF06252B))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Perpustakaan Template & Report Aktif",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Jelajahi template resmi di Studio atau usulkan format kampusmu",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Buka Perpustakaan Template",
-                        tint = MintGlow
-                    )
-                }
-            }
-        }
-
-        // Khusus Mahasiswa Institut KH Abu Zairi — Jurnal Baitul Hikmah (Wajib)
-        item {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(26.dp),
-                padding = 13.dp,
-                onClick = onOpenIazJournal,
-                modifier = Modifier.testTag("open_iaz_journal_button")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .padding(3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_baitul_hikmah_logo),
-                            contentDescription = "Logo Jurnal Baitul Hikmah Institut KH Abu Zairi",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mahasiswa Institut KH Abu Zairi",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Otomatis rapi template wajib Jurnal Baitul Hikmah",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    GlowingActionPill(
-                        text = "IAZ",
-                        active = true
-                    )
-                }
-            }
-        }
-
-        // Khusus Mahasiswa Institut KH Abu Zairi — Makalah Wajib (Terhubung SkripsiKu AI)
-        item {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(26.dp),
-                padding = 13.dp,
-                onClick = onOpenIazMakalah,
-                modifier = Modifier.testTag("open_iaz_makalah_button")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White)
-                            .padding(3.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
-                        if (logoBmp != null) {
-                            Image(
-                                bitmap = logoBmp,
-                                contentDescription = "Logo Makalah Wajib Institut KH Abu Zairi",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Makalah Wajib Institut KH Abu Zairi",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Terhubung SkripsiKu AI > Cover, Daftar Isi & BAB I-III",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    GlowingActionPill(
-                        text = "WAJIB",
-                        active = true
-                    )
-                }
-            }
-        }
-
-        // Create New Document: 3 dark smoked-glass rounded cards
-        item {
-            Text(
-                text = "Buat Dokumen Baru",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    shadow = textShadow
-                ),
-                color = Color.White
-            )
-            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                DocumentType.entries.forEach { type ->
-                    LiquidGlassCard(
-                        darkStyle = true,
-                        shape = RoundedCornerShape(22.dp),
-                        padding = 14.dp,
-                        onClick = { onOpenNewDoc(type) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("new_${type.name.lowercase()}_button")
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "Buat ${type.shortLabel}",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                            Text(
-                                text = type.shortLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Document List Header
-        item {
-            Text(
-                text = "Daftar Naskah Anda",
-                style = MaterialTheme.typography.titleMedium.copy(
+                Text(
+                    text = "DAFTAR NASKAH",
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    shadow = textShadow
-                ),
-                color = Color.White
-            )
+                    letterSpacing = 0.8.sp,
+                    color = InkPrimary
+                )
+                Text(
+                    text = "${filtered.size} file",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSecondary
+                )
+            }
         }
 
         if (documentsState is UiState.Loading) {
@@ -806,101 +877,77 @@ fun DashboardScreen(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = LuminousBlueLight)
+                    CircularProgressIndicator(color = ObsidianBlack)
                 }
             }
         } else if (filtered.isEmpty()) {
             item {
-                LiquidGlassCard(
-                    darkStyle = true,
-                    shape = RoundedCornerShape(26.dp),
-                    padding = 16.dp,
-                    onClick = { onOpenNewDoc(DocumentType.MAKALAH) }
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenNewDoc(selectedFilterType ?: DocumentType.MAKALAH) }
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(PillSurfaceNeutral),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Description,
+                                contentDescription = null,
+                                tint = InkPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                         Text(
-                            text = "Belum ada naskah tersimpan. Ketuk Makalah, Jurnal, atau Skripsi untuk memulai.",
+                            text = "Belum ada naskah di sini. Ketuk + Makalah, Jurnal, atau Skripsi untuk mulai menulis.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
+                            color = InkSecondary,
                             lineHeight = 18.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            tint = InkPrimary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
             }
         } else {
-            items(filtered, key = { it.id }) { doc ->
-                val isSelected = doc.id == activeDoc?.id
-                LiquidGlassCard(
-                    darkStyle = true,
-                    shape = RoundedCornerShape(24.dp),
-                    padding = 16.dp,
-                    onClick = {
-                        onSelectDocument(doc.id)
-                        onOpenEditor(doc.id)
-                    },
-                    modifier = Modifier.testTag("doc_card_${doc.id}")
+            items(docRows, key = { row -> row.joinToString("_") { it.id } }) { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        StatusPill(
-                            text = doc.parsedDocType.shortLabel,
-                            containerColor = if (isSelected) LuminousBlueGlow else MintSoftBadge,
-                            contentColor = Color.Black
+                    pair.forEach { doc ->
+                        val isSelected = doc.id == activeDoc?.id
+                        DocumentGridCard(
+                            doc = doc,
+                            isSelected = isSelected,
+                            onOpen = {
+                                onSelectDocument(doc.id)
+                                onOpenEditor(doc.id)
+                            },
+                            onDelete = { onDeleteDocument(doc.id) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("doc_card_${doc.id}")
                         )
-                        IconButton(onClick = { onDeleteDocument(doc.id) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Hapus naskah",
-                                tint = TextMutedOnDark
-                            )
-                        }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = doc.title.ifBlank { "Tanpa Judul" },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${doc.wordCount} kata · ${doc.parsedCitationStyle.label} · ${doc.campusTemplate}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMutedOnDark
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(24.dp)
-                        )
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -909,7 +956,280 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun FrostedHeaderActionButton(
+private fun HeroMetricItem(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    showDot: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .then(clickMod)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = InkPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(SuccessGreen)
+                )
+            }
+        }
+        Spacer(Modifier.width(6.dp))
+        Column {
+            Text(
+                text = label,
+                fontSize = 10.sp,
+                color = InkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = InkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun BentoActionCard(
+    title: String,
+    subtitle: String,
+    featuredDark: Boolean,
+    onClick: () -> Unit,
+    leadingBadge: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val container = if (featuredDark) ObsidianBlack else SurfacePureWhite
+    val borderColor = if (featuredDark) Color(0xFF232730) else HairlineBorder
+    val titleColor = if (featuredDark) Color.White else InkPrimary
+    val subColor = if (featuredDark) Color(0xFF9CA3AF) else InkSecondary
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = container,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (featuredDark) 6.dp else 2.dp,
+        modifier = modifier
+            .height(142.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                leadingBadge()
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (featuredDark) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NorthEast,
+                            contentDescription = null,
+                            tint = ObsidianBlack,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.NorthEast,
+                        contentDescription = null,
+                        tint = InkPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) ObsidianBlack else SurfacePureWhite,
+        border = BorderStroke(1.dp, if (selected) ObsidianBlack else HairlineBorder),
+        modifier = Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) Color.White else InkSecondary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun DocumentGridCard(
+    doc: AcademicDocument,
+    isSelected: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = SurfacePureWhite,
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) ObsidianBlack else HairlineBorder
+        ),
+        shadowElevation = if (isSelected) 4.dp else 1.dp,
+        modifier = modifier
+            .height(152.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onOpen)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isSelected) ObsidianBlack else PillSurfaceNeutral
+                ) {
+                    Text(
+                        text = doc.parsedDocType.shortLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) Color.White else InkPrimary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Hapus naskah",
+                        tint = InkTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.padding(end = 8.dp)) {
+                Text(
+                    text = doc.title.ifBlank { "Tanpa Judul" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = InkPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${doc.wordCount} kata · ${doc.parsedCitationStyle.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) ObsidianBlack else PillSurfaceNeutral),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (isSelected) Color.White else InkPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderIconAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
@@ -919,38 +1239,32 @@ private fun FrostedHeaderActionButton(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CircleShape)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(GlassIconFill)
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xC2FFFFFF), Color(0x55FFFFFF))
-                    ),
-                    shape = RoundedCornerShape(14.dp)
-                ),
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(SurfacePureWhite)
+                .border(1.dp, HairlineBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = Color.White,
-                modifier = Modifier.size(22.dp)
+                tint = InkPrimary,
+                modifier = Modifier.size(18.dp)
             )
         }
         if (showBadgeDot) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 3.dp)
-                    .size(9.dp)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(8.dp)
                     .background(UnreadDotRed, CircleShape)
                     .border(1.dp, Color.White, CircleShape)
             )
@@ -959,41 +1273,31 @@ private fun FrostedHeaderActionButton(
 }
 
 @Composable
-private fun LiquidGlassSearchBar(
+private fun MinimalistSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(GlassSearchTop, GlassSearchBottom)
-                )
-            )
-            .border(
-                width = 1.2.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xCCFFFFFF), Color(0x59FFFFFF), Color(0x88FFFFFF))
-                ),
-                shape = CircleShape
-            )
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart
+    Surface(
+        modifier = modifier.height(50.dp),
+        shape = CircleShape,
+        color = SurfacePureWhite,
+        border = BorderStroke(1.dp, HairlineBorder),
+        shadowElevation = 1.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
+                tint = InkSecondary,
+                modifier = Modifier.size(20.dp)
             )
             Box(
                 modifier = Modifier.weight(1f),
@@ -1003,7 +1307,7 @@ private fun LiquidGlassSearchBar(
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFF1F5F9),
+                        color = InkTertiary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1013,10 +1317,10 @@ private fun LiquidGlassSearchBar(
                     onValueChange = onQueryChange,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color.White,
+                        color = InkPrimary,
                         fontWeight = FontWeight.Medium
                     ),
-                    cursorBrush = SolidColor(MintGlow),
+                    cursorBrush = SolidColor(ObsidianBlack),
                     modifier = Modifier.fillMaxWidth()
                 )
             }

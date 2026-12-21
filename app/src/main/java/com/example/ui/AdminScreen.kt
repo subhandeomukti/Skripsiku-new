@@ -79,13 +79,24 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.example.data.model.ReportStatus
 import com.example.data.model.ReportSubmissionType
 import com.example.data.model.TemplateReportItem
+import androidx.compose.foundation.BorderStroke
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.HairlineBorderStrong
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
+import com.example.ui.theme.SuccessGreenSoft
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 
@@ -163,13 +174,13 @@ fun AdminScreen(
     val remoteAdmins = latestVersion?.adminEmails.orEmpty()
 
     val darkFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MintGlow,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-        focusedLabelColor = MintGlow,
-        unfocusedLabelColor = TextMutedOnDark,
-        focusedTextColor = TextOnDark,
-        unfocusedTextColor = TextOnDark,
-        cursorColor = MintGlow
+        focusedBorderColor = ObsidianBlack,
+        unfocusedBorderColor = HairlineBorderStrong,
+        focusedLabelColor = ObsidianBlack,
+        unfocusedLabelColor = InkSecondary,
+        focusedTextColor = InkPrimary,
+        unfocusedTextColor = InkPrimary,
+        cursorColor = ObsidianBlack
     )
 
     LazyColumn(
@@ -214,8 +225,8 @@ fun AdminScreen(
                     }
                     when {
                         hasUpdate -> StatusPill(text = "Update Tersedia", containerColor = Color(0xFFFEE2E2), contentColor = Color(0xFF991B1B))
-                        latestVersion != null -> StatusPill(text = "Sudah Terbaru", containerColor = MintGlow, contentColor = InkDarkTeal)
-                        else -> StatusPill(text = "Belum Dicek", containerColor = InkDarkTeal.copy(alpha = 0.1f), contentColor = InkDarkTeal)
+                        latestVersion != null -> StatusPill(text = "Sudah Terbaru", containerColor = SuccessGreenSoft, contentColor = Color(0xFF166534))
+                        else -> StatusPill(text = "Belum Dicek", containerColor = PillSurfaceNeutral, contentColor = InkPrimary)
                     }
                 }
 
@@ -433,8 +444,9 @@ fun AdminScreen(
                     val isFromRemote = email in remoteAdmins
                     val canRemove = !isBuiltIn && (isFromCloud || email in adminSettings.extraAdminEmails)
                     Surface(
-                        color = Color.White.copy(alpha = 0.08f),
+                        color = SurfaceSubtle,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                     ) {
                         Row(
@@ -451,7 +463,7 @@ fun AdminScreen(
                                         else -> "Admin perangkat ini"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MintGlow
+                                    color = AccentCobalt
                                 )
                             }
                             if (canRemove) {
@@ -460,7 +472,7 @@ fun AdminScreen(
                                     enabled = !isUpdatingCloudAdmin,
                                     modifier = Modifier.testTag("remove_admin_email_button")
                                 ) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus admin $email", tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus admin $email", tint = CoralAlert, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -481,7 +493,7 @@ fun AdminScreen(
                     modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
                 )
                 if (!adminInputError.isNullOrBlank()) {
-                    Text(adminInputError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Color(0xFFFCA5A5), modifier = Modifier.padding(top = 4.dp))
+                    Text(adminInputError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = CoralAlert, modifier = Modifier.padding(top = 4.dp))
                 }
                 Spacer(Modifier.height(8.dp))
                 Button(
@@ -496,11 +508,11 @@ fun AdminScreen(
                     },
                     enabled = !isUpdatingCloudAdmin,
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_admin_email_button")
                 ) {
                     if (isUpdatingCloudAdmin) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = InkDarkTeal, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                         Spacer(Modifier.size(8.dp))
                         Text("Menyinkronkan ke Cloud…", fontWeight = FontWeight.Bold)
                     } else {
@@ -539,10 +551,10 @@ fun AdminScreen(
                         onClick = { reportFilter = null },
                         label = { Text("Semua (${templateReports.size})", maxLines = 1) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MintGlow,
-                            selectedLabelColor = InkDarkTeal,
-                            containerColor = Color.White.copy(alpha = 0.08f),
-                            labelColor = TextOnDark
+                            selectedContainerColor = ObsidianBlack,
+                            selectedLabelColor = Color.White,
+                            containerColor = PillSurfaceNeutral,
+                            labelColor = InkPrimary
                         ),
                         modifier = Modifier.height(48.dp)
                     )
@@ -553,10 +565,10 @@ fun AdminScreen(
                             onClick = { reportFilter = if (reportFilter == st) null else st },
                             label = { Text("${st.label} ($count)", maxLines = 1) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MintGlow,
-                                selectedLabelColor = InkDarkTeal,
-                                containerColor = Color.White.copy(alpha = 0.08f),
-                                labelColor = TextOnDark
+                                selectedContainerColor = ObsidianBlack,
+                                selectedLabelColor = Color.White,
+                                containerColor = PillSurfaceNeutral,
+                                labelColor = InkPrimary
                             ),
                             modifier = Modifier.height(48.dp)
                         )
@@ -573,8 +585,9 @@ fun AdminScreen(
                 } else {
                     filteredReps.take(25).forEach { rep ->
                         Surface(
-                            color = Color.White.copy(alpha = 0.08f),
+                            color = SurfaceSubtle,
                             shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, HairlineBorder),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -585,7 +598,7 @@ fun AdminScreen(
                                 ) {
                                     StatusPill(
                                         text = if (rep.parsedSubmissionType == ReportSubmissionType.USULAN_TEMPLATE) "Usulan" else "Masalah",
-                                        containerColor = Color.White.copy(alpha = 0.16f),
+                                        containerColor = ObsidianBlack,
                                         contentColor = Color.White
                                     )
                                     StatusPill(
@@ -603,7 +616,7 @@ fun AdminScreen(
                                 Text(
                                     text = "${rep.institution} · ${rep.parsedCategory.shortLabel} · dari ${rep.submittedByEmail.ifBlank { rep.submittedByName }}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MintGlow
+                                    color = AccentCobalt
                                 )
                                 if (rep.description.isNotBlank()) {
                                     Text(rep.description, style = MaterialTheme.typography.bodySmall, color = TextOnDark)
@@ -612,26 +625,26 @@ fun AdminScreen(
                                     Text(rep.reasonOrDetail, style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
                                 }
                                 if (rep.aiHint.isNotBlank()) {
-                                    Text("Catatan Awal AI: ${rep.aiHint.take(220)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF93C5FD))
+                                    Text("Catatan Awal AI: ${rep.aiHint.take(220)}", style = MaterialTheme.typography.labelSmall, color = AccentCobalt)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (rep.attachmentUrl.isNotBlank()) {
                                         TextButton(onClick = { runCatching { uriHandler.openUri(rep.attachmentUrl) } }) {
-                                            Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.size(4.dp))
-                                            Text("File", color = MintGlow)
+                                            Text("File", color = AccentCobalt)
                                         }
                                     }
                                     if (rep.screenshotUrl.isNotBlank()) {
                                         TextButton(onClick = { runCatching { uriHandler.openUri(rep.screenshotUrl) } }) {
-                                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.size(4.dp))
-                                            Text("Gambar", color = MintGlow)
+                                            Text("Gambar", color = AccentCobalt)
                                         }
                                     }
                                 }
                                 if (rep.adminNote.isNotBlank()) {
-                                    Text("Catatan Admin: ${rep.adminNote}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE68A))
+                                    Text("Catatan Admin: ${rep.adminNote}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB45309))
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -651,7 +664,7 @@ fun AdminScreen(
                                         Button(
                                             onClick = { onPublishReportAsTemplate(rep, rep.adminNote.ifBlank { "Disetujui & dipublikasikan ke Perpustakaan Template." }) },
                                             shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                                            colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
                                             modifier = Modifier.weight(1f).height(48.dp)
                                         ) {
                                             Icon(Icons.Rounded.Publish, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -725,8 +738,9 @@ fun AdminScreen(
                 if (BuildConfig.DEBUG) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
-                        color = Color.White.copy(alpha = 0.08f),
+                        color = SurfaceSubtle,
                         shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {

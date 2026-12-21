@@ -146,12 +146,12 @@ fun StudioScreen(
                         },
                         label = { Text(tab.label, maxLines = 1) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MintGlow,
-                            selectedLabelColor = InkDarkTeal,
-                            selectedLeadingIconColor = InkDarkTeal,
-                            containerColor = Color.White.copy(alpha = 0.1f),
-                            labelColor = TextOnDark,
-                            iconColor = MintGlow
+                            selectedContainerColor = com.example.ui.theme.ObsidianBlack,
+                            selectedLabelColor = Color.White,
+                            selectedLeadingIconColor = Color.White,
+                            containerColor = com.example.ui.theme.SurfacePureWhite,
+                            labelColor = com.example.ui.theme.InkPrimary,
+                            iconColor = com.example.ui.theme.InkPrimary
                         ),
                         modifier = Modifier
                             .height(48.dp)
@@ -323,7 +323,7 @@ private fun StudioReferencesOverview(
                             }
                             if (activeDoc != null) {
                                 IconButton(onClick = { onDeleteRef(activeDoc.id, ref.id) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus referensi", tint = Color(0xFFFCA5A5))
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus referensi", tint = com.example.ui.theme.CoralAlert)
                                 }
                             }
                         }
@@ -450,7 +450,7 @@ private fun StudioAiToolsContent(
                     },
                     enabled = !isGeneratingDiagram,
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.ObsidianBlack, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
                     Text(if (isGeneratingDiagram) "Menyusun Diagram..." else "Buat Diagram SVG")

@@ -128,10 +128,10 @@ fun ExportShareScreen(
                     onClick = { onGeneratePreview(activeDoc) },
                     enabled = !isExporting,
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.ObsidianBlack, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    if (isExporting) CircularProgressIndicator(color = InkDarkTeal)
+                    if (isExporting) CircularProgressIndicator(color = Color.White, modifier = Modifier.height(20.dp))
                     else Text("Tampilkan Pratinjau PDF A4")
                 }
             }

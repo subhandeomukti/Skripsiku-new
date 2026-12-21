@@ -641,7 +641,7 @@ private fun AuthenticatedSkripsiApp(
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !isFullScreenReportViewer) {
                         NavigationRail(
-                            containerColor = GlassDarkPanel.copy(alpha = 0.85f),
+                            containerColor = com.example.ui.theme.SurfacePureWhite,
                             modifier = Modifier.fillMaxHeight()
                         ) {
                             destinations.forEach { dest ->
@@ -651,11 +651,11 @@ private fun AuthenticatedSkripsiApp(
                                     icon = { Icon(dest.icon, contentDescription = dest.label) },
                                     label = { Text(dest.label) },
                                     colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = MintGlow,
-                                        selectedTextColor = MintGlow,
-                                        indicatorColor = DockActivePill,
-                                        unselectedIconColor = TextMutedOnDark,
-                                        unselectedTextColor = TextMutedOnDark
+                                        selectedIconColor = Color.White,
+                                        selectedTextColor = com.example.ui.theme.InkPrimary,
+                                        indicatorColor = com.example.ui.theme.ObsidianBlack,
+                                        unselectedIconColor = com.example.ui.theme.InkSecondary,
+                                        unselectedTextColor = com.example.ui.theme.InkSecondary
                                     )
                                 )
                             }
@@ -1016,6 +1016,10 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenTemplateLibrary = {
                                         studioSubTab = StudioSubTab.PERPUSTAKAAN
                                         currentTab = TAB_STUDIO
+                                    },
+                                    onOpenTemplateCopy = {
+                                        aiMode = SkripsiAiMode.TEMPLATE_COPY
+                                        currentTab = TAB_AI
                                     },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }

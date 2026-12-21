@@ -3,28 +3,30 @@ package com.example.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val SkripsiKuColorScheme = darkColorScheme(
-    primary = MintGlow,
-    onPrimary = InkDarkTeal,
-    primaryContainer = GlassDarkPanel,
-    onPrimaryContainer = TextOnDark,
-    secondary = FrostedMintSurface,
-    onSecondary = InkDarkTeal,
-    secondaryContainer = TealMid,
-    onSecondaryContainer = TextOnDark,
-    background = TealBottom,
-    onBackground = TextOnDark,
-    surface = GlassDarkPanel,
-    onSurface = TextOnDark,
-    surfaceVariant = TealMid,
-    onSurfaceVariant = TextMutedOnDark,
-    error = Color(0xFFFCA5A5),
-    onError = CoralInk
+private val SkripsiKuColorScheme = lightColorScheme(
+    primary = ObsidianBlack,
+    onPrimary = Color.White,
+    primaryContainer = PillSurfaceNeutral,
+    onPrimaryContainer = InkPrimary,
+    secondary = AccentCobalt,
+    onSecondary = Color.White,
+    secondaryContainer = AccentCobaltSoft,
+    onSecondaryContainer = InkPrimary,
+    background = CanvasLight,
+    onBackground = InkPrimary,
+    surface = SurfacePureWhite,
+    onSurface = InkPrimary,
+    surfaceVariant = PillSurfaceNeutral,
+    onSurfaceVariant = InkSecondary,
+    outline = HairlineBorderStrong,
+    outlineVariant = HairlineBorder,
+    error = CoralAlert,
+    onError = Color.White
 )
 
 val SkripsiKuShapes = Shapes(

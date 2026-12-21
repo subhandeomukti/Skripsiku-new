@@ -166,13 +166,13 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         verticalArrangement = Arrangement.Center
                     ) {
                         Surface(
-                            color = MintGlow.copy(alpha = 0.2f),
+                            color = Color.White.copy(alpha = 0.16f),
                             shape = CircleShape
                         ) {
                             Text(
                                 text = "Pesan Pembuat Aplikasi",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MintGlow,
+                                color = Color.White,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
@@ -192,7 +192,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                             style = MaterialTheme.typography.labelMedium,
                             fontStyle = FontStyle.Italic,
                             fontWeight = FontWeight.Bold,
-                            color = MintGlow
+                            color = Color(0xFF93C5FD)
                         )
                     }
                 }
@@ -311,7 +311,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     if (isGoogleBusy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = MintGlow,
+                            color = Color.White,
                             strokeWidth = 2.dp
                         )
                     } else {

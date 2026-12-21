@@ -296,7 +296,7 @@ fun AppUpdateDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White),
                                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("app_update_now_button")
                             ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(6.dp))
                                 Text(if (downloadState is UpdateDownloadUiState.Error) "Coba Unduh Ulang" else "Update Sekarang")
                             }

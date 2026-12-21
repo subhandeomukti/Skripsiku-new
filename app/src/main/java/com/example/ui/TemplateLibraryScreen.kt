@@ -155,13 +155,13 @@ fun TemplateLibraryScreen(
                         modifier = Modifier
                             .size(44.dp)
                             .clip(CircleShape)
-                            .background(MintGlow.copy(alpha = 0.22f)),
+                            .background(com.example.ui.theme.PillSurfaceNeutral),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Flag,
                             contentDescription = "Laporkan atau Usulkan Template",
-                            tint = MintGlow,
+                            tint = com.example.ui.theme.InkPrimary,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -170,7 +170,7 @@ fun TemplateLibraryScreen(
                             text = "Laporkan / Usulkan Template",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = com.example.ui.theme.InkPrimary
                         )
                         Text(
                             text = if (myReportsCount > 0) {
@@ -216,11 +216,11 @@ fun TemplateLibraryScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MintGlow,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = MintGlow
+                        focusedBorderColor = com.example.ui.theme.ObsidianBlack,
+                        unfocusedBorderColor = com.example.ui.theme.HairlineBorderStrong,
+                        focusedTextColor = com.example.ui.theme.InkPrimary,
+                        unfocusedTextColor = com.example.ui.theme.InkPrimary,
+                        cursorColor = com.example.ui.theme.ObsidianBlack
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -266,10 +266,10 @@ fun TemplateLibraryScreen(
                             onClick = { sortOrder = order },
                             label = { Text("Urut: ${order.label}", maxLines = 1) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LuminousBlueGlow.copy(alpha = 0.35f),
+                                selectedContainerColor = com.example.ui.theme.ObsidianBlack,
                                 selectedLabelColor = Color.White,
-                                containerColor = Color.White.copy(alpha = 0.08f),
-                                labelColor = TextMutedOnDark
+                                containerColor = com.example.ui.theme.PillSurfaceNeutral,
+                                labelColor = com.example.ui.theme.InkPrimary
                             ),
                             modifier = Modifier.height(48.dp).testTag("tpl_sort_${order.name.lowercase()}")
                         )
@@ -465,8 +465,8 @@ private fun TemplateDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0F1E24),
-        contentColor = Color.White
+        containerColor = com.example.ui.theme.SurfacePureWhite,
+        contentColor = com.example.ui.theme.InkPrimary
     ) {
         Column(
             modifier = Modifier
@@ -483,50 +483,50 @@ private fun TemplateDetailBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     StatusPill(
                         text = item.parsedCategory.label,
-                        containerColor = MintGlow,
-                        contentColor = InkDarkTeal
+                        containerColor = com.example.ui.theme.PillSurfaceNeutral,
+                        contentColor = com.example.ui.theme.InkPrimary
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = item.name,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = com.example.ui.theme.InkPrimary
                     )
                     Text(
                         text = "${item.creatorOrSource} · ${item.institution} · Diperbarui ${item.updatedLabel}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMutedOnDark
+                        color = com.example.ui.theme.InkSecondary
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Tutup detail template", tint = TextMutedOnDark)
+                    Icon(Icons.Rounded.Close, contentDescription = "Tutup detail template", tint = com.example.ui.theme.InkSecondary)
                 }
             }
 
-            Text(item.description, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE2E8F0))
+            Text(item.description, style = MaterialTheme.typography.bodyMedium, color = com.example.ui.theme.InkPrimary)
 
             Surface(
-                color = Color.White.copy(alpha = 0.08f),
+                color = com.example.ui.theme.SurfaceSubtle,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Spesifikasi Format", style = MaterialTheme.typography.labelLarge, color = MintGlow, fontWeight = FontWeight.Bold)
-                    Text(item.formatSummaryText(), style = MaterialTheme.typography.bodySmall, color = Color.White)
+                    Text("Spesifikasi Format", style = MaterialTheme.typography.labelLarge, color = com.example.ui.theme.InkPrimary, fontWeight = FontWeight.Bold)
+                    Text(item.formatSummaryText(), style = MaterialTheme.typography.bodySmall, color = com.example.ui.theme.InkSecondary)
                     if (item.sectionsSummary.isNotBlank()) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                        Text("Struktur Bagian", style = MaterialTheme.typography.labelMedium, color = MintGlow)
-                        Text(item.sectionsSummary, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E8F0))
+                        HorizontalDivider(color = com.example.ui.theme.HairlineBorder)
+                        Text("Struktur Bagian", style = MaterialTheme.typography.labelMedium, color = com.example.ui.theme.InkPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(item.sectionsSummary, style = MaterialTheme.typography.bodySmall, color = com.example.ui.theme.InkSecondary)
                     }
                     if (item.rulesSummary.isNotBlank()) {
-                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
-                        Text("Ketentuan Penulisan", style = MaterialTheme.typography.labelMedium, color = MintGlow)
-                        Text(item.rulesSummary, style = MaterialTheme.typography.bodySmall, color = Color(0xFFE2E8F0))
+                        HorizontalDivider(color = com.example.ui.theme.HairlineBorder)
+                        Text("Ketentuan Penulisan", style = MaterialTheme.typography.labelMedium, color = com.example.ui.theme.InkPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(item.rulesSummary, style = MaterialTheme.typography.bodySmall, color = com.example.ui.theme.InkSecondary)
                     }
                 }
             }
@@ -535,6 +535,7 @@ private fun TemplateDetailBottomSheet(
                 Surface(
                     color = Color.White,
                     shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -567,16 +568,16 @@ private fun TemplateDetailBottomSheet(
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Buka Berkas Sumber Template", color = MintGlow)
+                    Text("Buka Berkas Sumber Template", color = com.example.ui.theme.InkPrimary)
                 }
             }
 
             Button(
                 onClick = onUse,
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.ObsidianBlack, contentColor = Color.White),
                 modifier = Modifier.fillMaxWidth().height(50.dp).testTag("detail_use_template_button")
             ) {
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -587,21 +588,21 @@ private fun TemplateDetailBottomSheet(
             OutlinedButton(
                 onClick = onAskAi,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, LuminousBlueLight),
+                border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorderStrong),
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("detail_ask_ai_template_button")
             ) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = LuminousBlueLight, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Tanya SkripsiKu AI tentang Template", color = Color.White)
+                Text("Tanya SkripsiKu AI tentang Template", color = com.example.ui.theme.InkPrimary)
             }
 
             TextButton(
                 onClick = onReportIssue,
                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("detail_report_template_button")
             ) {
-                Icon(Icons.Rounded.Flag, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Flag, contentDescription = null, tint = com.example.ui.theme.CoralAlert, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(6.dp))
-                Text("Laporkan Masalah Template Ini", color = Color(0xFFFCA5A5))
+                Text("Laporkan Masalah Template Ini", color = com.example.ui.theme.CoralAlert)
             }
 
             Spacer(Modifier.height(16.dp))
@@ -611,8 +612,8 @@ private fun TemplateDetailBottomSheet(
 
 @Composable
 private fun darkChipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = MintGlow,
-    selectedLabelColor = InkDarkTeal,
-    containerColor = Color.White.copy(alpha = 0.09f),
-    labelColor = TextOnDark
+    selectedContainerColor = com.example.ui.theme.ObsidianBlack,
+    selectedLabelColor = Color.White,
+    containerColor = com.example.ui.theme.PillSurfaceNeutral,
+    labelColor = com.example.ui.theme.InkPrimary
 )

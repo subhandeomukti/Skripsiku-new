@@ -2,50 +2,71 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Misty Foggy Forest + Liquid Glass + Luminous Blue Palette
-val TealDeepTop = Color(0xFF9CA3AF)
-val TealMid = Color(0xFF3E454D)
-val TealBottom = Color(0xFF0D1117)
+// Nordic Monochrome Editorial Palette (Light Alabaster + Pure White + Obsidian Black)
+val CanvasLightTop = Color(0xFFF9FAFB)
+val CanvasLight = Color(0xFFF4F5F7)
+val CanvasLightBottom = Color(0xFFECEEF2)
 
-val FrostedMintSurface = Color(0xFFF3F6FB)
-val FrostedMintElevated = Color(0xFFF9FBFE)
-val InkDarkTeal = Color(0xFF000000)
-val InkMutedTeal = Color(0xFF1F2937)
+val SurfacePureWhite = Color(0xFFFFFFFF)
+val SurfaceSubtle = Color(0xFFF8F9FB)
+val PillSurfaceNeutral = Color(0xFFF1F3F6)
+val HairlineBorder = Color(0xFFE5E7EB)
+val HairlineBorderStrong = Color(0xFFD1D5DB)
 
-val GlassDarkPanel = Color(0xFF242D38)
-val GlassDarkPanelSubtle = Color(0xB818202A)
-val GlassBorderLight = Color(0x70FFFFFF)
-val GlassBorderMint = Color(0x8893C5FD)
+val ObsidianBlack = Color(0xFF0F1115)
+val CharcoalTile = Color(0xFF1A1D24)
+val InkPrimary = Color(0xFF0F1115)
+val InkSecondary = Color(0xFF6B7280)
+val InkTertiary = Color(0xFF9CA3AF)
 
-val MintGlow = Color(0xFF7CB4FF)
-val MintSoftBadge = Color(0xFFDBEAFE)
-val EmeraldAccent = Color(0xFF3B82F6)
-val AmberGold = Color(0xFFFCD34D)
+val AccentCobalt = Color(0xFF2563EB)
+val AccentCobaltSoft = Color(0xFFEFF6FF)
+val SuccessGreen = Color(0xFF16A34A)
+val SuccessGreenSoft = Color(0xFFDCFCE7)
+
+// Backward-compatible semantic aliases unified to the light monochrome editorial theme
+val TealDeepTop = CanvasLightTop
+val TealMid = CanvasLight
+val TealBottom = CanvasLightBottom
+
+val FrostedMintSurface = SurfacePureWhite
+val FrostedMintElevated = SurfacePureWhite
+val InkDarkTeal = InkPrimary
+val InkMutedTeal = InkSecondary
+
+val GlassDarkPanel = SurfacePureWhite
+val GlassDarkPanelSubtle = SurfaceSubtle
+val GlassBorderLight = HairlineBorder
+val GlassBorderMint = HairlineBorderStrong
+
+val MintGlow = AccentCobalt
+val MintSoftBadge = AccentCobaltSoft
+val EmeraldAccent = AccentCobalt
+val AmberGold = Color(0xFFD97706)
 val AmberSoft = Color(0xFFFEF3C7)
-val CoralAlert = Color(0xFFEF4444)
-val CoralInk = Color(0xFF7F1D1D)
+val CoralAlert = Color(0xFFDC2626)
+val CoralInk = Color(0xFF991B1B)
 
-val DockWhite = Color(0xB8111827)
-val DockActivePill = Color(0xFF1D4ED8)
-val TextOnDark = Color(0xFFFFFFFF)
-val TextMutedOnDark = Color(0xFFDDE3EC)
+val DockWhite = SurfacePureWhite
+val DockActivePill = ObsidianBlack
+val TextOnDark = InkPrimary
+val TextMutedOnDark = InkSecondary
 
-// Dedicated Liquid Glass & Luminous Blue tokens
-val LuminousBlue = Color(0xFF3B82F6)
-val LuminousBlueLight = Color(0xFF93C5FD)
-val LuminousBlueGlow = Color(0xFF60A5FA)
-val LuminousBlueDeep = Color(0xFF1D4ED8)
-val GlowingPillFill = Color(0xFFF7FAFF)
-val GlowingPillBorder = Color(0xFF93C5FD)
+val LuminousBlue = AccentCobalt
+val LuminousBlueLight = Color(0xFF60A5FA)
+val LuminousBlueGlow = AccentCobalt
+val LuminousBlueDeep = ObsidianBlack
+val GlowingPillFill = ObsidianBlack
+val GlowingPillBorder = ObsidianBlack
 val UnreadDotRed = Color(0xFFEF4444)
 
-val LiquidGlassTop = Color(0x52FFFFFF)
-val LiquidGlassMid = Color(0x2E9AA3AE)
-val LiquidGlassBottom = Color(0x591F2937)
+val LiquidGlassTop = SurfacePureWhite
+val LiquidGlassMid = SurfacePureWhite
+val LiquidGlassBottom = SurfaceSubtle
 
-val DarkGlassTop = Color(0x6E525861)
-val DarkGlassBottom = Color(0xA60B0F14)
+val DarkGlassTop = SurfacePureWhite
+val DarkGlassBottom = SurfacePureWhite
 
-val GlassIconFill = Color(0x47FFFFFF)
-val GlassSearchTop = Color(0x5CFFFFFF)
-val GlassSearchBottom = Color(0x3D6B7280)
+val GlassIconFill = SurfacePureWhite
+val GlassSearchTop = SurfacePureWhite
+val GlassSearchBottom = SurfacePureWhite

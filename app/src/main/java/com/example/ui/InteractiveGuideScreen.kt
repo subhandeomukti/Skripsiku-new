@@ -66,14 +66,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentCobaltSoft
 import com.example.ui.theme.FrostedMintElevated
 import com.example.ui.theme.GlassBorderLight
 import com.example.ui.theme.GlassDarkPanel
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.HairlineBorderStrong
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LuminousBlue
 import com.example.ui.theme.LuminousBlueDeep
 import com.example.ui.theme.LuminousBlueLight
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 import kotlinx.coroutines.launch
@@ -270,7 +276,7 @@ fun InteractiveGuideScreen(
                         label = "guide_dot_width"
                     )
                     val color by animateColorAsState(
-                        targetValue = if (selected) MintGlow else Color.White.copy(alpha = 0.35f),
+                        targetValue = if (selected) ObsidianBlack else HairlineBorderStrong,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "guide_dot_color"
                     )
@@ -327,7 +333,7 @@ fun InteractiveGuideScreen(
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = LuminousBlue,
+                        containerColor = ObsidianBlack,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -372,15 +378,15 @@ private fun GuideSlideCard(
         ) {
             // Badge pill
             Surface(
-                color = LuminousBlue.copy(alpha = 0.24f),
+                color = AccentCobaltSoft,
                 shape = CircleShape,
-                modifier = Modifier.border(1.dp, LuminousBlueLight.copy(alpha = 0.55f), CircleShape)
+                modifier = Modifier.border(1.dp, AccentCobalt.copy(alpha = 0.3f), CircleShape)
             ) {
                 Text(
                     text = slide.badge,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MintGlow,
+                    color = AccentCobalt,
                     letterSpacing = 0.8.sp,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
@@ -428,7 +434,8 @@ private fun GuideSlideCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .background(SurfaceSubtle, RoundedCornerShape(12.dp))
+                            .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -437,7 +444,7 @@ private fun GuideSlideCard(
                             modifier = Modifier
                                 .size(22.dp)
                                 .clip(CircleShape)
-                                .background(LuminousBlueDeep),
+                                .background(ObsidianBlack),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -464,8 +471,8 @@ private fun GuideSlideCard(
                     onClick = onActionClick,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MintGlow,
-                        contentColor = Color.Black
+                        containerColor = ObsidianBlack,
+                        contentColor = Color.White
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

@@ -154,7 +154,7 @@ fun EditorScreen(
         } else if (draftAiState is AiTaskState.Error) {
             item {
                 GlassDarkCard {
-                    Text(draftAiState.message, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFCA5A5))
+                    Text(draftAiState.message, style = MaterialTheme.typography.bodySmall, color = com.example.ui.theme.CoralInk)
                 }
             }
         }
@@ -209,7 +209,7 @@ fun EditorScreen(
                         Button(
                             onClick = { onAssistSection(activeDoc, currentSec, aiInstruction) },
                             shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                            colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.ObsidianBlack, contentColor = Color.White),
                             modifier = Modifier.weight(1f).height(48.dp).testTag("assist_section_button")
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null)

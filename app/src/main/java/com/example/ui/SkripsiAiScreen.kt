@@ -316,8 +316,8 @@ fun SkripsiAiScreen(
         Row(modifier = Modifier.fillMaxSize()) {
             if (wideLayout && aiMode == SkripsiAiMode.CHAT) {
                 Surface(
-                    color = GlassDarkPanel.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    color = com.example.ui.theme.SurfacePureWhite,
+                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
                     modifier = Modifier.width(268.dp).fillMaxHeight()
                 ) {
                     AiHistoryPanel(
@@ -360,7 +360,7 @@ fun SkripsiAiScreen(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(LuminousBlueLight, DockActivePill))),
+                            .background(com.example.ui.theme.ObsidianBlack),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -396,9 +396,9 @@ fun SkripsiAiScreen(
 
                 // Unified Mode Switcher (Chat AI vs Riset Otomatis)
                 Surface(
-                    color = GlassDarkPanel.copy(alpha = 0.65f),
+                    color = com.example.ui.theme.SurfacePureWhite,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -408,7 +408,7 @@ fun SkripsiAiScreen(
                         SkripsiAiMode.entries.forEach { mode ->
                             val selected = aiMode == mode
                             Surface(
-                                color = if (selected) DockActivePill else Color.Transparent,
+                                color = if (selected) com.example.ui.theme.ObsidianBlack else Color.Transparent,
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .weight(1f)
@@ -435,7 +435,7 @@ fun SkripsiAiScreen(
                                             SkripsiAiMode.TEMPLATE_COPY -> Icons.Rounded.Description
                                         },
                                         contentDescription = null,
-                                        tint = if (selected) MintGlow else TextMutedOnDark,
+                                        tint = if (selected) Color.White else com.example.ui.theme.InkSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
@@ -443,7 +443,7 @@ fun SkripsiAiScreen(
                                         text = mode.label,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else TextMutedOnDark,
+                                        color = if (selected) Color.White else com.example.ui.theme.InkSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -484,12 +484,12 @@ fun SkripsiAiScreen(
                         leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp)) },
                         label = { Text(if (useWebSearch) "Google Search: ON" else "Google Search: OFF") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = DockActivePill,
+                            selectedContainerColor = com.example.ui.theme.ObsidianBlack,
                             selectedLabelColor = Color.White,
-                            selectedLeadingIconColor = MintGlow,
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            labelColor = TextOnDark,
-                            iconColor = MintGlow
+                            selectedLeadingIconColor = Color.White,
+                            containerColor = com.example.ui.theme.SurfacePureWhite,
+                            labelColor = com.example.ui.theme.InkPrimary,
+                            iconColor = com.example.ui.theme.InkPrimary
                         ),
                         modifier = Modifier.testTag("ai_toggle_web_search")
                     )
@@ -497,9 +497,9 @@ fun SkripsiAiScreen(
 
                 if (pinnedTemplate != null) {
                     Surface(
-                        color = MintGlow.copy(alpha = 0.2f),
+                        color = com.example.ui.theme.AccentCobaltSoft,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.6f)),
+                        border = BorderStroke(1.dp, com.example.ui.theme.AccentCobalt.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
                     ) {
                         Row(
@@ -559,9 +559,9 @@ fun SkripsiAiScreen(
                                     "Apa tips menulis Latar Belakang makalah agar sistematis dan akademik?"
                                 ).forEach { starter ->
                                     Surface(
-                                        color = Color.White.copy(alpha = 0.12f),
+                                        color = com.example.ui.theme.SurfacePureWhite,
                                         shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                        border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { onSendMessage(starter) }
@@ -569,7 +569,7 @@ fun SkripsiAiScreen(
                                         Text(
                                             text = starter,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = TextOnDark,
+                                            color = com.example.ui.theme.InkPrimary,
                                             modifier = Modifier.padding(14.dp)
                                         )
                                     }
@@ -644,9 +644,9 @@ fun SkripsiAiScreen(
                     ) {
                         attachments.forEach { att ->
                             Surface(
-                                color = MintGlow.copy(alpha = 0.2f),
+                                color = com.example.ui.theme.AccentCobaltSoft,
                                 shape = CircleShape,
-                                border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.5f))
+                                border = BorderStroke(1.dp, com.example.ui.theme.AccentCobalt.copy(alpha = 0.35f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -678,9 +678,10 @@ fun SkripsiAiScreen(
 
                 // Input Bar
                 Surface(
-                    color = GlassDarkPanel.copy(alpha = 0.88f),
+                    color = com.example.ui.theme.SurfacePureWhite,
                     shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
+                    shadowElevation = 3.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -780,7 +781,7 @@ private fun AiHistoryPanel(
             Text("Percakapan Baru", fontWeight = FontWeight.Bold)
         }
         Text("Riwayat Chat", style = MaterialTheme.typography.labelLarge, color = MintGlow)
-        HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+        HorizontalDivider(color = com.example.ui.theme.HairlineBorder)
         if (conversations.isEmpty()) {
             Text(
                 "Belum ada riwayat percakapan tersimpan.",
@@ -792,9 +793,9 @@ private fun AiHistoryPanel(
                 items(conversations, key = { it.id }) { conv ->
                     val selected = conv.id == activeChatId
                     Surface(
-                        color = if (selected) DockActivePill.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
+                        color = if (selected) com.example.ui.theme.AccentCobaltSoft else com.example.ui.theme.PillSurfaceNeutral,
                         shape = RoundedCornerShape(14.dp),
-                        border = if (selected) BorderStroke(1.dp, LuminousBlueGlow) else null,
+                        border = if (selected) BorderStroke(1.dp, com.example.ui.theme.ObsidianBlack) else null,
                         modifier = Modifier.fillMaxWidth().clickable { onSelect(conv.id) }
                     ) {
                         Row(

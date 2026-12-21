@@ -75,13 +75,20 @@ import com.example.data.model.ReportSubmissionType
 import com.example.data.model.TemplateCategory
 import com.example.data.model.TemplateReportItem
 import com.example.export.FileImportHelper
+import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.StatusPill
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.SurfacePureWhite
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 import kotlinx.coroutines.launch
@@ -234,10 +241,10 @@ fun TemplateReportScreen(
                         },
                         label = { Text(label, maxLines = 1) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MintGlow,
-                            selectedLabelColor = InkDarkTeal,
-                            containerColor = Color.White.copy(alpha = 0.1f),
-                            labelColor = TextOnDark
+                            selectedContainerColor = ObsidianBlack,
+                            selectedLabelColor = Color.White,
+                            containerColor = SurfacePureWhite,
+                            labelColor = InkPrimary
                         ),
                         modifier = Modifier.height(48.dp).testTag("report_tab_${tab.name.lowercase()}")
                     )
@@ -695,7 +702,7 @@ fun TemplateReportScreen(
                             ) {
                                 StatusPill(
                                     text = rep.parsedSubmissionType.label,
-                                    containerColor = Color.White.copy(alpha = 0.14f),
+                                    containerColor = ObsidianBlack,
                                     contentColor = Color.White
                                 )
                                 StatusPill(
@@ -709,12 +716,12 @@ fun TemplateReportScreen(
                                 text = rep.templateName.ifBlank { rep.targetTemplateName },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = InkPrimary
                             )
                             Text(
                                 text = "${rep.institution} · ${rep.parsedCategory.shortLabel}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MintGlow
+                                color = AccentCobalt
                             )
                             if (rep.description.isNotBlank()) {
                                 Spacer(Modifier.height(4.dp))
@@ -726,28 +733,29 @@ fun TemplateReportScreen(
                             }
                             if (rep.attachmentUrl.isNotBlank()) {
                                 TextButton(onClick = { runCatching { uriHandler.openUri(rep.attachmentUrl) } }) {
-                                    Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.size(4.dp))
-                                    Text(rep.attachmentName.ifBlank { "Lampiran Dokumen" }, color = MintGlow)
+                                    Text(rep.attachmentName.ifBlank { "Lampiran Dokumen" }, color = AccentCobalt)
                                 }
                             }
                             if (rep.screenshotUrl.isNotBlank()) {
                                 TextButton(onClick = { runCatching { uriHandler.openUri(rep.screenshotUrl) } }) {
-                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.size(4.dp))
-                                    Text(rep.screenshotName.ifBlank { "Lampiran Gambar" }, color = MintGlow)
+                                    Text(rep.screenshotName.ifBlank { "Lampiran Gambar" }, color = AccentCobalt)
                                 }
                             }
                             if (rep.adminNote.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.08f),
+                                    color = SurfaceSubtle,
                                     shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, HairlineBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("Catatan Admin", style = MaterialTheme.typography.labelSmall, color = MintGlow, fontWeight = FontWeight.Bold)
-                                        Text(rep.adminNote, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                        Text("Catatan Admin", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                                        Text(rep.adminNote, style = MaterialTheme.typography.bodySmall, color = InkPrimary)
                                     }
                                 }
                             }
@@ -762,7 +770,7 @@ fun TemplateReportScreen(
                                         revDetail = rep.reasonOrDetail
                                     },
                                     shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
                                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -773,8 +781,8 @@ fun TemplateReportScreen(
                             if (rep.publishedTemplateId.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
-                                    Text("Sudah tayang di Perpustakaan Template", style = MaterialTheme.typography.labelSmall, color = MintGlow)
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
+                                    Text("Sudah tayang di Perpustakaan Template", style = MaterialTheme.typography.labelSmall, color = SuccessGreen)
                                 }
                             }
                         }

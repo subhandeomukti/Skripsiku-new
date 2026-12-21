@@ -65,9 +65,14 @@ import com.example.data.network.AcademicSourceFilter
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 
@@ -108,10 +113,10 @@ fun IazMakalahScreen(
     var citationMode by remember { mutableStateOf(CitationMode.IN_TEXT) }
 
     val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = Color.White.copy(alpha = 0.08f),
-        labelColor = TextMutedOnDark,
-        selectedContainerColor = MintGlow,
-        selectedLabelColor = InkDarkTeal
+        containerColor = PillSurfaceNeutral,
+        labelColor = InkPrimary,
+        selectedContainerColor = ObsidianBlack,
+        selectedLabelColor = Color.White
     )
 
     val quickTopics = remember {
@@ -345,9 +350,9 @@ fun IazMakalahScreen(
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(34.dp).clip(CircleShape).background(MintGlow)
+                            modifier = Modifier.size(34.dp).clip(CircleShape).background(ObsidianBlack)
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = InkDarkTeal, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -440,8 +445,8 @@ fun IazMakalahScreen(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF0B6B2E),
                             contentColor = Color.White,
-                            disabledContainerColor = Color.White.copy(alpha = 0.2f),
-                            disabledContentColor = TextMutedOnDark
+                            disabledContainerColor = HairlineBorder,
+                            disabledContentColor = InkSecondary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -461,16 +466,16 @@ fun IazMakalahScreen(
                             .height(48.dp)
                             .testTag("iaz_makalah_manual_draft_button")
                     ) {
-                        Icon(Icons.Rounded.EditNote, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.EditNote, contentDescription = null, tint = ObsidianBlack, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
-                        Text("Buat Draf Kosong di Editor", color = TextOnDark, fontWeight = FontWeight.SemiBold)
+                        Text("Buat Draf Kosong di Editor", color = InkPrimary, fontWeight = FontWeight.SemiBold)
                     }
                     if (!isTitleValid) {
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "Isi Judul Makalah minimal 4 karakter untuk mulai.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFDE68A)
+                            color = Color(0xFFB45309)
                         )
                     }
                 }

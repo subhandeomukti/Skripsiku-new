@@ -82,13 +82,22 @@ import com.example.data.prayer.PrayerName
 import com.example.data.prayer.PrayerRepository
 import com.example.data.prayer.PrayerScheduler
 import com.example.data.prayer.PrayerSettings
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentCobaltSoft
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
+import com.example.ui.theme.HairlineBorderStrong
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
+import com.example.ui.theme.SuccessGreenSoft
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 import kotlinx.coroutines.Dispatchers
@@ -214,13 +223,13 @@ fun PrayerScreen(
     }
 
     val darkFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = MintGlow,
-        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-        focusedLabelColor = MintGlow,
-        unfocusedLabelColor = TextMutedOnDark,
-        focusedTextColor = TextOnDark,
-        unfocusedTextColor = TextOnDark,
-        cursorColor = MintGlow
+        focusedBorderColor = ObsidianBlack,
+        unfocusedBorderColor = HairlineBorderStrong,
+        focusedLabelColor = ObsidianBlack,
+        unfocusedLabelColor = InkSecondary,
+        focusedTextColor = InkPrimary,
+        unfocusedTextColor = InkPrimary,
+        cursorColor = ObsidianBlack
     )
 
     LazyColumn(
@@ -288,8 +297,8 @@ fun PrayerScreen(
                     }
                     StatusPill(
                         text = if (settings.remindersEnabled && hasNotifPerm) "Aktif" else "Nonaktif",
-                        containerColor = if (settings.remindersEnabled && hasNotifPerm) MintGlow else InkDarkTeal.copy(alpha = 0.1f),
-                        contentColor = InkDarkTeal
+                        containerColor = if (settings.remindersEnabled && hasNotifPerm) SuccessGreenSoft else PillSurfaceNeutral,
+                        contentColor = if (settings.remindersEnabled && hasNotifPerm) Color(0xFF166534) else InkPrimary
                     )
                 }
 
@@ -473,7 +482,7 @@ fun PrayerScreen(
                         val isNext = nextPrayer?.prayer == prayer && !nextPrayer.isTomorrow
                         val isEnabled = settings.isPrayerEnabled(prayer)
                         Surface(
-                            color = if (isNext) MintGlow.copy(alpha = 0.55f) else InkDarkTeal.copy(alpha = 0.04f),
+                            color = if (isNext) AccentCobaltSoft else SurfaceSubtle,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -564,8 +573,8 @@ fun PrayerScreen(
                     }
                 StatusPill(
                     text = if (usingCustom) "Kustom" else "Offline Siap",
-                    containerColor = MintGlow,
-                    contentColor = InkDarkTeal
+                    containerColor = AccentCobaltSoft,
+                    contentColor = AccentCobalt
                 )
             }
 
@@ -589,8 +598,8 @@ fun PrayerScreen(
                         onNotify(if (checked) "Adzan otomatis diaktifkan." else "Adzan otomatis dimatikan.")
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = InkDarkTeal,
-                        checkedTrackColor = MintGlow
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = ObsidianBlack
                     ),
                     modifier = Modifier.testTag("prayer_adzan_auto_switch")
                 )
@@ -629,8 +638,8 @@ fun PrayerScreen(
                     },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isPlayingNow) Color(0xFFDC2626) else MintGlow,
-                        contentColor = if (isPlayingNow) Color.White else InkDarkTeal
+                        containerColor = if (isPlayingNow) Color(0xFFDC2626) else ObsidianBlack,
+                        contentColor = Color.White
                     ),
                     modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_test_adzan_button")
                 ) {
@@ -697,9 +706,10 @@ fun PrayerScreen(
                                 Text(if (mins == 0) "Tepat waktu" else "$mins mnt sebelum", maxLines = 1)
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MintGlow,
-                                selectedLabelColor = InkDarkTeal,
-                                labelColor = TextOnDark
+                                selectedContainerColor = ObsidianBlack,
+                                selectedLabelColor = Color.White,
+                                containerColor = PillSurfaceNeutral,
+                                labelColor = InkPrimary
                             )
                         )
                     }
@@ -816,7 +826,7 @@ fun PrayerScreen(
                             onRefresh(updated)
                         },
                         shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                        colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("prayer_apply_city_button")
                     ) {
                         Text("Pakai Kota", fontWeight = FontWeight.Bold, maxLines = 1)
@@ -840,9 +850,10 @@ fun PrayerScreen(
                             },
                             label = { Text(city, maxLines = 1) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MintGlow,
-                                selectedLabelColor = InkDarkTeal,
-                                labelColor = TextOnDark
+                                selectedContainerColor = ObsidianBlack,
+                                selectedLabelColor = Color.White,
+                                containerColor = PillSurfaceNeutral,
+                                labelColor = InkPrimary
                             )
                         )
                     }
