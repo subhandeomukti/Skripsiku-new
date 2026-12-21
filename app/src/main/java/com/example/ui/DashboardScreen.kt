@@ -121,6 +121,8 @@ fun DashboardScreen(
     onOpenElicit: () -> Unit = {},
     onOpenIazJournal: () -> Unit = {},
     onOpenIazMakalah: () -> Unit = {},
+    onOpenAiAssistant: () -> Unit = {},
+    onOpenTemplateLibrary: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
@@ -530,6 +532,100 @@ fun DashboardScreen(
                 isUnlimited = isAdmin,
                 onExpiredReset = onCheckWordUsageReset
             )
+        }
+
+        // SkripsiKu AI Assistant Prominent Shortcut Card
+        item {
+            LiquidGlassCard(
+                shape = RoundedCornerShape(26.dp),
+                padding = 14.dp,
+                onClick = onOpenAiAssistant,
+                modifier = Modifier.testTag("dashboard_skripsiku_ai_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(MintGlow, LuminousBlueGlow, LuminousBlue)
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Buka SkripsiKu AI",
+                            tint = Color(0xFF06252B),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SkripsiKu AI — Asisten Pintar",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Chat serbaguna, baca PDF/DOCX/gambar, & cari sumber asli",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlowingActionPill(text = "Tanya", active = true)
+                }
+            }
+        }
+
+        // Info Fitur Terbaru (Perpustakaan Template, Report, SkripsiKu AI)
+        item {
+            LiquidGlassCard(
+                darkStyle = true,
+                shape = RoundedCornerShape(24.dp),
+                padding = 14.dp,
+                onClick = onOpenTemplateLibrary,
+                modifier = Modifier.testTag("dashboard_latest_features_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatusPill(text = "BARU", containerColor = MintGlow, contentColor = Color(0xFF06252B))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Perpustakaan Template & Report Aktif",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Jelajahi template resmi di Studio atau usulkan format kampusmu",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Buka Perpustakaan Template",
+                        tint = MintGlow
+                    )
+                }
+            }
         }
 
         // Subhan Deo Mukti AI Translucent Glass Card

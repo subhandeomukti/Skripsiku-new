@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,14 +58,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.ai.GeminiAcademicRepository
+import com.example.data.ai.SkripsiAiAssistantRepository
 import com.example.data.firebase.AdminCloudRepository
+import com.example.data.firebase.PlatformRepository
 import com.example.data.firebase.SkripsiRepository
+import com.example.data.firebase.StorageManager
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.authStateFlow
 import com.example.data.firebase.configureAppCheck
 import com.example.data.firebase.signOut
 import com.example.data.model.AcademicDocument
+import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
+import com.example.data.model.LibraryTemplateItem
+import com.example.data.model.ReportStatus
+import com.example.data.model.TemplateReportItem
 import com.example.data.network.AcademicSearchRepository
 import com.example.data.prayer.AdzanPlaybackService
 import com.example.data.prayer.DailyPrayerSchedule
@@ -89,9 +97,12 @@ import com.example.ui.GuideActionTarget
 import com.example.ui.IazMakalahScreen
 import com.example.ui.InteractiveGuideScreen
 import com.example.ui.PrayerScreen
-import com.example.ui.ResearchScreen
+import com.example.ui.SkripsiAiScreen
+import com.example.ui.SkripsiAiViewModel
 import com.example.ui.SkripsiViewModel
 import com.example.ui.StudioScreen
+import com.example.ui.StudioSubTab
+import com.example.ui.TemplateReportScreen
 import com.example.ui.UiState
 import com.example.ui.UpdateCheckUiState
 import com.example.ui.UpdateDownloadUiState
@@ -117,7 +128,7 @@ import java.io.File
 
 private const val TAB_HOME = "beranda"
 private const val TAB_EDITOR = "editor"
-private const val TAB_RESEARCH = "riset"
+private const val TAB_AI = "ai"
 private const val TAB_STUDIO = "studio"
 private const val TAB_EXPORT = "ekspor"
 
@@ -295,6 +306,36 @@ private fun AuthenticatedSkripsiApp(
     val adminCloudRepo = remember(firestoreDbId) {
         AdminCloudRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
+    val platformRepo = remember(firestoreDbId) {
+        PlatformRepository(FirebaseFirestore.getInstance(firestoreDbId))
+    }
+    val storageManager = remember { StorageManager() }
+    val aiAssistantRepo = remember { SkripsiAiAssistantRepository(AcademicSearchRepository()) }
+    val aiViewModel: SkripsiAiViewModel = viewModel(
+        key = "skripsi_ai_$currentUserId",
+        factory = viewModelFactory {
+            initializer {
+                SkripsiAiViewModel(
+                    platformRepo = platformRepo,
+                    aiAssistant = aiAssistantRepo,
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+    val aiConversations by aiViewModel.conversations.collectAsStateWithLifecycle()
+    val aiActiveChatId by aiViewModel.activeChatId.collectAsStateWithLifecycle()
+    val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
+    val aiStreamState by aiViewModel.streamState.collectAsStateWithLifecycle()
+    val aiAttachments by aiViewModel.pendingAttachments.collectAsStateWithLifecycle()
+    val aiUseWebSearch by aiViewModel.useWebSearch.collectAsStateWithLifecycle()
+    val aiPinnedTemplate by aiViewModel.pinnedTemplate.collectAsStateWithLifecycle()
+
+    val libraryTemplates by platformRepo.observePublishedTemplates()
+        .collectAsStateWithLifecycle(initialValue = com.example.data.model.BuiltinTemplateCatalog.all)
+    val myReports by platformRepo.observeMyReports(currentUserId)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
     val updateManager = remember { AppUpdateManager() }
     val adminSettings by adminStore.settingsFlow.collectAsStateWithLifecycle(initialValue = AdminSettings())
     val isCloudAdmin by adminCloudRepo.observeIsEmailCloudAdmin(userEmail).collectAsStateWithLifecycle(initialValue = false)
@@ -396,6 +437,8 @@ private fun AuthenticatedSkripsiApp(
     val cloudAdminEmails = remember(cloudAdminRecords) {
         cloudAdminRecords.map { it.email }.toSet()
     }
+    val allTemplateReports by platformRepo.observeAllReports(enabled = isAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Sinkronisasi sekali untuk email admin lama yang tersimpan lokal sebelum update ini
     var didSyncLegacyAdmins by remember(currentUserId) { mutableStateOf(false) }
@@ -435,6 +478,7 @@ private fun AuthenticatedSkripsiApp(
     }
 
     var currentTab by remember { mutableStateOf(TAB_HOME) }
+    var studioSubTab by remember { mutableStateOf(StudioSubTab.PERPUSTAKAAN) }
     var showAdminScreen by remember { mutableStateOf(false) }
     var showPrayerScreen by remember { mutableStateOf(false) }
     var showGuideScreen by remember { mutableStateOf(false) }
@@ -442,6 +486,8 @@ private fun AuthenticatedSkripsiApp(
     var openElicitInIazMode by remember { mutableStateOf(false) }
     var showIazMakalahScreen by remember { mutableStateOf(false) }
     var openElicitInIazMakalahMode by remember { mutableStateOf(false) }
+    var showReportScreen by remember { mutableStateOf(false) }
+    var reportTargetTemplate by remember { mutableStateOf<LibraryTemplateItem?>(null) }
     LaunchedEffect(isAdmin) {
         viewModel.setUnlimitedWordQuota(isAdmin)
         if (!isAdmin) showAdminScreen = false
@@ -535,7 +581,7 @@ private fun AuthenticatedSkripsiApp(
         listOf(
             DockDestination(TAB_HOME, "Beranda", Icons.Rounded.Home),
             DockDestination(TAB_EDITOR, "Editor", Icons.Rounded.EditNote),
-            DockDestination(TAB_RESEARCH, "Riset", Icons.Rounded.MenuBook),
+            DockDestination(TAB_AI, "AI", Icons.Rounded.AutoAwesome, isProminent = true),
             DockDestination(TAB_STUDIO, "Studio", Icons.Rounded.AccountTree),
             DockDestination(TAB_EXPORT, "Ekspor", Icons.Rounded.PictureAsPdf)
         )
@@ -545,6 +591,11 @@ private fun AuthenticatedSkripsiApp(
         BackHandler {
             setupModeDocType = null
             editingSetupDoc = null
+        }
+    } else if (showReportScreen) {
+        BackHandler {
+            showReportScreen = false
+            reportTargetTemplate = null
         }
     } else if (showAdminScreen) {
         BackHandler { showAdminScreen = false }
@@ -578,7 +629,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !showElicitScreen) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !showElicitScreen) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -617,9 +668,10 @@ private fun AuthenticatedSkripsiApp(
                                 onImportTemplate = { uri, key, cb -> viewModel.importTemplateFromUri(context, uri, key, cb) },
                                 onSaveLogo = { uri, key, cb -> viewModel.saveLogoFromUri(context, uri, key, cb) },
                                 onSubmit = { doc ->
-                                    if (editingSetupDoc == null) {
+                                    if (editingSetupDoc == null || editingSetupDoc?.id.isNullOrBlank()) {
                                         viewModel.createNewDocument(doc) {
                                             setupModeDocType = null
+                                            editingSetupDoc = null
                                             currentTab = TAB_EDITOR
                                         }
                                     } else {
@@ -690,7 +742,135 @@ private fun AuthenticatedSkripsiApp(
                                         isUpdatingCloudAdmin = false
                                     }
                                 },
+                                templateReports = allTemplateReports,
+                                onUpdateReportStatus = { repId, status, note ->
+                                    coroutineScope.launch {
+                                        platformRepo.updateReportStatus(repId, status, note)
+                                            .onSuccess { localSnackTrigger = "Status laporan diperbarui: ${status.label}." }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal memperbarui status." }
+                                    }
+                                },
+                                onPublishReportAsTemplate = { rep, note ->
+                                    coroutineScope.launch {
+                                        val docType = when (rep.parsedCategory) {
+                                            com.example.data.model.TemplateCategory.JURNAL,
+                                            com.example.data.model.TemplateCategory.ARTIKEL_ILMIAH -> DocumentType.JURNAL
+                                            com.example.data.model.TemplateCategory.SKRIPSI -> DocumentType.SKRIPSI
+                                            else -> DocumentType.MAKALAH
+                                        }
+                                        val newTpl = LibraryTemplateItem(
+                                            name = rep.templateName.ifBlank { "Template Komunitas" },
+                                            category = rep.category,
+                                            description = rep.description.ifBlank { rep.reasonOrDetail },
+                                            creatorOrSource = rep.submittedByName.ifBlank { rep.submittedByEmail.substringBefore("@").ifBlank { "Kontributor" } },
+                                            institution = rep.institution.ifBlank { "Umum / Nasional" },
+                                            docType = docType.name,
+                                            campusTemplate = "SN-Dikti",
+                                            rulesSummary = rep.reasonOrDetail.take(800),
+                                            fileUrl = rep.attachmentUrl,
+                                            storagePath = rep.attachmentStoragePath,
+                                            isBuiltin = false,
+                                            isPublished = true,
+                                            submittedByUid = rep.submittedByUid,
+                                            submittedByEmail = rep.submittedByEmail
+                                        )
+                                        platformRepo.publishTemplate(newTpl)
+                                            .onSuccess { tplId ->
+                                                platformRepo.updateReportStatus(
+                                                    reportId = rep.id,
+                                                    status = ReportStatus.DISETUJUI,
+                                                    adminNote = note,
+                                                    publishedTemplateId = tplId
+                                                )
+                                                localSnackTrigger = "Template dipublikasikan ke Perpustakaan!"
+                                            }
+                                            .onFailure { err ->
+                                                localSnackTrigger = err.localizedMessage ?: "Gagal mempublikasikan template."
+                                            }
+                                    }
+                                },
                                 onBack = { showAdminScreen = false }
+                            )
+                        } else if (showReportScreen) {
+                            val profile = (profileState as? UiState.Success)?.data
+                            TemplateReportScreen(
+                                templates = libraryTemplates,
+                                myReports = myReports,
+                                initialTargetTemplate = reportTargetTemplate,
+                                onCheckWithAi = { typeLabel, name, inst, catLabel, desc, detail, hasAtt ->
+                                    aiAssistantRepo.reviewReportSubmission(
+                                        submissionTypeLabel = typeLabel,
+                                        templateName = name,
+                                        institution = inst,
+                                        categoryLabel = catLabel,
+                                        description = desc,
+                                        detail = detail,
+                                        hasAttachment = hasAtt
+                                    )
+                                },
+                                onSubmitReport = { report, attUri, imgUri, onProgress ->
+                                    val repId = "rep_${System.currentTimeMillis()}"
+                                    var finalAttName = ""
+                                    var finalAttUrl = ""
+                                    var finalAttPath = ""
+                                    var finalAttMime = ""
+                                    if (attUri != null) {
+                                        onProgress(0.25f)
+                                        val up = storageManager.uploadReportAttachment(
+                                            context = context,
+                                            uid = currentUserId,
+                                            reportId = repId,
+                                            folder = "files",
+                                            uri = attUri,
+                                            onProgress = { p -> onProgress(0.2f + p * 0.4f) }
+                                        ).getOrElse { return@TemplateReportScreen Result.failure(it) }
+                                        finalAttName = up.name
+                                        finalAttUrl = up.downloadUrl
+                                        finalAttPath = up.storagePath
+                                        finalAttMime = up.contentType
+                                    }
+                                    var finalImgName = ""
+                                    var finalImgUrl = ""
+                                    var finalImgPath = ""
+                                    if (imgUri != null) {
+                                        onProgress(0.65f)
+                                        val up = storageManager.uploadReportAttachment(
+                                            context = context,
+                                            uid = currentUserId,
+                                            reportId = repId,
+                                            folder = "images",
+                                            uri = imgUri,
+                                            onProgress = { p -> onProgress(0.6f + p * 0.3f) }
+                                        ).getOrElse { return@TemplateReportScreen Result.failure(it) }
+                                        finalImgName = up.name
+                                        finalImgUrl = up.downloadUrl
+                                        finalImgPath = up.storagePath
+                                    }
+                                    onProgress(0.95f)
+                                    platformRepo.submitReport(
+                                        report.copy(
+                                            attachmentName = finalAttName,
+                                            attachmentUrl = finalAttUrl,
+                                            attachmentStoragePath = finalAttPath,
+                                            attachmentMime = finalAttMime,
+                                            screenshotName = finalImgName,
+                                            screenshotUrl = finalImgUrl,
+                                            screenshotStoragePath = finalImgPath,
+                                            submittedByUid = currentUserId,
+                                            submittedByEmail = userEmail,
+                                            submittedByName = profile?.displayName.orEmpty().ifBlank { authUser?.displayName.orEmpty() }
+                                        ),
+                                        reportId = repId
+                                    )
+                                },
+                                onResubmitRevision = { repId, name, inst, desc, detail ->
+                                    platformRepo.resubmitReportAfterRevision(repId, name, inst, desc, detail)
+                                },
+                                onNotify = { localSnackTrigger = it },
+                                onBack = {
+                                    showReportScreen = false
+                                    reportTargetTemplate = null
+                                }
                             )
                         } else if (showPrayerScreen) {
                             PrayerScreen(
@@ -729,7 +909,8 @@ private fun AuthenticatedSkripsiApp(
                                             setupModeDocType = DocumentType.MAKALAH
                                         }
                                         GuideActionTarget.RESEARCH -> {
-                                            currentTab = TAB_RESEARCH
+                                            studioSubTab = StudioSubTab.RISET
+                                            currentTab = TAB_STUDIO
                                         }
                                         GuideActionTarget.EXPORT -> {
                                             currentTab = TAB_EXPORT
@@ -781,7 +962,7 @@ private fun AuthenticatedSkripsiApp(
                                     openElicitInIazMakalahMode -> com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT
                                     else -> profile?.university.orEmpty()
                                 },
-                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar ->
+                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
                                     viewModel.handleElicitPrompt(
                                         rawPrompt = prompt,
                                         fallbackDocType = type,
@@ -791,7 +972,8 @@ private fun AuthenticatedSkripsiApp(
                                         campusName = campus,
                                         reviewFirst = reviewFirst,
                                         journalTemplateId = journalTemplateId,
-                                        includeKataPengantar = includeKataPengantar
+                                        includeKataPengantar = includeKataPengantar,
+                                        citationMode = citationMode
                                     )
                                 },
                                 onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
@@ -888,6 +1070,13 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenIazMakalah = {
                                         showIazMakalahScreen = true
                                     },
+                                    onOpenAiAssistant = {
+                                        currentTab = TAB_AI
+                                    },
+                                    onOpenTemplateLibrary = {
+                                        studioSubTab = StudioSubTab.PERPUSTAKAAN
+                                        currentTab = TAB_STUDIO
+                                    },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )
@@ -907,13 +1096,111 @@ private fun AuthenticatedSkripsiApp(
                                     wordUsage = wordUsage,
                                     isUnlimitedWordQuota = isAdmin
                                 )
-                                TAB_RESEARCH -> ResearchScreen(
+                                TAB_AI -> SkripsiAiScreen(
+                                    conversations = aiConversations,
+                                    activeChatId = aiActiveChatId,
+                                    messages = aiMessages,
+                                    streamState = aiStreamState,
+                                    attachments = aiAttachments,
+                                    useWebSearch = aiUseWebSearch,
+                                    pinnedTemplate = aiPinnedTemplate,
                                     activeDoc = activeDoc,
+                                    onSelectConversation = { aiViewModel.selectConversation(it) },
+                                    onNewConversation = { aiViewModel.startNewConversation() },
+                                    onRenameConversation = { id, newTitle ->
+                                        aiViewModel.renameConversation(id, newTitle) { localSnackTrigger = it }
+                                    },
+                                    onDeleteConversation = { id ->
+                                        aiViewModel.deleteConversation(id) { localSnackTrigger = it }
+                                    },
+                                    onToggleWebSearch = { aiViewModel.setUseWebSearch(it) },
+                                    onAttachDocument = { uri ->
+                                        aiViewModel.addAttachmentFromUri(context, uri, isImage = false) { localSnackTrigger = it }
+                                    },
+                                    onAttachImage = { uri ->
+                                        aiViewModel.addAttachmentFromUri(context, uri, isImage = true) { localSnackTrigger = it }
+                                    },
+                                    onRemoveAttachment = { aiViewModel.removeAttachment(it) },
+                                    onClearPinnedTemplate = { aiViewModel.clearPinnedTemplate() },
+                                    onSendMessage = { aiViewModel.sendMessage(it) },
+                                    onStopGeneration = { aiViewModel.stopGeneration() },
+                                    onEditUserMessage = { msg, txt -> aiViewModel.editUserMessageAndResend(msg, txt) },
+                                    onRegenerateAnswer = { msg -> aiViewModel.regenerateAnswer(msg) },
+                                    onAppendToEditor = { textToInsert ->
+                                        val doc = activeDoc
+                                        val targetSection = sections.firstOrNull { it.id == selectedSectionId } ?: sections.firstOrNull()
+                                        if (doc != null && targetSection != null) {
+                                            val merged = if (targetSection.content.isBlank()) textToInsert else "${targetSection.content.trimEnd()}\n\n$textToInsert"
+                                            viewModel.saveSection(doc.id, targetSection.id, merged, targetSection.completed)
+                                            currentTab = TAB_EDITOR
+                                            localSnackTrigger = "Ditambahkan ke bagian \"${targetSection.sectionTitle}\"."
+                                        } else {
+                                            localSnackTrigger = "Belum ada dokumen aktif. Pilih opsi buat draf baru."
+                                        }
+                                    },
+                                    onCreateNewDocFromAi = { textToInsert ->
+                                        val profile = (profileState as? UiState.Success)?.data
+                                        val newDoc = AcademicDocument(
+                                            docType = DocumentType.MAKALAH.name,
+                                            title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari SkripsiKu AI" },
+                                            authorName = profile?.displayName.orEmpty(),
+                                            campusName = profile?.university.orEmpty(),
+                                            studyProgram = profile?.studyProgram.orEmpty(),
+                                            nim = profile?.nim.orEmpty()
+                                        )
+                                        viewModel.createDocumentWithInitialText(newDoc, textToInsert) {
+                                            currentTab = TAB_EDITOR
+                                        }
+                                    },
+                                    onOpenAutoWriter = {
+                                        openElicitInIazMode = false
+                                        openElicitInIazMakalahMode = false
+                                        showElicitScreen = true
+                                    },
+                                    onNotify = { localSnackTrigger = it }
+                                )
+                                TAB_STUDIO -> StudioScreen(
+                                    activeDoc = activeDoc,
+                                    initialSubTab = studioSubTab,
+                                    libraryTemplates = libraryTemplates,
+                                    myReportsCount = myReports.size,
                                     searchResults = searchResults,
                                     isSearching = isSearching,
                                     searchError = searchError,
                                     references = references,
                                     auditState = auditState,
+                                    paraphraseState = paraphraseState,
+                                    diagramSpec = diagramSpec,
+                                    savedDiagrams = diagrams,
+                                    isGeneratingDiagram = isGeneratingDiagram,
+                                    onUseTemplate = { tpl ->
+                                        when {
+                                            IazMakalahHelper.isIazMakalahTemplateId(tpl.campusTemplate) -> {
+                                                showIazMakalahScreen = true
+                                            }
+                                            tpl.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID -> {
+                                                openElicitInIazMode = true
+                                                openElicitInIazMakalahMode = false
+                                                viewModel.resetElicitState()
+                                                showElicitScreen = true
+                                            }
+                                            else -> {
+                                                editingSetupDoc = tpl.toPrefilledDocument()
+                                                setupModeDocType = tpl.parsedDocType
+                                            }
+                                        }
+                                    },
+                                    onAskAiAboutTemplate = { tpl ->
+                                        aiViewModel.pinTemplateAndAsk(
+                                            template = tpl,
+                                            starterPrompt = "Jelaskan secara singkat ketentuan format, struktur bagian, dan tips menulis menggunakan template \"${tpl.name}\"."
+                                        )
+                                        currentTab = TAB_AI
+                                    },
+                                    onOpenReportHub = { target ->
+                                        reportTargetTemplate = target
+                                        showReportScreen = true
+                                    },
                                     onSearch = { q, f -> viewModel.searchAcademicPapers(q, f) },
                                     onSaveSearchResult = { dId, item -> viewModel.saveSearchResultToDoc(dId, item) },
                                     onAddManualRef = { dId, t, a, y, j, doi, p, c ->
@@ -922,14 +1209,6 @@ private fun AuthenticatedSkripsiApp(
                                     onDeleteRef = { dId, rId -> viewModel.deleteReference(dId, rId) },
                                     onUpdateCitationPrefs = { viewModel.updateDocumentMetadata(it) },
                                     onAuditBibliography = { viewModel.auditBibliography(it) },
-                                    onNotify = { localSnackTrigger = it }
-                                )
-                                TAB_STUDIO -> StudioScreen(
-                                    activeDoc = activeDoc,
-                                    paraphraseState = paraphraseState,
-                                    diagramSpec = diagramSpec,
-                                    savedDiagrams = diagrams,
-                                    isGeneratingDiagram = isGeneratingDiagram,
                                     onParaphrase = { txt, mode -> viewModel.paraphraseText(txt, mode) },
                                     onGenerateDiagram = { dId, topic, type -> viewModel.generateDiagram(dId, topic, type) },
                                     onShareSvg = { title, svg ->

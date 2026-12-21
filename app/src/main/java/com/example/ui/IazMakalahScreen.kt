@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AcademicDocument
+import com.example.data.model.CitationMode
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
@@ -104,6 +105,7 @@ fun IazMakalahScreen(
     var refCount by remember { mutableIntStateOf(8) }
     var reviewFirst by remember { mutableStateOf(false) }
     var includeKataPengantar by remember { mutableStateOf(true) }
+    var citationMode by remember { mutableStateOf(CitationMode.IN_TEXT) }
 
     val chipColors = FilterChipDefaults.filterChipColors(
         containerColor = Color.White.copy(alpha = 0.08f),
@@ -134,6 +136,7 @@ fun IazMakalahScreen(
             year = year.trim().ifBlank { IazMakalahHelper.DEFAULT_YEAR },
             campusTemplate = IazMakalahHelper.TEMPLATE_ID,
             citationStyle = CitationStyle.APA7.name,
+            citationMode = citationMode.name,
             includeKataPengantar = includeKataPengantar
         ),
         fallbackEmail = profile?.email.orEmpty()
@@ -396,6 +399,26 @@ fun IazMakalahScreen(
                             label = { Text("Pilih Sumber Dulu", maxLines = 1) },
                             modifier = Modifier.height(48.dp)
                         )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = citationMode == CitationMode.IN_TEXT,
+                            onClick = { citationMode = CitationMode.IN_TEXT },
+                            colors = chipColors,
+                            label = { Text("Sitasi Dalam Teks (Bodynote)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("iaz_mode_intext")
+                        )
+                        FilterChip(
+                            selected = citationMode == CitationMode.FOOTNOTE,
+                            onClick = { citationMode = CitationMode.FOOTNOTE },
+                            colors = chipColors,
+                            label = { Text("Catatan Kaki (Footnote)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("iaz_mode_footnote")
+                        )
                         FilterChip(
                             selected = includeKataPengantar,
                             onClick = { includeKataPengantar = !includeKataPengantar },
@@ -468,7 +491,7 @@ fun IazMakalahScreen(
                         "2. Kata Pengantar (opsional sesuai kebutuhan, ttd Bondowoso)",
                         "3. Daftar Isi pemimpin titik & nomor halaman otomatis",
                         "4. BAB I Pendahuluan (1.1–1.4)",
-                        "5. BAB II Teks Utama / Pembahasan (2.1, 2.2, 2.3+)",
+                        "5. BAB II Pembahasan (2.1, 2.2, 2.3+)",
                         "6. BAB III Penutup (3.1 Kesimpulan tanpa bahasan baru, 3.2 Saran)",
                         "7. Daftar Pustaka (APA 7 alfabetis, hanging indent 1,27 cm, spasi ganda)",
                         "8. Lampiran (opsional, otomatis dihapus jika kosong)"

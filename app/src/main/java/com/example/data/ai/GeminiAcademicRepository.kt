@@ -430,38 +430,59 @@ class GeminiAcademicRepository {
                       ${if (doc.nim.isNotBlank()) "NIM ${doc.nim}" else ""}
                     - Jangan menambah judul "KATA PENGANTAR" lagi di dalam isi teks.
                 """.trimIndent()
-                lowerTitle.contains("latar belakang") -> """
-                    - Tulis **1.1 Latar Belakang** sesuai pedoman Makalah Institut KH. Abu Zairi (3–5 paragraf sistematis dari konteks umum ke masalah khusus):
+                lowerTitle.contains("latar belakang") -> {
+                    val citNote = if (doc.parsedCitationMode == com.example.data.model.CitationMode.FOOTNOTE) {
+                        "Gunakan penomoran catatan kaki [1], [2] pada kalimat rujukan, dan di akhir subbab cantumkan pemisah '---' diikuti rincian catatan kaki [1] Penulis, Judul, dst."
+                    } else {
+                        "Gunakan kutipan langsung atau tidak langsung dengan sitasi APA 7 dalam teks (Penulis, Tahun)."
+                    }
+                    """
+                    - Tulis isi **1.1 Latar Belakang** sesuai pedoman Makalah Institut KH. Abu Zairi (3–5 paragraf sistematis dari konteks umum ke masalah khusus):
+                      * DILARANG KERAS menuliskan atau mengulang judul atau nomor subbab ("${section.sectionTitle}") sebagai baris pertama. Langsung mulai dari kalimat pertama paragraf!
                       * Jelaskan alasan topik "${doc.title}" dipilih, konteks faktual, serta urgensinya untuk dikaji.
-                      * Setiap kali memuat teori, konsep ilmiah, data, atau fakta, WAJIB didukung sumber ilmiah terverifikasi dari daftar referensi di atas dengan kutipan langsung atau tidak langsung format APA 7 (Penulis, Tahun).
+                      * Setiap kali memuat teori, konsep ilmiah, data, atau fakta, WAJIB didukung sumber ilmiah terverifikasi dari daftar referensi di atas. $citNote
                       * **LARANGAN KERAS**: Jangan pernah mengarang penulis, judul jurnal, tahun, nomor halaman, DOI, atau URL di luar daftar referensi terverifikasi.
-                """.trimIndent()
+                    """.trimIndent()
+                }
                 lowerTitle.contains("rumusan masalah") -> """
                     - Tulis **1.2 Rumusan Masalah** langsung berupa TEPAT 3 poin pertanyaan bernomor (1., 2., 3.) yang selaras langsung dengan konteks pada 1.1 Latar Belakang.
+                    - DILARANG menuliskan kembali judul "1.2 Rumusan Masalah" di awal teks. Langsung mulai dari poin 1.
                     - Setiap poin WAJIB berbentuk kalimat tanya yang jelas dan diakhiri tanda tanya (?). Cantumkan batasan masalah singkat bila perlu agar pembahasan terarah.
                     - **ATURAN WAJIB**: JANGAN menambahkan sitasi, (Penulis, Tahun), atau rujukan pustaka pada setiap pertanyaan rumusan masalah.
                 """.trimIndent()
                 lowerTitle.contains("tujuan penulisan") -> """
                     - Tulis **1.3 Tujuan Penulisan** langsung berupa TEPAT 3 poin bernomor (1., 2., 3.) yang sejajar 1-banding-1 dengan 1.2 Rumusan Masalah, diawali kata kerja operasional seperti "Menjelaskan ...", "Menguraikan ...", atau "Menganalisis ..." dan diakhiri titik (.).
+                    - DILARANG menuliskan kembali judul "1.3 Tujuan Penulisan" di awal teks. Langsung mulai dari poin 1.
                     - **ATURAN WAJIB**: JANGAN menambahkan sitasi atau rujukan pustaka pada daftar tujuan penulisan.
                 """.trimIndent()
                 lowerTitle.contains("metode penulisan") -> """
-                    - Tulis **1.4 Metode Penulisan** (1–2 paragraf jelas) yang menjelaskan metode studi kepustakaan/kajian pustaka untuk membahas "${doc.title}" berdasarkan $refCountNote terverifikasi secara jujur tanpa mengarang survei atau wawancara fiktif.
+                    - Tulis isi **1.4 Metode Penulisan** (1–2 paragraf jelas) yang menjelaskan metode studi kepustakaan/kajian pustaka untuk membahas "${doc.title}" berdasarkan $refCountNote terverifikasi secara jujur tanpa mengarang survei atau wawancara fiktif.
+                    - DILARANG menuliskan judul "1.4 Metode Penulisan" sebagai baris pertama. Langsung mulai dari kalimat paragraf isi.
                 """.trimIndent()
                 lowerTitle.contains("kesimpulan") -> """
-                    - Tulis **3.1 Kesimpulan** sesuai pedoman Makalah Institut KH. Abu Zairi: rangkum intisari pembahasan BAB II dan jawab seluruh poin pada 1.2 Rumusan Masalah secara sistematis.
+                    - Tulis isi **3.1 Kesimpulan** sesuai pedoman Makalah Institut KH. Abu Zairi: rangkum intisari pembahasan BAB II dan jawab seluruh poin pada 1.2 Rumusan Masalah secara sistematis.
+                    - DILARANG menuliskan judul "3.1 Kesimpulan" di awal teks. Langsung mulai dari kalimat isi kesimpulan.
                     - **LARANGAN TEGAS**: JANGAN menambahkan pembahasan baru, data baru, atau sitasi apa pun pada Kesimpulan.
                 """.trimIndent()
                 lowerTitle.contains("saran") -> """
                     - Tulis **3.2 Saran** berupa saran yang relevan dengan kesimpulan dan topik makalah "${doc.title}" (2–4 poin bernomor yang realistis dan aplikatif bagi mahasiswa, dosen/institusi, serta peneliti berikutnya, tanpa referensi fiktif).
+                    - DILARANG menuliskan judul "3.2 Saran" di awal teks. Langsung mulai dari poin 1.
                 """.trimIndent()
-                section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") -> """
-                    - Tulis subjudul "${section.sectionTitle}" dalam **BAB II TEKS UTAMA / PEMBAHASAN** secara sistematis, logis, dan mendalam (3–5 paragraf substansial, bukan ringkasan singkat atau pengulangan):
+                section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") -> {
+                    val citNote = if (doc.parsedCitationMode == com.example.data.model.CitationMode.FOOTNOTE) {
+                        "Gunakan penomoran catatan kaki [1], [2] pada kalimat rujukan, dan di akhir subbab berikan pemisah '---' diikuti rincian lengkap catatan kaki [1] Penulis, Judul, dst."
+                    } else {
+                        "Gunakan sitasi APA 7 dalam teks (Penulis, Tahun) HANYA dari daftar referensi terverifikasi di atas."
+                    }
+                    """
+                    - Tulis subjudul "${section.sectionTitle}" dalam **BAB II PEMBAHASAN** secara sistematis, logis, dan mendalam (3–5 paragraf substansial, bukan ringkasan singkat atau pengulangan):
+                      * DILARANG KERAS menuliskan atau mengulang judul atau nomor subbab ("${section.sectionTitle}") sebagai baris pertama teks. Langsung mulai dari kalimat pertama paragraf!
                       * Jawab langsung poin rumusan masalah yang relevan berdasarkan kajian pustaka, teori, dan data/fakta yang dapat dipertanggungjawabkan.
-                      * Gunakan kutipan langsung maupun kutipan tidak langsung (parafrase) secara benar dengan sitasi APA 7 (Penulis, Tahun) HANYA dari daftar referensi terverifikasi di atas.
+                      * $citNote
                       * **LARANGAN KERAS**: Jangan pernah mengarang penulis, judul jurnal, tahun, nomor halaman, DOI, atau URL fiktif.
-                """.trimIndent()
-                else -> "- Susun bagian ini sesuai Pedoman Makalah Institut KH. Abu Zairi (bahasa Indonesia akademik mudah dipahami, EYD V, sitasi APA 7 hanya dari sumber terverifikasi)."
+                    """.trimIndent()
+                }
+                else -> "- Susun bagian ini sesuai Pedoman Makalah Institut KH. Abu Zairi (bahasa Indonesia akademik mudah dipahami, EYD V, langsung isi tanpa mengulang judul subbab)."
             }
         } else if (isAbdiUnisap) {
             when {
@@ -722,7 +743,7 @@ class GeminiAcademicRepository {
         }
 
         val journalHeaderNote = when {
-            isIazMakalah -> "Naskah ini WAJIB mengikuti Template Makalah Institut KH. Abu Zairi (Bondowoso): Times New Roman 12 pt spasi 1,5, tanpa Abstrak, struktur Kata Pengantar, Daftar Isi, BAB I Pendahuluan, BAB II Teks Utama/Pembahasan, BAB III Penutup, Daftar Pustaka APA 7."
+            isIazMakalah -> "Naskah ini WAJIB mengikuti Template Makalah Institut KH. Abu Zairi (Bondowoso): Times New Roman 12 pt spasi 1,5, tanpa Abstrak, struktur Kata Pengantar, Daftar Isi, BAB I Pendahuluan, BAB II Pembahasan, BAB III Penutup, Daftar Pustaka APA 7."
             isAbdiUnisap -> "Naskah ini WAJIB mengikuti template resmi ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat (Volume 4, Nomor 2, Desember 2026) dengan Times New Roman 11 pt spasi 1,15, sitasi APA 7th Edition, dan judul Bahasa Indonesia maksimal 15 kata."
             isIches -> "Naskah ini WAJIB mengikuti template resmi ICHES (International Conference on Humanity Education and Social) dengan sitasi innote APA (Penulis, Tahun), transliterasi Arab Library of Congress (jika ada), font Cambria 12 pt, dan target total artikel 4.000–6.000 kata."
             isJournal -> "Naskah ini WAJIB mengikuti template resmi Jurnal Baitul Hikmah — Abu Zairi College of Sharia Sciences (Institut KH Abu Zairi, Bondowoso) dengan sitasi APA 7 (American Psychological Association) dan target total artikel 5.000–7.000 kata."

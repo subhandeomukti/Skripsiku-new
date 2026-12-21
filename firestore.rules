@@ -312,5 +312,212 @@ service cloud.firestore {
 
       allow delete: if isCloudAdmin() && adminEmail != 'subhandeomukti@gmail.com';
     }
+
+    function isValidLibraryTemplate(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 180 &&
+        data.category in ['MAKALAH', 'JURNAL', 'SKRIPSI', 'PROPOSAL_PENELITIAN', 'ARTIKEL_ILMIAH', 'LAINNYA'] &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.creatorOrSource is string && data.creatorOrSource.size() <= 150 &&
+        data.institution is string && data.institution.size() <= 150 &&
+        data.updatedLabel is string && data.updatedLabel.size() <= 60 &&
+        data.popularityScore is int && data.popularityScore >= 0 && data.popularityScore <= 1000000 &&
+        data.docType in ['MAKALAH', 'JURNAL', 'SKRIPSI'] &&
+        data.campusTemplate is string && data.campusTemplate.size() >= 1 && data.campusTemplate.size() <= 60 &&
+        data.marginTopCm is number && data.marginTopCm >= 1.0 && data.marginTopCm <= 6.0 &&
+        data.marginLeftCm is number && data.marginLeftCm >= 1.0 && data.marginLeftCm <= 6.0 &&
+        data.marginRightCm is number && data.marginRightCm >= 1.0 && data.marginRightCm <= 6.0 &&
+        data.marginBottomCm is number && data.marginBottomCm >= 1.0 && data.marginBottomCm <= 6.0 &&
+        data.fontName is string && data.fontName.size() >= 1 && data.fontName.size() <= 60 &&
+        data.fontSizePt is int && data.fontSizePt >= 10 && data.fontSizePt <= 14 &&
+        data.lineSpacing is number && data.lineSpacing >= 1.0 && data.lineSpacing <= 2.5 &&
+        data.citationStyle in ['APA7', 'IEEE', 'CHICAGO', 'HARVARD'] &&
+        data.citationMode in ['IN_TEXT', 'FOOTNOTE'] &&
+        data.journalColumns is int && data.journalColumns >= 1 && data.journalColumns <= 2 &&
+        data.sectionsSummary is string && data.sectionsSummary.size() <= 1000 &&
+        data.rulesSummary is string && data.rulesSummary.size() <= 1000 &&
+        data.previewLines is string && data.previewLines.size() <= 3000 &&
+        data.fileUrl is string && data.fileUrl.size() <= 1000 &&
+        data.storagePath is string && data.storagePath.size() <= 400 &&
+        data.isBuiltin is bool &&
+        data.isPublished is bool &&
+        data.submittedByUid is string && data.submittedByUid.size() <= 128 &&
+        data.submittedByEmail is string && data.submittedByEmail.size() <= 150;
+    }
+
+    function isValidTemplateReport(data) {
+      return data.submissionType in ['USULAN_TEMPLATE', 'LAPORAN_MASALAH'] &&
+        data.targetTemplateId is string && data.targetTemplateId.size() <= 128 &&
+        data.targetTemplateName is string && data.targetTemplateName.size() <= 180 &&
+        data.templateName is string && data.templateName.size() <= 180 &&
+        data.institution is string && data.institution.size() <= 150 &&
+        data.category in ['MAKALAH', 'JURNAL', 'SKRIPSI', 'PROPOSAL_PENELITIAN', 'ARTIKEL_ILMIAH', 'LAINNYA'] &&
+        data.description is string && data.description.size() <= 3000 &&
+        data.reasonOrDetail is string && data.reasonOrDetail.size() <= 3000 &&
+        data.problemType in ['FORMAT_TIDAK_SESUAI', 'FILE_RUSAK', 'TIDAK_DAPAT_DIGUNAKAN', 'INFORMASI_SALAH', 'TIDAK_BERLAKU', 'LAINNYA'] &&
+        data.attachmentName is string && data.attachmentName.size() <= 200 &&
+        data.attachmentUrl is string && data.attachmentUrl.size() <= 1000 &&
+        data.attachmentStoragePath is string && data.attachmentStoragePath.size() <= 400 &&
+        data.attachmentMime is string && data.attachmentMime.size() <= 150 &&
+        data.screenshotName is string && data.screenshotName.size() <= 200 &&
+        data.screenshotUrl is string && data.screenshotUrl.size() <= 1000 &&
+        data.screenshotStoragePath is string && data.screenshotStoragePath.size() <= 400 &&
+        data.status in ['MENUNGGU', 'DIPERIKSA', 'DISETUJUI', 'DITOLAK', 'PERLU_REVISI'] &&
+        data.adminNote is string && data.adminNote.size() <= 1500 &&
+        data.aiHint is string && data.aiHint.size() <= 1500 &&
+        data.publishedTemplateId is string && data.publishedTemplateId.size() <= 128 &&
+        data.submittedByUid is string && data.submittedByUid.size() >= 1 && data.submittedByUid.size() <= 128 &&
+        data.submittedByEmail is string && data.submittedByEmail.size() <= 150 &&
+        data.submittedByName is string && data.submittedByName.size() <= 120;
+    }
+
+    function isValidAiChatConversation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.lastMessagePreview is string && data.lastMessagePreview.size() <= 300 &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000 &&
+        data.pinnedContextLabel is string && data.pinnedContextLabel.size() <= 180;
+    }
+
+    function isValidAiChatMessage(data, userId, chatId) {
+      return data.userId is string && data.userId == userId &&
+        data.conversationId is string && data.conversationId == chatId &&
+        data.role in ['user', 'model'] &&
+        data.text is string && data.text.size() <= 100000 &&
+        data.attachmentSummary is string && data.attachmentSummary.size() <= 500 &&
+        data.sourcesJson is string && data.sourcesJson.size() <= 9000 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 10000;
+    }
+
+    match /library_templates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId) && (existing().isPublished == true || isCloudAdmin());
+      allow list: if isSignedIn() && (resource.data.isPublished == true || isCloudAdmin());
+
+      allow create: if isCloudAdmin() && isValidId(templateId) &&
+        incoming().keys().hasAll([
+          'name', 'category', 'description', 'creatorOrSource', 'institution', 'updatedLabel',
+          'popularityScore', 'docType', 'campusTemplate', 'marginTopCm', 'marginLeftCm',
+          'marginRightCm', 'marginBottomCm', 'fontName', 'fontSizePt', 'lineSpacing',
+          'citationStyle', 'citationMode', 'journalColumns', 'sectionsSummary', 'rulesSummary',
+          'previewLines', 'fileUrl', 'storagePath', 'isBuiltin', 'isPublished',
+          'submittedByUid', 'submittedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'name', 'category', 'description', 'creatorOrSource', 'institution', 'updatedLabel',
+          'popularityScore', 'docType', 'campusTemplate', 'marginTopCm', 'marginLeftCm',
+          'marginRightCm', 'marginBottomCm', 'fontName', 'fontSizePt', 'lineSpacing',
+          'citationStyle', 'citationMode', 'journalColumns', 'sectionsSummary', 'rulesSummary',
+          'previewLines', 'fileUrl', 'storagePath', 'isBuiltin', 'isPublished',
+          'submittedByUid', 'submittedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidLibraryTemplate(incoming());
+
+      allow update: if isCloudAdmin() && isValidId(templateId) &&
+        isValidLibraryTemplate(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt);
+
+      allow delete: if isCloudAdmin() && isValidId(templateId);
+    }
+
+    match /template_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+        (existing().submittedByUid == request.auth.uid || isCloudAdmin());
+      allow list: if isSignedIn() &&
+        (resource.data.submittedByUid == request.auth.uid || isCloudAdmin());
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        incoming().keys().hasAll([
+          'submissionType', 'targetTemplateId', 'targetTemplateName', 'templateName',
+          'institution', 'category', 'description', 'reasonOrDetail', 'problemType',
+          'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentMime',
+          'screenshotName', 'screenshotUrl', 'screenshotStoragePath', 'status',
+          'adminNote', 'aiHint', 'publishedTemplateId', 'submittedByUid',
+          'submittedByEmail', 'submittedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'submissionType', 'targetTemplateId', 'targetTemplateName', 'templateName',
+          'institution', 'category', 'description', 'reasonOrDetail', 'problemType',
+          'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentMime',
+          'screenshotName', 'screenshotUrl', 'screenshotStoragePath', 'status',
+          'adminNote', 'aiHint', 'publishedTemplateId', 'submittedByUid',
+          'submittedByEmail', 'submittedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().submittedByUid == request.auth.uid &&
+        incoming().status == 'MENUNGGU' &&
+        incoming().adminNote == '' &&
+        incoming().publishedTemplateId == '' &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidTemplateReport(incoming());
+
+      allow update: if isSignedIn() && isValidId(reportId) &&
+        isValidTemplateReport(incoming()) &&
+        incoming().submittedByUid == existing().submittedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) && (
+          (isCloudAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'adminNote', 'publishedTemplateId', 'aiHint', 'updatedAt'
+          ])) ||
+          (existing().submittedByUid == request.auth.uid &&
+            existing().status == 'PERLU_REVISI' &&
+            incoming().status == 'MENUNGGU' &&
+            incoming().adminNote == existing().adminNote &&
+            incoming().publishedTemplateId == existing().publishedTemplateId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'templateName', 'institution', 'category', 'description', 'reasonOrDetail',
+              'attachmentName', 'attachmentUrl', 'attachmentStoragePath', 'attachmentMime',
+              'screenshotName', 'screenshotUrl', 'screenshotStoragePath', 'status', 'aiHint', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isSignedIn() && isValidId(reportId) &&
+        (isCloudAdmin() || (existing().submittedByUid == request.auth.uid && existing().status == 'MENUNGGU'));
+    }
+
+    match /users/{userId}/ai_chats/{chatId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(chatId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(chatId) &&
+        incoming().keys().hasAll(['userId', 'title', 'lastMessagePreview', 'messageCount', 'pinnedContextLabel', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'title', 'lastMessagePreview', 'messageCount', 'pinnedContextLabel', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidAiChatConversation(incoming(), userId);
+
+      allow update: if isOwner(userId) && isValidId(userId) && isValidId(chatId) &&
+        isValidAiChatConversation(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'lastMessagePreview', 'messageCount', 'pinnedContextLabel', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(chatId);
+
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(chatId) && isValidId(messageId);
+        allow list: if isOwner(userId) && isValidId(userId) && isValidId(chatId);
+
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(chatId) && isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'conversationId', 'role', 'text', 'attachmentSummary', 'sourcesJson', 'orderIndex', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'conversationId', 'role', 'text', 'attachmentSummary', 'sourcesJson', 'orderIndex', 'createdAt', 'updatedAt']) &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) &&
+          isValidAiChatMessage(incoming(), userId, chatId);
+
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(chatId) && isValidId(messageId) &&
+          isValidAiChatMessage(incoming(), userId, chatId) &&
+          incoming().userId == existing().userId &&
+          incoming().conversationId == existing().conversationId &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'attachmentSummary', 'sourcesJson', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(chatId) && isValidId(messageId);
+      }
+    }
   }
 }

@@ -66,6 +66,19 @@ import com.example.data.update.AdminDefaults
 import com.example.data.update.AdminSettings
 import com.example.data.update.RemoteAppVersion
 import com.google.firebase.appcheck.FirebaseAppCheck
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Publish
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.platform.LocalUriHandler
+import com.example.data.model.ReportStatus
+import com.example.data.model.ReportSubmissionType
+import com.example.data.model.TemplateReportItem
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
@@ -113,9 +126,17 @@ fun AdminScreen(
     onResetUpdateUrl: () -> Unit,
     onAddAdminEmail: (String) -> Unit,
     onRemoveAdminEmail: (String) -> Unit,
+    templateReports: List<TemplateReportItem> = emptyList(),
+    onUpdateReportStatus: (String, ReportStatus, String) -> Unit = { _, _, _ -> },
+    onPublishReportAsTemplate: (TemplateReportItem, String) -> Unit = { _, _ -> },
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
+
+    val uriHandler = LocalUriHandler.current
+    var reportFilter by remember { mutableStateOf<ReportStatus?>(null) }
+    var moderatingReport by remember { mutableStateOf<TemplateReportItem?>(null) }
+    var modNoteDraft by remember { mutableStateOf("") }
 
     val context = LocalContext.current
     var urlDraft by remember(adminSettings.updateUrl) { mutableStateOf(adminSettings.updateUrl) }
@@ -493,6 +514,161 @@ fun AdminScreen(
 
         item {
             GlassDarkCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Flag, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                        Text("Moderasi Report & Usulan (${templateReports.size})", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                    }
+                }
+                Text(
+                    text = "Usulan template baru hanya muncul di Perpustakaan setelah kamu menyetujui dan menekan Publikasikan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = reportFilter == null,
+                        onClick = { reportFilter = null },
+                        label = { Text("Semua (${templateReports.size})", maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MintGlow,
+                            selectedLabelColor = InkDarkTeal,
+                            containerColor = Color.White.copy(alpha = 0.08f),
+                            labelColor = TextOnDark
+                        ),
+                        modifier = Modifier.height(48.dp)
+                    )
+                    ReportStatus.entries.forEach { st ->
+                        val count = templateReports.count { it.parsedStatus == st }
+                        FilterChip(
+                            selected = reportFilter == st,
+                            onClick = { reportFilter = if (reportFilter == st) null else st },
+                            label = { Text("${st.label} ($count)", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MintGlow,
+                                selectedLabelColor = InkDarkTeal,
+                                containerColor = Color.White.copy(alpha = 0.08f),
+                                labelColor = TextOnDark
+                            ),
+                            modifier = Modifier.height(48.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                val filteredReps = templateReports.filter { reportFilter == null || it.parsedStatus == reportFilter }
+                if (filteredReps.isEmpty()) {
+                    Text(
+                        text = "Tidak ada laporan / usulan pada filter ini.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMutedOnDark
+                    )
+                } else {
+                    filteredReps.take(25).forEach { rep ->
+                        Surface(
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    StatusPill(
+                                        text = if (rep.parsedSubmissionType == ReportSubmissionType.USULAN_TEMPLATE) "Usulan" else "Masalah",
+                                        containerColor = Color.White.copy(alpha = 0.16f),
+                                        contentColor = Color.White
+                                    )
+                                    StatusPill(
+                                        text = rep.parsedStatus.label,
+                                        containerColor = reportStatusBg(rep.parsedStatus),
+                                        contentColor = reportStatusFg(rep.parsedStatus)
+                                    )
+                                }
+                                Text(
+                                    text = rep.templateName.ifBlank { rep.targetTemplateName },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextOnDark
+                                )
+                                Text(
+                                    text = "${rep.institution} · ${rep.parsedCategory.shortLabel} · dari ${rep.submittedByEmail.ifBlank { rep.submittedByName }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MintGlow
+                                )
+                                if (rep.description.isNotBlank()) {
+                                    Text(rep.description, style = MaterialTheme.typography.bodySmall, color = TextOnDark)
+                                }
+                                if (rep.reasonOrDetail.isNotBlank()) {
+                                    Text(rep.reasonOrDetail, style = MaterialTheme.typography.bodySmall, color = TextMutedOnDark)
+                                }
+                                if (rep.aiHint.isNotBlank()) {
+                                    Text("Catatan Awal AI: ${rep.aiHint.take(220)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF93C5FD))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (rep.attachmentUrl.isNotBlank()) {
+                                        TextButton(onClick = { runCatching { uriHandler.openUri(rep.attachmentUrl) } }) {
+                                            Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(4.dp))
+                                            Text("File", color = MintGlow)
+                                        }
+                                    }
+                                    if (rep.screenshotUrl.isNotBlank()) {
+                                        TextButton(onClick = { runCatching { uriHandler.openUri(rep.screenshotUrl) } }) {
+                                            Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(4.dp))
+                                            Text("Gambar", color = MintGlow)
+                                        }
+                                    }
+                                }
+                                if (rep.adminNote.isNotBlank()) {
+                                    Text("Catatan Admin: ${rep.adminNote}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE68A))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            moderatingReport = rep
+                                            modNoteDraft = rep.adminNote
+                                        },
+                                        shape = CircleShape,
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        Text("Ubah Status", color = TextOnDark, maxLines = 1)
+                                    }
+                                    if (rep.parsedSubmissionType == ReportSubmissionType.USULAN_TEMPLATE && rep.publishedTemplateId.isBlank()) {
+                                        Button(
+                                            onClick = { onPublishReportAsTemplate(rep, rep.adminNote.ifBlank { "Disetujui & dipublikasikan ke Perpustakaan Template." }) },
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(containerColor = MintGlow, contentColor = InkDarkTeal),
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Publish, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(4.dp))
+                                            Text("Publikasikan", maxLines = 1, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassDarkCard {
                 Text("Sumber version.json", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                 Text(
                     text = "Endpoint HTTPS yang dicek untuk versi APK terbaru.",
@@ -600,6 +776,60 @@ fun AdminScreen(
                 }
             }
         }
+    }
+
+    val targetMod = moderatingReport
+    if (targetMod != null) {
+        AlertDialog(
+            onDismissRequest = { moderatingReport = null },
+            title = { Text("Tinjau Pengajuan") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = targetMod.templateName.ifBlank { targetMod.targetTemplateName },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedTextField(
+                        value = modNoteDraft,
+                        onValueChange = { modNoteDraft = it },
+                        label = { Text("Catatan / alasan admin") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            ReportStatus.DIPERIKSA,
+                            ReportStatus.DISETUJUI,
+                            ReportStatus.PERLU_REVISI,
+                            ReportStatus.DITOLAK
+                        ).forEach { st ->
+                            Button(
+                                onClick = {
+                                    onUpdateReportStatus(targetMod.id, st, modNoteDraft.trim())
+                                    moderatingReport = null
+                                },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = reportStatusBg(st),
+                                    contentColor = reportStatusFg(st)
+                                ),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text(st.label, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { moderatingReport = null }) { Text("Tutup") }
+            }
+        )
     }
 }
 

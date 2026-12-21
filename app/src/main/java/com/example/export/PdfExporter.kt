@@ -399,16 +399,27 @@ object PdfExporter {
             bodySections.forEach { sec ->
                 if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
                     newPage()
-                    canvas.drawText(sec.chapterGroup.uppercase(), PAGE_W / 2f, y, titlePaint)
+                    canvas.drawText(IazMakalahHelper.normalizeChapterGroupTitle(sec.chapterGroup), PAGE_W / 2f, y, titlePaint)
                     y += 24f
                     lastChapter = sec.chapterGroup
                 }
+                val titleClean = sec.sectionTitle.trimEnd('.')
                 if (isMakalah) {
-                    drawSubheading(sec.sectionTitle.trimEnd('.'))
+                    drawSubheading(titleClean)
                 } else {
-                    drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
+                    drawWrapped(titleClean, headingPaint, indent = 0f, extraAfter = 6f)
                 }
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                val strippedContent = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+                val blocks = AcademicTextFormatter.filterOutDuplicateHeading(
+                    titleClean,
+                    AcademicTextFormatter.parseBlocks(strippedContent)
+                )
+                val footnotePaint = Paint(bodyPaint).apply { textSize = 9.5f }
+                val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#64748B")
+                    strokeWidth = 0.8f
+                }
+                blocks.forEach { b ->
                     when (b) {
                         is AcademicBlock.Subheading -> if (isMakalah) drawSubheading(b.text.trimEnd('.')) else drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
                         is AcademicBlock.ListItem -> if (isMakalah) {
@@ -417,10 +428,20 @@ object PdfExporter {
                             drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
                         }
                         is AcademicBlock.Table -> drawAcademicTable(b)
-                        is AcademicBlock.Paragraph -> if (isMakalah) {
-                            drawWrapped(b.text, bodyPaint, indent = subOffset, hangingIndent = subOffset, extraAfter = 8f)
-                        } else {
-                            drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                        is AcademicBlock.Paragraph -> {
+                            val t = b.text.trim()
+                            if (isMakalah && (t.startsWith("---") || t.startsWith("–—") || t == "___")) {
+                                if (y + 18f > PAGE_H - marginB) newPage()
+                                y += 6f
+                                canvas.drawLine(marginL + subOffset, y, marginL + subOffset + 130f, y, dividerPaint)
+                                y += 8f
+                            } else if (isMakalah && t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
+                                drawWrapped(t, footnotePaint, indent = subOffset, hangingIndent = subOffset + 14f, extraAfter = 4f)
+                            } else if (isMakalah) {
+                                drawWrapped(b.text, bodyPaint, indent = subOffset, hangingIndent = subOffset, extraAfter = 8f)
+                            } else {
+                                drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                            }
                         }
                     }
                 }

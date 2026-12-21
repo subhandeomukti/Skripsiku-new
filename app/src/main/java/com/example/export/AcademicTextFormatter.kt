@@ -143,4 +143,37 @@ object AcademicTextFormatter {
         }
         return blocks
     }
+
+    fun filterOutDuplicateHeading(sectionTitle: String, blocks: List<AcademicBlock>): List<AcademicBlock> {
+        if (blocks.isEmpty() || sectionTitle.isBlank()) return blocks
+        val first = blocks.first()
+        val firstText = when (first) {
+            is AcademicBlock.Subheading -> first.text
+            is AcademicBlock.Paragraph -> if (first.text.length <= 80) first.text else return blocks
+            else -> return blocks
+        }
+
+        fun norm(s: String) = s.replace(Regex("^#{1,6}\\s*"), "")
+            .replace("**", "")
+            .replace("__", "")
+            .replace("*", "")
+            .replace(Regex("[.:;\\-_()]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .lowercase()
+
+        val normFirst = norm(firstText)
+        val normTitle = norm(sectionTitle)
+        val titleWithoutNum = sectionTitle.replace(Regex("^\\d+\\.\\d+(?:\\.\\d+)?\\s*"), "").trim()
+        val normTitleNoNumber = norm(titleWithoutNum)
+
+        val isDuplicate = when {
+            normTitle.isNotBlank() && normFirst == normTitle -> true
+            normTitle.isNotBlank() && firstText.length <= sectionTitle.length + 12 && normFirst.startsWith(normTitle) -> true
+            normTitleNoNumber.isNotBlank() && normFirst == normTitleNoNumber -> true
+            else -> false
+        }
+
+        return if (isDuplicate) blocks.drop(1) else blocks
+    }
 }

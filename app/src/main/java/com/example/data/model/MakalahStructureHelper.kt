@@ -110,7 +110,7 @@ object MakalahStructureHelper {
             if (sec.chapterGroup.equals("AWAL", ignoreCase = true)) return@forEach
             if (IazMakalahHelper.isLampiranSection(sec) && sec.content.isBlank()) return@forEach
             if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
-                entries += (sec.chapterGroup.uppercase() to true)
+                entries += (IazMakalahHelper.normalizeChapterGroupTitle(sec.chapterGroup) to true)
                 lastChapter = sec.chapterGroup
             }
             if (!IazMakalahHelper.isLampiranSection(sec)) {

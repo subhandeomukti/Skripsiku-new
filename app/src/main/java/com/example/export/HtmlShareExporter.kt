@@ -275,7 +275,7 @@ object HtmlShareExporter {
             if (showKataPengantar) toc("KATA PENGANTAR", true)
             toc("BAB I PENDAHULUAN", true)
             bab1.forEach { toc(it.sectionTitle.trimEnd('.'), false, 24) }
-            toc("BAB II TEKS UTAMA / PEMBAHASAN", true)
+            toc("BAB II PEMBAHASAN", true)
             bab2.forEach { toc(it.sectionTitle.trimEnd('.'), false, 24) }
             toc("BAB III PENUTUP", true)
             bab3.forEach { toc(it.sectionTitle.trimEnd('.'), false, 24) }
@@ -286,19 +286,32 @@ object HtmlShareExporter {
                 if (list.isEmpty()) return
                 appendLine("""<h2 class="chap">$title</h2>""")
                 list.forEach { sec ->
-                    appendLine(renderSubheadingHtml(sec.sectionTitle.trimEnd('.')))
-                    AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                    val titleClean = sec.sectionTitle.trimEnd('.')
+                    appendLine(renderSubheadingHtml(titleClean))
+                    val stripped = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+                    val rawBlocks = AcademicTextFormatter.parseBlocks(stripped)
+                    val blocks = AcademicTextFormatter.filterOutDuplicateHeading(titleClean, rawBlocks)
+                    blocks.forEach { b ->
                         when (b) {
                             is AcademicBlock.Subheading -> appendLine(renderSubheadingHtml(b.text.trimEnd('.')))
                             is AcademicBlock.ListItem -> appendLine("""<p class="sublist">${esc(b.marker)} ${esc(b.text)}</p>""")
                             is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
-                            is AcademicBlock.Paragraph -> appendLine("""<p class="subbody">${esc(b.text)}</p>""")
+                            is AcademicBlock.Paragraph -> {
+                                val t = b.text.trim()
+                                if (t.startsWith("---") || t.startsWith("–—") || t == "___") {
+                                    appendLine("""<hr style="width:130px;margin:12px 0 6px 0.8cm;border:0;border-top:1px solid #64748b;"/>""")
+                                } else if (t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
+                                    appendLine("""<p class="subbody" style="font-size:10pt;line-height:1.3;margin-bottom:4px;text-indent:-0.5cm;padding-left:0.5cm;">${esc(t)}</p>""")
+                                } else {
+                                    appendLine("""<p class="subbody">${esc(b.text)}</p>""")
+                                }
+                            }
                         }
                     }
                 }
             }
             renderChap("BAB I<br/>PENDAHULUAN", bab1)
-            renderChap("BAB II<br/>TEKS UTAMA / PEMBAHASAN", bab2)
+            renderChap("BAB II<br/>PEMBAHASAN", bab2)
             renderChap("BAB III<br/>PENUTUP", bab3)
             if (sortedRefs.isNotEmpty()) {
                 appendLine("""<h2 class="chap">DAFTAR PUSTAKA</h2>""")

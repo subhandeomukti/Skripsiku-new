@@ -24,7 +24,7 @@ import java.io.FileOutputStream
  * - Page 2: KATA PENGANTAR (ttd kanan "Bondowoso, [Tanggal Bulan Tahun]")
  * - Page 3: DAFTAR ISI (pemimpin titik + nomor halaman aktual + catatan heading)
  * - Page 4+: BAB I PENDAHULUAN (1.1–1.4)
- * - BAB II TEKS UTAMA / PEMBAHASAN (2.1+)
+ * - BAB II PEMBAHASAN (2.1+)
  * - BAB III PENUTUP (3.1–3.2)
  * - DAFTAR PUSTAKA (APA 7th Edition)
  * - LAMPIRAN (opsional jika berisi konten)
@@ -113,6 +113,15 @@ object IazMakalahPdfRenderer {
             textSize = 10f
             typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
+        }
+        val footnotePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 9.5f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        }
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#64748B")
+            strokeWidth = 0.8f
         }
 
         val lineH = 18.5f
@@ -485,7 +494,7 @@ object IazMakalahPdfRenderer {
         bab1Sections.forEach { sec ->
             drawTocRow(sec.sectionTitle.trimEnd('.'), "SEC_${sec.id}", 18f, false)
         }
-        drawTocRow("BAB II TEKS UTAMA / PEMBAHASAN", "BAB_II", 0f, true)
+        drawTocRow("BAB II PEMBAHASAN", "BAB_II", 0f, true)
         bab2Sections.forEach { sec ->
             drawTocRow(sec.sectionTitle.trimEnd('.'), "SEC_${sec.id}", 18f, false)
         }
@@ -515,13 +524,29 @@ object IazMakalahPdfRenderer {
             chapterSecs.forEach { sec ->
                 if (y + 32f > PAGE_H - marginB) newPage()
                 computedPages["SEC_${sec.id}"] = pageNum
-                drawSubheading(sec.sectionTitle.trimEnd('.'))
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
+                val titleClean = sec.sectionTitle.trimEnd('.')
+                drawSubheading(titleClean)
+                val strippedContent = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+                val rawBlocks = AcademicTextFormatter.parseBlocks(strippedContent)
+                val blocks = AcademicTextFormatter.filterOutDuplicateHeading(titleClean, rawBlocks)
+                blocks.forEach { b ->
                     when (b) {
                         is AcademicBlock.Subheading -> drawSubheading(b.text.trimEnd('.'))
                         is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, firstIndent = subOffset, hangingIndent = subOffset + 18f, extraAfter = 4f)
                         is AcademicBlock.Table -> drawTable(b)
-                        is AcademicBlock.Paragraph -> drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = subOffset, hangingIndent = subOffset, extraAfter = 7f)
+                        is AcademicBlock.Paragraph -> {
+                            val t = b.text.trim()
+                            if (t.startsWith("---") || t.startsWith("–—") || t == "___") {
+                                if (y + 18f > PAGE_H - marginB) newPage()
+                                y += 6f
+                                canvas.drawLine(marginL + subOffset, y, marginL + subOffset + 130f, y, dividerPaint)
+                                y += 8f
+                            } else if (t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
+                                drawJustifiedOrLeft(t, footnotePaint, firstIndent = subOffset, hangingIndent = subOffset + 14f, stepH = 14f, extraAfter = 4f)
+                            } else {
+                                drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = subOffset, hangingIndent = subOffset, extraAfter = 7f)
+                            }
+                        }
                     }
                 }
                 y += 6f
@@ -530,7 +555,7 @@ object IazMakalahPdfRenderer {
 
         // ============ BAB I, II, III ============
         renderChapter(listOf("BAB I", "PENDAHULUAN"), "BAB_I", bab1Sections)
-        renderChapter(listOf("BAB II", "TEKS UTAMA / PEMBAHASAN"), "BAB_II", bab2Sections)
+        renderChapter(listOf("BAB II", "PEMBAHASAN"), "BAB_II", bab2Sections)
         renderChapter(listOf("BAB III", "PENUTUP"), "BAB_III", bab3Sections)
 
         // ============ DAFTAR PUSTAKA (APA 7: hanging indent 1,27 cm, spasi ganda, judul miring) ============

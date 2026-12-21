@@ -194,7 +194,7 @@ object IazMakalahDocxBuilder {
             val kpBody = kpParts.bodyParagraphs.ifBlank {
                 "Puji syukur ke hadirat Tuhan Yang Maha Esa atas rahmat dan hidayah-Nya sehingga makalah ini dapat diselesaikan."
             }
-            renderBlocks(kpBody, this, bodyLeftTwips = 0, firstIndent = true)
+            renderBlocks("Kata Pengantar", kpBody, this, bodyLeftTwips = 0, firstIndent = true)
             appendLine(rightPara(kpParts.placeDateLine, 24, 40, 480))
             appendLine(rightPara(kpParts.roleLine, 24, 840, 0))
             appendLine(rightPara(kpParts.authorLine, 24, 40, 0))
@@ -213,7 +213,7 @@ object IazMakalahDocxBuilder {
         if (showKataPengantar) appendLine(tocPara("KATA PENGANTAR", true, 0))
         appendLine(tocPara("BAB I PENDAHULUAN", true, 0))
         bab1.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
-        appendLine(tocPara("BAB II TEKS UTAMA / PEMBAHASAN", true, 0))
+        appendLine(tocPara("BAB II PEMBAHASAN", true, 0))
         bab2.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
         appendLine(tocPara("BAB III PENUTUP", true, 0))
         bab3.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
@@ -229,13 +229,15 @@ object IazMakalahDocxBuilder {
                 appendLine(heading1Para(h, if (i == headLines.lastIndex) 240 else 40))
             }
             list.forEach { sec ->
-                appendLine(subheadingPara(sec.sectionTitle.trimEnd('.')))
-                renderBlocks(sec.content, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false)
+                val titleClean = sec.sectionTitle.trimEnd('.')
+                appendLine(subheadingPara(titleClean))
+                val stripped = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+                renderBlocks(titleClean, stripped, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false)
             }
         }
 
         appendChapter(listOf("BAB I", "PENDAHULUAN"), bab1)
-        appendChapter(listOf("BAB II", "TEKS UTAMA / PEMBAHASAN"), bab2)
+        appendChapter(listOf("BAB II", "PEMBAHASAN"), bab2)
         appendChapter(listOf("BAB III", "PENUTUP"), bab3)
 
         // Daftar Pustaka (APA 7: hanging indent 1,27 cm = 720 twips, spasi ganda = 480, judul miring)
@@ -252,17 +254,28 @@ object IazMakalahDocxBuilder {
         if (lampiran.isNotEmpty()) {
             appendLine(pageBreak())
             appendLine(heading1Para("LAMPIRAN", 240))
-            lampiran.forEach { sec -> renderBlocks(sec.content, this, bodyLeftTwips = 0, firstIndent = false) }
+            lampiran.forEach { sec -> renderBlocks(sec.sectionTitle, sec.content, this, bodyLeftTwips = 0, firstIndent = false) }
         }
     }
 
-    private fun renderBlocks(raw: String, sb: StringBuilder, bodyLeftTwips: Int, firstIndent: Boolean) {
-        AcademicTextFormatter.parseBlocks(raw).forEach { b ->
+    private fun renderBlocks(sectionTitle: String, raw: String, sb: StringBuilder, bodyLeftTwips: Int, firstIndent: Boolean) {
+        val rawBlocks = AcademicTextFormatter.parseBlocks(raw)
+        val blocks = AcademicTextFormatter.filterOutDuplicateHeading(sectionTitle, rawBlocks)
+        blocks.forEach { b ->
             when (b) {
                 is AcademicBlock.Subheading -> sb.appendLine(subheadingPara(b.text.trimEnd('.')))
                 is AcademicBlock.ListItem -> sb.appendLine(listItemPara(b.marker, b.text, bodyLeftTwips))
                 is AcademicBlock.Table -> sb.appendLine(buildTableXml(b))
-                is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(b.text, bodyLeftTwips, firstIndent))
+                is AcademicBlock.Paragraph -> {
+                    val t = b.text.trim()
+                    if (t.startsWith("---") || t.startsWith("–—") || t == "___") {
+                        sb.appendLine(footnoteSeparatorPara(bodyLeftTwips))
+                    } else if (t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
+                        sb.appendLine(footnotePara(t, bodyLeftTwips))
+                    } else {
+                        sb.appendLine(bodyPara(b.text, bodyLeftTwips, firstIndent))
+                    }
+                }
             }
         }
     }
@@ -346,6 +359,15 @@ object IazMakalahDocxBuilder {
             else -> ""
         }
         return """<w:p><w:pPr><w:jc w:val="both"/>$indXml<w:spacing w:after="80" w:line="360" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    }
+
+    private fun footnotePara(text: String, leftTwips: Int): String {
+        val indXml = """<w:ind w:left="${leftTwips + 280}" w:hanging="280"/>"""
+        return """<w:p><w:pPr><w:jc w:val="both"/>$indXml<w:spacing w:after="40" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>"""
+    }
+
+    private fun footnoteSeparatorPara(leftTwips: Int): String {
+        return """<w:p><w:pPr><w:ind w:left="$leftTwips"/><w:spacing w:before="120" w:after="40"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="64748B"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">____________________</w:t></w:r></w:p>"""
     }
 
     private fun listItemPara(marker: String, text: String, baseLeftTwips: Int): String {

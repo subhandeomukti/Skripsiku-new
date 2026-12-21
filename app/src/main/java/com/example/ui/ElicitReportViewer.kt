@@ -85,6 +85,7 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.MakalahQualityReport
 import com.example.data.model.MakalahStructureHelper
@@ -440,7 +441,7 @@ fun ElicitReportViewer(
                             if (showChapterBanner) {
                                 HorizontalDivider(color = Color(0xFFE2E8F0), modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
                                 Text(
-                                    text = section.chapterGroup.uppercase(),
+                                    text = IazMakalahHelper.normalizeChapterGroupTitle(section.chapterGroup),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Black
@@ -541,7 +542,17 @@ fun ElicitReportViewer(
                                     }
                                 }
                             } else {
-                                AcademicTextFormatter.parseBlocks(section.content).forEach { block ->
+                                val strippedContent = remember(section.sectionTitle, section.content) {
+                                    IazMakalahHelper.stripLeadingDuplicateTitle(section.sectionTitle, section.content)
+                                }
+                                val blocks = remember(section.sectionTitle, strippedContent) {
+                                    AcademicTextFormatter.filterOutDuplicateHeading(
+                                        section.sectionTitle.trimEnd('.'),
+                                        AcademicTextFormatter.parseBlocks(strippedContent)
+                                    )
+                                }
+                                var inFootnoteSection = false
+                                blocks.forEach { block ->
                                     when (block) {
                                         is AcademicBlock.Subheading -> Text(
                                             text = block.text,
@@ -559,12 +570,37 @@ fun ElicitReportViewer(
                                             table = block,
                                             isJournal = docType == DocumentType.JURNAL
                                         )
-                                        is AcademicBlock.Paragraph -> InlineCitationParagraph(
-                                            text = block.text,
-                                            references = references,
-                                            citationStyle = citationStyle,
-                                            onCitationClick = { ref -> selectedRef = ref }
-                                        )
+                                        is AcademicBlock.Paragraph -> {
+                                            val t = block.text.trim()
+                                            when {
+                                                t.startsWith("---") || t.startsWith("–—") || t == "___" -> {
+                                                    inFootnoteSection = true
+                                                    HorizontalDivider(
+                                                        color = Color(0xFF64748B),
+                                                        thickness = 1.dp,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth(0.35f)
+                                                            .padding(top = 6.dp, bottom = 2.dp)
+                                                    )
+                                                }
+                                                (inFootnoteSection || docType == DocumentType.MAKALAH) &&
+                                                    t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t) -> Text(
+                                                    text = t,
+                                                    style = MaterialTheme.typography.bodySmall.copy(
+                                                        fontSize = 11.sp,
+                                                        lineHeight = 15.sp
+                                                    ),
+                                                    color = Color(0xFF334155),
+                                                    modifier = Modifier.padding(start = 12.dp)
+                                                )
+                                                else -> InlineCitationParagraph(
+                                                    text = block.text,
+                                                    references = references,
+                                                    citationStyle = citationStyle,
+                                                    onCitationClick = { ref -> selectedRef = ref }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

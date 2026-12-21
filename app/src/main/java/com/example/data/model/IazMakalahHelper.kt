@@ -7,7 +7,7 @@ package com.example.data.model
  * 2. Kata Pengantar (ttd kanan "Bondowoso, [Tanggal Bulan Tahun]")
  * 3. Daftar Isi (pemimpin titik + nomor halaman + catatan heading)
  * 4. BAB I PENDAHULUAN (1.1 Latar Belakang, 1.2 Rumusan Masalah, 1.3 Tujuan Penulisan, 1.4 Metode Penulisan)
- * 5. BAB II TEKS UTAMA / PEMBAHASAN (2.1, 2.2, 2.3+)
+ * 5. BAB II PEMBAHASAN (2.1, 2.2, 2.3+)
  * 6. BAB III PENUTUP (3.1 Kesimpulan tanpa pembahasan baru, 3.2 Saran)
  * 7. DAFTAR PUSTAKA (APA 7th Edition, hanya rujukan yang dikutip)
  * 8. LAMPIRAN (opsional jika ada)
@@ -22,7 +22,7 @@ object IazMakalahHelper {
     const val DEFAULT_STUDY_PROGRAM = "Ekonomi Syariah"
     const val DEFAULT_YEAR = "2026"
     const val BAB_I_GROUP = "BAB I PENDAHULUAN"
-    const val BAB_II_GROUP = "BAB II TEKS UTAMA / PEMBAHASAN"
+    const val BAB_II_GROUP = "BAB II PEMBAHASAN"
     const val BAB_III_GROUP = "BAB III PENUTUP"
     const val LAMPIRAN_GROUP = "LAMPIRAN"
     const val TARGET_WORDS_MIN = 2500L
@@ -38,6 +38,15 @@ object IazMakalahHelper {
     fun isIazMakalahTemplateId(templateId: String): Boolean =
         templateId.equals(TEMPLATE_ID, ignoreCase = true)
 
+    fun normalizeChapterGroupTitle(rawChapterGroup: String): String {
+        val upper = rawChapterGroup.trim().uppercase()
+        return if (upper.contains("BAB II") && upper.contains("TEKS UTAMA")) {
+            BAB_II_GROUP
+        } else {
+            upper
+        }
+    }
+
     fun enforceDefaults(doc: AcademicDocument, fallbackEmail: String = ""): AcademicDocument {
         val email = doc.authorEmail.trim().ifBlank { fallbackEmail.trim() }
         val campus = doc.campusName.trim().ifBlank { AFFILIATION_DEFAULT }
@@ -47,6 +56,8 @@ object IazMakalahHelper {
             docType = DocumentType.MAKALAH.name,
             campusTemplate = TEMPLATE_ID,
             citationStyle = CitationStyle.APA7.name,
+            citationMode = doc.citationMode,
+            includeKataPengantar = doc.includeKataPengantar,
             journalColumns = 1L,
             fontName = DEFAULT_FONT,
             fontSizePt = DEFAULT_FONT_SIZE_PT,
@@ -166,13 +177,61 @@ object IazMakalahHelper {
     fun hasInlineCitations(text: String): Boolean =
         parentheticalCitationRegex.containsMatchIn(text) || numericBracketCitationRegex.containsMatchIn(text)
 
+    fun normalizeForTitleMatching(s: String): String {
+        return s.replace(Regex("^#{1,6}\\s*"), "")
+            .replace("**", "")
+            .replace("__", "")
+            .replace("*", "")
+            .replace(Regex("[.:;\\-_()]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .lowercase()
+    }
+
+    /**
+     * Menghapus duplikasi judul/nomor subbab (seperti "1.1 Latar Belakang") yang tidak sengaja
+     * terulang di baris pertama isi paragraf sebelum isi naskah dirender atau disimpan.
+     */
+    fun stripLeadingDuplicateTitle(sectionTitle: String, rawContent: String): String {
+        if (rawContent.isBlank()) return ""
+        val lines = rawContent.lines()
+        val firstNonBlankIdx = lines.indexOfFirst { it.trim().isNotBlank() }
+        if (firstNonBlankIdx == -1) return rawContent
+        val firstLine = lines[firstNonBlankIdx].trim()
+
+        val normLine = normalizeForTitleMatching(firstLine)
+        val normTitle = normalizeForTitleMatching(sectionTitle)
+        val titleWithoutNum = sectionTitle.replace(Regex("^\\d+\\.\\d+(?:\\.\\d+)?\\s*"), "").trim()
+        val normTitleNoNumber = normalizeForTitleMatching(titleWithoutNum)
+
+        val isHeadingSyntax = firstLine.startsWith("#") ||
+            (firstLine.startsWith("**") && firstLine.endsWith("**")) ||
+            Regex("^\\d+\\.\\d+").containsMatchIn(firstLine) ||
+            firstLine.length <= 80
+
+        val isDuplicate = when {
+            normTitle.isNotBlank() && normLine == normTitle -> true
+            normTitle.isNotBlank() && firstLine.length <= sectionTitle.length + 12 && normLine.startsWith(normTitle) -> true
+            isHeadingSyntax && normTitleNoNumber.isNotBlank() && normLine == normTitleNoNumber -> true
+            else -> false
+        }
+
+        return if (isDuplicate) {
+            lines.drop(firstNonBlankIdx + 1).joinToString("\n").trimStart('\n')
+        } else {
+            rawContent
+        }
+    }
+
     /**
      * Membersihkan keluaran AI agar mematuhi Aturan B:
      * - Kata Pengantar, Rumusan Masalah, Tujuan Penulisan, dan Kesimpulan bebas sitasi paksa.
      * - Blok tanggal/tanda tangan "Bondowoso, [Tanggal]" pada Kata Pengantar tetap utuh.
+     * - Menghilangkan judul subbab yang berulang di baris pertama isi teks.
      */
     fun sanitizeSectionForPedoman(sectionTitle: String, rawText: String): String {
-        val clean = rawText.trim()
+        val deduped = stripLeadingDuplicateTitle(sectionTitle, rawText)
+        val clean = deduped.trim()
         if (clean.isBlank()) return ""
         val lower = sectionTitle.lowercase()
         return when {

@@ -86,7 +86,8 @@ private val LiquidGlassBorderBrush: Brush
 data class DockDestination(
     val route: String,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val isProminent: Boolean = false
 )
 
 @Composable
@@ -334,66 +335,135 @@ fun FloatingBottomDock(
             ) {
                 destinations.forEach { dest ->
                     val active = dest.route == currentRoute
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .then(
-                                if (active) {
-                                    Modifier
-                                        .shadow(
-                                            elevation = 12.dp,
-                                            shape = CircleShape,
-                                            ambientColor = LuminousBlueGlow,
-                                            spotColor = LuminousBlue
-                                        )
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color(0xFF93C5FD),
-                                                    Color(0xFF2563EB),
-                                                    Color(0xFF1D4ED8)
-                                                )
+                    if (dest.isProminent) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1.08f)
+                                .height(60.dp)
+                                .padding(horizontal = 2.dp)
+                                .shadow(
+                                    elevation = if (active) 18.dp else 12.dp,
+                                    shape = CircleShape,
+                                    ambientColor = LuminousBlueGlow,
+                                    spotColor = if (active) MintGlow else LuminousBlue
+                                )
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) {
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                MintGlow,
+                                                LuminousBlueGlow,
+                                                Color(0xFF1D4ED8)
                                             )
                                         )
-                                        .border(
-                                            width = 1.2.dp,
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color(0xE6FFFFFF),
-                                                    Color(0x5593C5FD),
-                                                    Color(0xB360A5FA)
-                                                )
-                                            ),
-                                            shape = CircleShape
+                                    } else {
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0xFF60A5FA),
+                                                Color(0xFF2563EB),
+                                                Color(0xFF0F3D5E)
+                                            )
                                         )
-                                } else {
-                                    Modifier.clip(CircleShape)
-                                }
-                            )
-                            .clickable { onSelect(dest.route) }
-                            .testTag("dock_${dest.route}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                    }
+                                )
+                                .border(
+                                    width = if (active) 1.8.dp else 1.2.dp,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White,
+                                            LuminousBlueLight,
+                                            MintGlow.copy(alpha = 0.8f)
+                                        )
+                                    ),
+                                    shape = CircleShape
+                                )
+                                .clickable { onSelect(dest.route) }
+                                .testTag("dock_${dest.route}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = dest.icon,
-                                contentDescription = dest.label,
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Text(
-                                text = dest.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = dest.icon,
+                                    contentDescription = dest.label,
+                                    tint = if (active) InkDarkTeal else Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Text(
+                                    text = dest.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) InkDarkTeal else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .then(
+                                    if (active) {
+                                        Modifier
+                                            .shadow(
+                                                elevation = 12.dp,
+                                                shape = CircleShape,
+                                                ambientColor = LuminousBlueGlow,
+                                                spotColor = LuminousBlue
+                                            )
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color(0xFF93C5FD),
+                                                        Color(0xFF2563EB),
+                                                        Color(0xFF1D4ED8)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                width = 1.2.dp,
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color(0xE6FFFFFF),
+                                                        Color(0x5593C5FD),
+                                                        Color(0xB360A5FA)
+                                                    )
+                                                ),
+                                                shape = CircleShape
+                                            )
+                                    } else {
+                                        Modifier.clip(CircleShape)
+                                    }
+                                )
+                                .clickable { onSelect(dest.route) }
+                                .testTag("dock_${dest.route}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = dest.icon,
+                                    contentDescription = dest.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Text(
+                                    text = dest.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

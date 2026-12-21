@@ -13,6 +13,7 @@ import com.example.data.firebase.SkripsiRepository
 import com.example.data.firebase.StorageManager
 import com.example.data.firebase.readableFirestoreMessage
 import com.example.data.model.AcademicDocument
+import com.example.data.model.CitationMode
 import com.example.data.model.CitationStyle
 import com.example.data.model.DiagramItem
 import com.example.data.model.DiagramType
@@ -181,6 +182,7 @@ class SkripsiViewModel(
     private var elicitPendingJournalTemplate: String = com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
     private var elicitPendingMetadataDoc: AcademicDocument? = null
     private var elicitPendingIncludeKataPengantar: Boolean = true
+    private var elicitPendingCitationMode: CitationMode = CitationMode.IN_TEXT
 
     private val _isUnlimitedWordQuota = MutableStateFlow(false)
     fun setUnlimitedWordQuota(unlimited: Boolean) {
@@ -301,6 +303,27 @@ class SkripsiViewModel(
                 }
                 onCreated()
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal membuat naskah.") }
+        }
+    }
+
+    fun createDocumentWithInitialText(doc: AcademicDocument, initialContent: String, onCreated: () -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
+                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+                val docId = repository.createDocumentWithSections(currentUserId, normalized)
+                if (initialContent.isNotBlank()) {
+                    val secs = repository.getSectionsOnce(currentUserId, docId)
+                    val targetSec = secs.firstOrNull { it.sectionTitle.contains("Latar Belakang", true) } ?: secs.firstOrNull()
+                    if (targetSec != null) {
+                        repository.saveSection(currentUserId, docId, targetSec.id, initialContent.trim(), false)
+                        _selectedSectionId.value = targetSec.id
+                    }
+                }
+                _selectedDocId.value = docId
+                _bannerMessage.value = "Draf baru berhasil dibuat dari SkripsiKu AI."
+                onCreated()
+            }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal membuat draf baru dari AI.") }
         }
     }
 
@@ -651,7 +674,8 @@ class SkripsiViewModel(
         reviewFirst: Boolean,
         journalTemplateId: String = com.example.data.model.IazMakalahHelper.TEMPLATE_ID,
         metadataDoc: AcademicDocument? = null,
-        includeKataPengantar: Boolean = metadataDoc?.includeKataPengantar ?: true
+        includeKataPengantar: Boolean = metadataDoc?.includeKataPengantar ?: true,
+        citationMode: CitationMode = metadataDoc?.parsedCitationMode ?: CitationMode.IN_TEXT
     ) {
         val trimmed = rawPrompt.trim()
         if (trimmed.length < 4) return
@@ -686,6 +710,7 @@ class SkripsiViewModel(
         elicitPendingJournalTemplate = journalTemplateId
         elicitPendingMetadataDoc = metadataDoc
         elicitPendingIncludeKataPengantar = metadataDoc?.includeKataPengantar ?: includeKataPengantar
+        elicitPendingCitationMode = metadataDoc?.parsedCitationMode ?: citationMode
 
         val userMsg = ElicitChatMessage(
             id = "u_${System.currentTimeMillis()}",
@@ -1019,6 +1044,7 @@ class SkripsiViewModel(
             },
             includeKataPengantar = meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar,
             citationStyle = if (isIazMakalah || isJournal) CitationStyle.APA7.name else citationStyle.name,
+            citationMode = (meta?.parsedCitationMode ?: elicitPendingCitationMode).name,
             marginTopCm = 4.0,
             marginLeftCm = 3.0,
             marginRightCm = 3.0,
@@ -1225,8 +1251,14 @@ class SkripsiViewModel(
                         "Susun tepat 3 tujuan bernomor (1., 2., 3.) sejajar 1-banding-1 dengan Rumusan Masalah, tanpa sitasi."
                     docType == DocumentType.MAKALAH && secLower.contains("kesimpulan") ->
                         "Jawab seluruh poin Rumusan Masalah berdasarkan pembahasan BAB II. DILARANG menambahkan pembahasan baru, data baru, atau sitasi."
-                    else ->
-                        "Ikuti Buku Pedoman Makalah Institut KH. Abu Zairi: bahasa Indonesia akademik mudah dipahami, gunakan kutipan langsung & tidak langsung yang akurat hanya dari ${savedRefs.size} sumber terverifikasi dan matriks bukti terlampir. Jangan mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL."
+                    else -> {
+                        val modeHint = if (createdDoc.parsedCitationMode == CitationMode.FOOTNOTE) {
+                            "Gunakan catatan kaki (footnote) dengan penanda [1], [2] di dalam kalimat dan cantumkan rincian catatan kaki di akhir subbab setelah pemisah '---'."
+                        } else {
+                            "Gunakan kutipan langsung & tidak langsung (bodynote APA 7 dalam teks)."
+                        }
+                        "Ikuti Buku Pedoman Makalah Institut KH. Abu Zairi: bahasa Indonesia akademik mudah dipahami, $modeHint Hanya dari ${savedRefs.size} sumber terverifikasi dan matriks bukti terlampir. DILARANG mengulang judul subbab di baris pertama. Jangan mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL."
+                    }
                 }
                 val bab2Summary = docSections.filter {
                     it.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || it.sectionTitle.trim().startsWith("2.")
@@ -1406,7 +1438,8 @@ class SkripsiViewModel(
                     campusName = meta?.campusName?.takeIf { it.isNotBlank() } ?: elicitPendingCampus,
                     campusTemplate = current.journalTemplateId,
                     includeKataPengantar = meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar,
-                    citationStyle = current.citationStyle.name
+                    citationStyle = current.citationStyle.name,
+                    citationMode = (meta?.parsedCitationMode ?: elicitPendingCitationMode).name
                 )
                 var latest = ""
                 aiRepository.streamSectionDraft(

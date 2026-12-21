@@ -64,6 +64,7 @@ import com.example.data.firebase.CloudFileInfo
 import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationMode
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
@@ -144,16 +145,17 @@ fun DocumentSetupScreen(
         )
     }
     var includeKataPengantar by remember { mutableStateOf(existingDoc?.includeKataPengantar ?: true) }
+    var citationMode by remember { mutableStateOf(existingDoc?.parsedCitationMode ?: CitationMode.IN_TEXT) }
     var logoPosition by remember { mutableStateOf(existingDoc?.parsedLogoPosition ?: LogoPosition.ABOVE_TITLE) }
     var logoSizeCm by remember { mutableDoubleStateOf(existingDoc?.logoSizeCm ?: 3.0) }
     var logoLocalPath by remember { mutableStateOf(existingDoc?.logoLocalPath.orEmpty()) }
     var customTemplateAttached by remember { mutableStateOf(existingDoc?.customTemplateAttached ?: false) }
     var customTemplateName by remember { mutableStateOf(existingDoc?.customTemplateName.orEmpty()) }
-    var journalColumns by remember { mutableLongStateOf(if (docType == DocumentType.JURNAL) 1L else (existingDoc?.journalColumns ?: 1L)) }
-    var marginTopText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginTopCm ?: 4.0)).toString()) }
-    var marginLeftText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginLeftCm ?: 3.0)).toString()) }
-    var marginRightText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginRightCm ?: 3.0)).toString()) }
-    var marginBottomText by remember { mutableStateOf((if (docType == DocumentType.JURNAL) 2.5 else (existingDoc?.marginBottomCm ?: 3.0)).toString()) }
+    var journalColumns by remember { mutableLongStateOf(existingDoc?.journalColumns ?: 1L) }
+    var marginTopText by remember { mutableStateOf((existingDoc?.marginTopCm ?: if (docType == DocumentType.JURNAL) 2.5 else 4.0).toString()) }
+    var marginLeftText by remember { mutableStateOf((existingDoc?.marginLeftCm ?: if (docType == DocumentType.JURNAL) 2.5 else 3.0).toString()) }
+    var marginRightText by remember { mutableStateOf((existingDoc?.marginRightCm ?: if (docType == DocumentType.JURNAL) 2.5 else 3.0).toString()) }
+    var marginBottomText by remember { mutableStateOf((existingDoc?.marginBottomCm ?: if (docType == DocumentType.JURNAL) 2.5 else 3.0).toString()) }
 
     val logoPreviewBitmap = remember(logoLocalPath) {
         logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
@@ -202,7 +204,7 @@ fun DocumentSetupScreen(
     ) {
         item {
             Text(
-                text = if (existingDoc == null) "Buat ${docType.label}" else "Pengaturan ${docType.label}",
+                text = if (existingDoc == null || existingDoc.id.isBlank()) "Buat ${docType.label}" else "Pengaturan ${docType.label}",
                 style = MaterialTheme.typography.headlineMedium,
                 color = TextOnDark
             )
@@ -268,6 +270,24 @@ fun DocumentSetupScreen(
                                 )
                             }
                         }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = citationMode == CitationMode.IN_TEXT,
+                            onClick = { citationMode = CitationMode.IN_TEXT },
+                            label = { Text("Sitasi Dalam Teks (Bodynote)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("setup_mode_intext")
+                        )
+                        FilterChip(
+                            selected = citationMode == CitationMode.FOOTNOTE,
+                            onClick = { citationMode = CitationMode.FOOTNOTE },
+                            label = { Text("Catatan Kaki (Footnote)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("setup_mode_footnote")
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     FilterChip(
@@ -757,6 +777,7 @@ fun DocumentSetupScreen(
                                 year = year,
                                 campusTemplate = preset.id,
                                 includeKataPengantar = includeKataPengantar,
+                                citationMode = citationMode.name,
                                 logoPosition = logoPosition.name,
                                 logoSizeCm = logoSizeCm,
                                 logoLocalPath = logoLocalPath,
@@ -767,9 +788,9 @@ fun DocumentSetupScreen(
                                 marginLeftCm = marginLeftText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginLeftCm,
                                 marginRightCm = marginRightText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginRightCm,
                                 marginBottomCm = marginBottomText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 6.0) ?: preset.marginBottomCm,
-                                fontName = preset.fontName,
-                                fontSizePt = preset.fontSizePt,
-                                lineSpacing = preset.lineSpacing,
+                                fontName = existingDoc?.fontName?.takeIf { existingDoc.id.isBlank() && it.isNotBlank() } ?: preset.fontName,
+                                fontSizePt = existingDoc?.fontSizePt?.takeIf { existingDoc.id.isBlank() && it in 10L..14L } ?: preset.fontSizePt,
+                                lineSpacing = existingDoc?.lineSpacing?.takeIf { existingDoc.id.isBlank() && it in 1.0..2.5 } ?: preset.lineSpacing,
                                 targetWords = existingDoc?.targetWords ?: DefaultTemplates.defaultTargetWords(docType)
                             )
                             val doc = when {

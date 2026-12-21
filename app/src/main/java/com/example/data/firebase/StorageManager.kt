@@ -255,6 +255,61 @@ class StorageManager(
         }
     }
 
+    suspend fun uploadReportAttachment(
+        context: Context,
+        uid: String,
+        reportId: String,
+        folder: String,
+        uri: Uri,
+        onProgress: (Float) -> Unit = {}
+    ): Result<CloudFileInfo> = runCloudCall("Gagal mengunggah berkas laporan ke Firebase Storage.") {
+        if (uid.isBlank()) throw IllegalStateException("Sesi pengguna tidak ditemukan.")
+        val originalName = FileImportHelper.queryDisplayName(context, uri)
+        val safeName = safeSegment(originalName, "file_${System.currentTimeMillis()}")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("Tidak dapat membaca berkas yang dipilih.")
+        if (bytes.isEmpty()) throw IllegalStateException("Berkas kosong.")
+        if (bytes.size.toLong() > maxUploadBytes) {
+            throw IllegalStateException("Ukuran berkas melebihi batas 15 MB.")
+        }
+        val mime = context.contentResolver.getType(uri)?.takeIf { it.isNotBlank() } ?: guessMimeType(safeName)
+        val allowed = mime.startsWith("image/") ||
+            mime == "application/pdf" ||
+            mime == "text/plain" ||
+            mime == "application/msword" ||
+            mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+            mime == "application/octet-stream"
+        if (!allowed) {
+            throw IllegalStateException("Format berkas tidak didukung. Gunakan PDF, DOCX, DOC, atau gambar.")
+        }
+        val ref = storageProvider()
+            .child("reports")
+            .child(uid)
+            .child(safeSegment(reportId, "rep"))
+            .child(safeSegment(folder, "files"))
+            .child(safeName)
+        val metadata = storageMetadata {
+            contentType = mime
+            setCustomMetadata("category", safeSegment(folder, "report"))
+            setCustomMetadata("originalName", originalName.take(150))
+        }
+        val task = ref.putBytes(bytes, metadata)
+        task.addOnProgressListener { snap ->
+            if (snap.totalByteCount > 0L) {
+                onProgress((snap.bytesTransferred.toFloat() / snap.totalByteCount.toFloat()).coerceIn(0f, 1f))
+            }
+        }
+        task.await()
+        val url = ref.downloadUrl.await().toString()
+        CloudFileInfo(
+            name = originalName.ifBlank { safeName },
+            storagePath = ref.path,
+            downloadUrl = url,
+            sizeBytes = bytes.size.toLong(),
+            contentType = mime
+        )
+    }
+
     private suspend fun listFolderItems(folder: StorageReference, out: MutableList<CloudFileInfo>) {
         val list = runCatching { folder.listAll().await() }.getOrNull() ?: return
         for (item in list.items) {

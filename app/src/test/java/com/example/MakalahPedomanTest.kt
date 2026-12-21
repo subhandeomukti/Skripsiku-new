@@ -3,6 +3,7 @@ package com.example
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationMode
 import com.example.data.model.CitationStyle
 import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentSection
@@ -13,6 +14,7 @@ import com.example.data.model.MakalahQualityChecker
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
+import com.example.export.AcademicTextFormatter
 import com.example.export.HtmlShareExporter
 import com.example.export.IazMakalahDocxBuilder
 import com.example.export.IazMakalahPdfRenderer
@@ -31,7 +33,10 @@ import java.util.zip.ZipFile
 @Config(sdk = [34])
 class MakalahPedomanTest {
 
-    private fun sampleDoc(includeKataPengantar: Boolean = true): AcademicDocument =
+    private fun sampleDoc(
+        includeKataPengantar: Boolean = true,
+        citationMode: CitationMode = CitationMode.IN_TEXT
+    ): AcademicDocument =
         IazMakalahHelper.enforceDefaults(
             AcademicDocument(
                 id = "doc_iaz_test",
@@ -46,7 +51,8 @@ class MakalahPedomanTest {
                 year = "2026",
                 campusTemplate = IazMakalahHelper.TEMPLATE_ID,
                 includeKataPengantar = includeKataPengantar,
-                citationStyle = CitationStyle.APA7.name
+                citationStyle = CitationStyle.APA7.name,
+                citationMode = citationMode.name
             )
         )
 
@@ -347,5 +353,95 @@ class MakalahPedomanTest {
         val failReport = MakalahQualityChecker.audit(sampleDoc(), brokenSections, sampleReferences())
         assertFalse("Forced citation in Rumusan Masalah must fail quality check", failReport.allPassed)
         assertFalse(failReport.checks.first { it.id == "E3" }.passed)
+    }
+
+    @Test
+    fun duplicateSubchapterHeadingAndLegacyBabIiLabelAreNormalized() {
+        val dupRaw = "1.1 Latar Belakang\nEkonomi syariah memiliki peran penting."
+        assertEquals(
+            "Ekonomi syariah memiliki peran penting.",
+            IazMakalahHelper.stripLeadingDuplicateTitle("1.1 Latar Belakang", dupRaw)
+        )
+        val mdDupRaw = "### **1.1 Latar Belakang:**\nIsi paragraf pertama."
+        assertEquals(
+            "Isi paragraf pertama.",
+            IazMakalahHelper.stripLeadingDuplicateTitle("1.1 Latar Belakang", mdDupRaw)
+        )
+        val proseStartingWithTitleWords = "Latar belakang penelitian ini berangkat dari fakta lapangan."
+        assertEquals(
+            proseStartingWithTitleWords,
+            IazMakalahHelper.stripLeadingDuplicateTitle("1.1 Latar Belakang", proseStartingWithTitleWords)
+        )
+        val filteredBlocks = AcademicTextFormatter.filterOutDuplicateHeading(
+            "1.1 Latar Belakang",
+            AcademicTextFormatter.parseBlocks(dupRaw)
+        )
+        assertEquals(1, filteredBlocks.size)
+
+        val proseBlocks = AcademicTextFormatter.filterOutDuplicateHeading(
+            "1.1 Latar Belakang",
+            AcademicTextFormatter.parseBlocks(proseStartingWithTitleWords)
+        )
+        assertEquals(1, proseBlocks.size)
+
+        assertEquals(
+            "BAB II PEMBAHASAN",
+            IazMakalahHelper.normalizeChapterGroupTitle("BAB II TEKS UTAMA / PEMBAHASAN")
+        )
+        val legacySections = sampleSections().map { sec ->
+            if (sec.chapterGroup == IazMakalahHelper.BAB_II_GROUP) {
+                sec.copy(chapterGroup = "BAB II TEKS UTAMA / PEMBAHASAN")
+            } else sec
+        }
+        val toc = MakalahStructureHelper.buildTocEntries(legacySections, hasReferences = true, includeKataPengantar = true)
+        assertTrue(toc.any { it.first == "BAB II PEMBAHASAN" })
+        assertFalse(toc.any { it.first.contains("TEKS UTAMA", ignoreCase = true) })
+    }
+
+    @Test
+    @Config(sdk = [34], shadows = [ShadowTestPdfDocument::class])
+    fun babIiLabelNoDoubleHeadingAndFootnoteModeExportCleanly() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val doc = sampleDoc(includeKataPengantar = true, citationMode = CitationMode.FOOTNOTE)
+        assertEquals(CitationMode.FOOTNOTE, doc.parsedCitationMode)
+
+        val sections = sampleSections().map { sec ->
+            when (sec.id) {
+                "s1" -> sec.copy(
+                    content = "1.1 Latar Belakang\nEkonomi syariah mendukung UMKM lokal [1].\n\n---\n[1] Budi Rahman & Citra Wijaya, Dasar-Dasar Ekonomi Syariah (Jakarta: Pustaka Ekonomi, 2024), hlm. 12."
+                )
+                else -> sec
+            }
+        }
+        val refs = sampleReferences()
+
+        val html = HtmlShareExporter.export(context, doc, sections, refs).readText()
+        assertTrue(html.contains("PEMBAHASAN"))
+        assertFalse(html.contains("TEKS UTAMA", ignoreCase = true))
+        val htmlBodyStart = html.indexOf("PENDAHULUAN")
+        val htmlBody = if (htmlBodyStart >= 0) html.substring(htmlBodyStart) else html
+        val body11Count = Regex("1\\.1\\s+Latar\\s+Belakang").findAll(htmlBody).count()
+        assertEquals("1.1 Latar Belakang should appear once in HTML body", 1, body11Count)
+        assertTrue("HTML should contain footnote divider", html.contains("<hr"))
+        assertTrue("HTML should contain styled footnote entry", html.contains("font-size:10pt"))
+
+        val docxFile = File(context.cacheDir, "test_iaz_footnote.docx")
+        IazMakalahDocxBuilder.build(context, docxFile, doc, sections, refs)
+        ZipFile(docxFile).use { zip ->
+            val docXml = zip.getInputStream(zip.getEntry("word/document.xml")).bufferedReader().readText()
+            assertTrue(docXml.contains("PEMBAHASAN"))
+            assertFalse(docXml.contains("TEKS UTAMA", ignoreCase = true))
+            val docBodyStart = docXml.indexOf("PENDAHULUAN")
+            val docBody = if (docBodyStart >= 0) docXml.substring(docBodyStart) else docXml
+            val docx11Count = Regex("1\\.1\\s+Latar\\s+Belakang").findAll(docBody).count()
+            assertEquals("1.1 Latar Belakang should appear once in DOCX body", 1, docx11Count)
+            assertTrue("DOCX should contain footnote divider line", docXml.contains("____________________"))
+            assertTrue("DOCX should contain 10pt footnote run", docXml.contains("""w:sz w:val="20""""))
+        }
+
+        val pdfFile = File(context.cacheDir, "test_iaz_footnote.pdf")
+        IazMakalahPdfRenderer.export(context, pdfFile, doc, sections, refs)
+        assertTrue(pdfFile.exists() && pdfFile.length() > 10L)
+        assertTrue(pdfFile.readText().startsWith("%PDF-1.4"))
     }
 }

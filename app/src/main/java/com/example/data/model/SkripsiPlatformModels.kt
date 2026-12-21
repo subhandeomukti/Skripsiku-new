@@ -1,0 +1,556 @@
+package com.example.data.model
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
+import com.google.firebase.firestore.ServerTimestamp
+import org.json.JSONArray
+import org.json.JSONObject
+
+enum class TemplateCategory(val label: String, val shortLabel: String) {
+    MAKALAH("Template Makalah", "Makalah"),
+    JURNAL("Template Jurnal", "Jurnal"),
+    SKRIPSI("Template Skripsi", "Skripsi"),
+    PROPOSAL_PENELITIAN("Template Proposal Penelitian", "Proposal"),
+    ARTIKEL_ILMIAH("Template Artikel Ilmiah", "Artikel"),
+    LAINNYA("Template Lainnya", "Lainnya")
+}
+
+@Keep
+@IgnoreExtraProperties
+data class LibraryTemplateItem(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val category: String = TemplateCategory.MAKALAH.name,
+    val description: String = "",
+    val creatorOrSource: String = "Tim SkripsiKu",
+    val institution: String = "Umum / Nasional",
+    val updatedLabel: String = "Desember 2026",
+    val popularityScore: Long = 0L,
+    val docType: String = DocumentType.MAKALAH.name,
+    val campusTemplate: String = "SN-Dikti",
+    val marginTopCm: Double = 4.0,
+    val marginLeftCm: Double = 3.0,
+    val marginRightCm: Double = 3.0,
+    val marginBottomCm: Double = 3.0,
+    val fontName: String = "Times New Roman",
+    val fontSizePt: Long = 12L,
+    val lineSpacing: Double = 1.5,
+    val citationStyle: String = CitationStyle.APA7.name,
+    val citationMode: String = CitationMode.IN_TEXT.name,
+    val journalColumns: Long = 1L,
+    val sectionsSummary: String = "",
+    val rulesSummary: String = "",
+    val previewLines: String = "",
+    val fileUrl: String = "",
+    val storagePath: String = "",
+    @get:PropertyName("isBuiltin") @PropertyName("isBuiltin") val isBuiltin: Boolean = false,
+    @get:PropertyName("isPublished") @PropertyName("isPublished") val isPublished: Boolean = true,
+    val submittedByUid: String = "",
+    val submittedByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedCategory: TemplateCategory
+        get() = TemplateCategory.entries.firstOrNull { it.name == category } ?: TemplateCategory.LAINNYA
+
+    val parsedDocType: DocumentType
+        get() = DocumentType.entries.firstOrNull { it.name == docType } ?: DocumentType.MAKALAH
+
+    val parsedCitationStyle: CitationStyle
+        get() = CitationStyle.entries.firstOrNull { it.name == citationStyle } ?: CitationStyle.APA7
+
+    val parsedCitationMode: CitationMode
+        get() = CitationMode.entries.firstOrNull { it.name == citationMode } ?: CitationMode.IN_TEXT
+
+    fun formatSummaryText(): String {
+        val marginStr = "${marginTopCm.cleanNum()}-${marginLeftCm.cleanNum()}-${marginRightCm.cleanNum()}-${marginBottomCm.cleanNum()} cm"
+        val colStr = if (journalColumns > 1L) " · $journalColumns kolom" else ""
+        return "Margin $marginStr · $fontName ${fontSizePt}pt · Spasi ${lineSpacing.cleanNum()} · ${parsedCitationStyle.label}$colStr"
+    }
+
+    fun toPrefilledDocument(): AcademicDocument = AcademicDocument(
+        docType = parsedDocType.name,
+        campusTemplate = campusTemplate.ifBlank { "SN-Dikti" },
+        campusName = if (institution.equals("Umum / Nasional", ignoreCase = true)) "" else institution,
+        citationStyle = parsedCitationStyle.name,
+        citationMode = parsedCitationMode.name,
+        journalColumns = journalColumns.coerceIn(1L, 2L),
+        fontName = fontName.ifBlank { "Times New Roman" },
+        fontSizePt = fontSizePt.coerceIn(10L, 14L),
+        lineSpacing = lineSpacing.coerceIn(1.0, 2.5),
+        marginTopCm = marginTopCm.coerceIn(1.0, 6.0),
+        marginLeftCm = marginLeftCm.coerceIn(1.0, 6.0),
+        marginRightCm = marginRightCm.coerceIn(1.0, 6.0),
+        marginBottomCm = marginBottomCm.coerceIn(1.0, 6.0),
+        targetWords = DefaultTemplates.defaultTargetWords(parsedDocType),
+        customTemplateName = name.take(150)
+    )
+
+    private fun Double.cleanNum(): String =
+        if (this % 1.0 == 0.0) this.toInt().toString() else this.toString()
+}
+
+object BuiltinTemplateCatalog {
+    val all: List<LibraryTemplateItem> = listOf(
+        LibraryTemplateItem(
+            id = "builtin_iaz_makalah",
+            name = IazMakalahHelper.DISPLAY_NAME,
+            category = TemplateCategory.MAKALAH.name,
+            description = "Template resmi wajib mahasiswa Institut KH. Abu Zairi Bondowoso lengkap dengan cover berlogo resmi, Kata Pengantar opsional, Daftar Isi otomatis, BAB I–III, dan Daftar Pustaka APA 7.",
+            creatorOrSource = "Pedoman Institut KH. Abu Zairi",
+            institution = "Institut KH. Abuzairi, Bondowoso",
+            updatedLabel = "Desember 2026",
+            popularityScore = 980L,
+            docType = DocumentType.MAKALAH.name,
+            campusTemplate = IazMakalahHelper.TEMPLATE_ID,
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = IazMakalahHelper.DEFAULT_FONT,
+            fontSizePt = IazMakalahHelper.DEFAULT_FONT_SIZE_PT,
+            lineSpacing = IazMakalahHelper.DEFAULT_LINE_SPACING,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Cover Resmi · Kata Pengantar (Opsional) · Daftar Isi · BAB I Pendahuluan (1.1–1.4) · BAB II Pembahasan (2.1+) · BAB III Penutup (3.1–3.2) · Daftar Pustaka · Lampiran",
+            rulesSummary = "Mendukung pilihan Sitasi Dalam Teks (Bodynote APA 7) maupun Catatan Kaki (Footnote). Judul subbab tidak berulang otomatis.",
+            previewLines = "MAKALAH\n[JUDUL MAKALAH]\nLogo Resmi IAZ\n\nBAB I PENDAHULUAN\n1.1 Latar Belakang\n1.2 Rumusan Masalah\n1.3 Tujuan Penulisan\n1.4 Metode Penulisan\n\nBAB II PEMBAHASAN\n2.1 Subjudul Pertama\n\nBAB III PENUTUP\n3.1 Kesimpulan\n3.2 Saran",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_iaz_jurnal_bh",
+            name = "Jurnal Baitul Hikmah — Institut KH. Abu Zairi",
+            category = TemplateCategory.JURNAL.name,
+            description = "Template artikel jurnal resmi Baitul Hikmah (Institut KH. Abu Zairi) dengan abstrak dwibahasa (EN/ID), heading kapital standar, dan sitasi APA 7.",
+            creatorOrSource = "Redaksi Jurnal Baitul Hikmah",
+            institution = "Institut KH. Abuzairi, Bondowoso",
+            updatedLabel = "Desember 2026",
+            popularityScore = 910L,
+            docType = DocumentType.JURNAL.name,
+            campusTemplate = BaitulHikmahJournalHelper.TEMPLATE_ID,
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Book Antiqua",
+            fontSizePt = 11L,
+            lineSpacing = 1.15,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Judul & Afiliasi · Abstract & Abstrak · Pendahuluan · Metode Penelitian · Hasil dan Pembahasan · Kesimpulan · Daftar Pustaka",
+            rulesSummary = "Book Antiqua 11 pt, spasi 1.15, margin 2.5 cm merata, daftar pustaka otomatis disaring hanya dari referensi yang dikutip.",
+            previewLines = "JUDUL ARTIKEL\nPenulis, Afiliasi\nAbstract (English) & Abstrak (Indonesia)\n\nPENDAHULUAN\nMETODE PENELITIAN\nHASIL DAN PEMBAHASAN\nKESIMPULAN\nDAFTAR PUSTAKA",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_iches_proceeding",
+            name = IchesJournalHelper.DISPLAY_NAME,
+            category = TemplateCategory.ARTIKEL_ILMIAH.name,
+            description = "Format prosiding konferensi internasional ICHES dengan struktur dwibahasa A–D (Introduction, Research Method, Results & Discussion, Conclusion).",
+            creatorOrSource = "Komite Prosiding ICHES",
+            institution = "ICHES Conference",
+            updatedLabel = "November 2026",
+            popularityScore = 760L,
+            docType = DocumentType.JURNAL.name,
+            campusTemplate = IchesJournalHelper.TEMPLATE_ID,
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Cambria",
+            fontSizePt = 12L,
+            lineSpacing = 1.0,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Abstract & Abstrak · A. Pendahuluan/Introduction · B. Metode/Research Method · C. Hasil dan Pembahasan · D. Kesimpulan/Conclusion",
+            rulesSummary = "Cambria 12 pt, spasi tunggal 1.0, abstrak ringkas sesuai batas prosiding ICHES.",
+            previewLines = "TITLE / JUDUL ARTIKEL\nAbstract & Keywords\nA. PENDAHULUAN / INTRODUCTION\nB. METODE / RESEARCH METHOD\nC. HASIL DAN PEMBAHASAN\n  1. Hasil / Results\n  2. Pembahasan / Discussion\nD. KESIMPULAN / CONCLUSION",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_abdi_unisap",
+            name = AbdiUnisapJournalHelper.DISPLAY_NAME,
+            category = TemplateCategory.JURNAL.name,
+            description = "Template jurnal pengabdian kepada masyarakat ABDI UNISAP lengkap dengan bagian Ucapan Terima Kasih, Pernyataan AI, Kontribusi Penulis, Pendanaan, dan Konflik Kepentingan.",
+            creatorOrSource = "Redaksi ABDI UNISAP",
+            institution = "UNISAP",
+            updatedLabel = "November 2026",
+            popularityScore = 720L,
+            docType = DocumentType.JURNAL.name,
+            campusTemplate = AbdiUnisapJournalHelper.TEMPLATE_ID,
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Times New Roman",
+            fontSizePt = 11L,
+            lineSpacing = 1.15,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Abstrak · Pendahuluan · Metode Pelaksanaan · Hasil dan Pembahasan · Penutup · Ucapan Terima Kasih · Pernyataan (AI, Kontribusi, Pendanaan, Konflik)",
+            rulesSummary = "Times New Roman 11 pt, spasi 1.15, wajib memuat pernyataan etika publikasi lengkap.",
+            previewLines = "JUDUL PENGABDIAN\nAbstrak & Kata Kunci\nPendahuluan\nMetode Pelaksanaan\nHasil dan Pembahasan\nPenutup\nUcapan Terima Kasih\nPernyataan Penggunaan AI",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_makalah_sndikti",
+            name = "Makalah Akademik Standar (SN-Dikti)",
+            category = TemplateCategory.MAKALAH.name,
+            description = "Template makalah umum perguruan tinggi Indonesia dengan format margin 4-3-3-3 cm, font Times New Roman 12 pt, spasi 1.5, dan struktur BAB I–III.",
+            creatorOrSource = "Tim SkripsiKu (Standar SN-Dikti)",
+            institution = "Umum / Nasional",
+            updatedLabel = "Desember 2026",
+            popularityScore = 880L,
+            docType = DocumentType.MAKALAH.name,
+            campusTemplate = "SN-Dikti",
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Kata Pengantar · Daftar Isi · BAB I Pendahuluan · BAB II Pembahasan · BAB III Penutup · Daftar Pustaka",
+            rulesSummary = "Format umum tugas mata kuliah semua jurusan. Mendukung pilihan sitasi APA 7, IEEE, Chicago, atau Harvard.",
+            previewLines = "COVER MAKALAH\nKATA PENGANTAR\nDAFTAR ISI\nBAB I PENDAHULUAN\nBAB II PEMBAHASAN\nBAB III PENUTUP\nDAFTAR PUSTAKA",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_skripsi_sndikti",
+            name = "Skripsi Lengkap Standar SN-Dikti (4-3-3-3)",
+            category = TemplateCategory.SKRIPSI.name,
+            description = "Struktur skripsi lengkap mulai dari Abstrak, Kata Pengantar, hingga BAB V Penutup dengan format baku margin 4-3-3-3 cm.",
+            creatorOrSource = "Tim SkripsiKu (Standar SN-Dikti)",
+            institution = "Umum / Nasional",
+            updatedLabel = "Desember 2026",
+            popularityScore = 940L,
+            docType = DocumentType.SKRIPSI.name,
+            campusTemplate = "SN-Dikti",
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Abstrak · Kata Pengantar · BAB I Pendahuluan · BAB II Tinjauan Pustaka · BAB III Metodologi · BAB IV Hasil & Pembahasan · BAB V Penutup",
+            rulesSummary = "Target minimum 12.000 kata dengan kerangka teori, penelitian terdahulu, dan metodologi lengkap.",
+            previewLines = "HALAMAN JUDUL SKRIPSI\nABSTRAK\nBAB I PENDAHULUAN\nBAB II TINJAUAN PUSTAKA\nBAB III METODOLOGI PENELITIAN\nBAB IV HASIL DAN PEMBAHASAN\nBAB V PENUTUP",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_skripsi_ui",
+            name = "Skripsi Format Universitas Indonesia (4-4-3-3)",
+            category = TemplateCategory.SKRIPSI.name,
+            description = "Preset margin kiri-atas 4 cm dan kanan-bawah 3 cm dengan spasi 1.5 sesuai gaya penulisan tugas akhir UI.",
+            creatorOrSource = "Referensi Pedoman Kampus",
+            institution = "Universitas Indonesia",
+            updatedLabel = "Oktober 2026",
+            popularityScore = 690L,
+            docType = DocumentType.SKRIPSI.name,
+            campusTemplate = "UI",
+            marginTopCm = 4.0,
+            marginLeftCm = 4.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Abstrak · Kata Pengantar · BAB I–V lengkap",
+            rulesSummary = "Margin 4-4-3-3 cm, Times New Roman 12 pt, spasi 1.5, sitasi APA 7.",
+            previewLines = "TUGAS AKHIR / SKRIPSI\nMargin: Atas 4cm, Kiri 4cm, Kanan 3cm, Bawah 3cm\nBAB I–V Lengkap",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_skripsi_ugm",
+            name = "Skripsi Format UGM (Spasi Ganda 2.0)",
+            category = TemplateCategory.SKRIPSI.name,
+            description = "Preset penulisan skripsi dengan margin 4-4-3-3 cm dan spasi ganda 2.0 sesuai tradisi akademik Universitas Gadjah Mada.",
+            creatorOrSource = "Referensi Pedoman Kampus",
+            institution = "Universitas Gadjah Mada",
+            updatedLabel = "Oktober 2026",
+            popularityScore = 670L,
+            docType = DocumentType.SKRIPSI.name,
+            campusTemplate = "UGM",
+            marginTopCm = 4.0,
+            marginLeftCm = 4.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 2.0,
+            citationStyle = CitationStyle.HARVARD.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Abstrak · Kata Pengantar · BAB I–V lengkap",
+            rulesSummary = "Margin 4-4-3-3 cm, Times New Roman 12 pt, spasi 2.0, sitasi Harvard.",
+            previewLines = "SKRIPSI\nFormat UGM (Spasi 2.0, Harvard)\nBAB I–V Lengkap",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_proposal_penelitian",
+            name = "Proposal Penelitian (BAB I–III)",
+            category = TemplateCategory.PROPOSAL_PENELITIAN.name,
+            description = "Template khusus seminar proposal penelitian kuantitatif maupun kualitatif meliputi Pendahuluan, Tinjauan Pustaka, dan Metode Penelitian.",
+            creatorOrSource = "Tim SkripsiKu",
+            institution = "Umum / Nasional",
+            updatedLabel = "Desember 2026",
+            popularityScore = 820L,
+            docType = DocumentType.MAKALAH.name,
+            campusTemplate = "SN-Dikti",
+            marginTopCm = 4.0,
+            marginLeftCm = 4.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Cover Proposal · Kata Pengantar · BAB I Pendahuluan · BAB II Tinjauan Pustaka · BAB III Metode Penelitian · Daftar Pustaka",
+            rulesSummary = "Cocok untuk persiapan seminar proposal (sempro) sebelum pengambilan data lapangan.",
+            previewLines = "PROPOSAL PENELITIAN\nBAB I PENDAHULUAN\nBAB II TINJAUAN PUSTAKA\nBAB III METODE PENELITIAN\nDAFTAR PUSTAKA",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_artikel_imrad",
+            name = "Artikel Ilmiah Standar IMRaD (2 Kolom)",
+            category = TemplateCategory.ARTIKEL_ILMIAH.name,
+            description = "Format artikel ilmiah dua kolom berbasis struktur IMRaD (Introduction, Methods, Results, and Discussion) siap kirim ke seminar atau jurnal nasional.",
+            creatorOrSource = "Tim SkripsiKu",
+            institution = "Umum / Nasional",
+            updatedLabel = "November 2026",
+            popularityScore = 640L,
+            docType = DocumentType.JURNAL.name,
+            campusTemplate = "SN-Dikti",
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Times New Roman",
+            fontSizePt = 11L,
+            lineSpacing = 1.15,
+            citationStyle = CitationStyle.IEEE.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 2L,
+            sectionsSummary = "Abstrak · Pendahuluan · Metode · Hasil dan Pembahasan · Kesimpulan · Referensi IEEE",
+            rulesSummary = "Tata letak 2 kolom ringkas, cocok untuk artikel teknik, sains, dan prosiding.",
+            previewLines = "JUDUL ARTIKEL ILMIAH\n[2 Kolom — IMRaD]\n1. Pendahuluan\n2. Metode\n3. Hasil & Pembahasan\n4. Kesimpulan",
+            isBuiltin = true,
+            isPublished = true
+        ),
+        LibraryTemplateItem(
+            id = "builtin_lainnya_resensi",
+            name = "Laporan Studi Kasus / Esai Kritis",
+            category = TemplateCategory.LAINNYA.name,
+            description = "Format ringkas untuk laporan praktikum, tugas studi kasus, review buku, atau esai kritis perkuliahan.",
+            creatorOrSource = "Tim SkripsiKu",
+            institution = "Umum / Nasional",
+            updatedLabel = "November 2026",
+            popularityScore = 510L,
+            docType = DocumentType.MAKALAH.name,
+            campusTemplate = "SN-Dikti",
+            marginTopCm = 3.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.FOOTNOTE.name,
+            journalColumns = 1L,
+            sectionsSummary = "Identitas & Judul · Pendahuluan · Analisis / Pembahasan · Penutup · Referensi",
+            rulesSummary = "Default menggunakan Catatan Kaki (Footnote) dengan margin rapi 3 cm merata.",
+            previewLines = "LAPORAN STUDI KASUS / ESAI\n1. Pendahuluan\n2. Pembahasan & Analisis\n3. Kesimpulan & Refleksi",
+            isBuiltin = true,
+            isPublished = true
+        )
+    )
+}
+
+enum class ReportSubmissionType(val label: String) {
+    USULAN_TEMPLATE("Usulkan Template Baru"),
+    LAPORAN_MASALAH("Laporkan Masalah Template")
+}
+
+enum class ReportProblemType(val label: String) {
+    FORMAT_TIDAK_SESUAI("Format tidak sesuai"),
+    FILE_RUSAK("File rusak"),
+    TIDAK_DAPAT_DIGUNAKAN("Template tidak dapat digunakan"),
+    INFORMASI_SALAH("Informasi template salah"),
+    TIDAK_BERLAKU("Template sudah tidak berlaku"),
+    LAINNYA("Masalah lainnya")
+}
+
+enum class ReportStatus(val label: String) {
+    MENUNGGU("Menunggu pemeriksaan"),
+    DIPERIKSA("Sedang diperiksa"),
+    DISETUJUI("Disetujui"),
+    DITOLAK("Ditolak"),
+    PERLU_REVISI("Perlu revisi")
+}
+
+@Keep
+@IgnoreExtraProperties
+data class TemplateReportItem(
+    @DocumentId val id: String = "",
+    val submissionType: String = ReportSubmissionType.USULAN_TEMPLATE.name,
+    val targetTemplateId: String = "",
+    val targetTemplateName: String = "",
+    val templateName: String = "",
+    val institution: String = "",
+    val category: String = TemplateCategory.MAKALAH.name,
+    val description: String = "",
+    val reasonOrDetail: String = "",
+    val problemType: String = ReportProblemType.FORMAT_TIDAK_SESUAI.name,
+    val attachmentName: String = "",
+    val attachmentUrl: String = "",
+    val attachmentStoragePath: String = "",
+    val attachmentMime: String = "",
+    val screenshotName: String = "",
+    val screenshotUrl: String = "",
+    val screenshotStoragePath: String = "",
+    val status: String = ReportStatus.MENUNGGU.name,
+    val adminNote: String = "",
+    val aiHint: String = "",
+    val publishedTemplateId: String = "",
+    val submittedByUid: String = "",
+    val submittedByEmail: String = "",
+    val submittedByName: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedSubmissionType: ReportSubmissionType
+        get() = ReportSubmissionType.entries.firstOrNull { it.name == submissionType } ?: ReportSubmissionType.USULAN_TEMPLATE
+
+    val parsedCategory: TemplateCategory
+        get() = TemplateCategory.entries.firstOrNull { it.name == category } ?: TemplateCategory.LAINNYA
+
+    val parsedProblemType: ReportProblemType
+        get() = ReportProblemType.entries.firstOrNull { it.name == problemType } ?: ReportProblemType.LAINNYA
+
+    val parsedStatus: ReportStatus
+        get() = ReportStatus.entries.firstOrNull { it.name == status } ?: ReportStatus.MENUNGGU
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AiChatConversation(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "Percakapan Baru",
+    val lastMessagePreview: String = "",
+    val messageCount: Long = 0L,
+    val pinnedContextLabel: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class AiChatSource(
+    val title: String = "",
+    val url: String = "",
+    val snippet: String = ""
+) {
+    companion object {
+        fun encodeList(list: List<AiChatSource>): String {
+            if (list.isEmpty()) return ""
+            val arr = JSONArray()
+            list.take(10).forEach { s ->
+                arr.put(
+                    JSONObject().apply {
+                        put("title", s.title.take(200))
+                        put("url", s.url.take(500))
+                        put("snippet", s.snippet.take(400))
+                    }
+                )
+            }
+            return arr.toString().take(8000)
+        }
+
+        fun decodeList(raw: String): List<AiChatSource> {
+            if (raw.isBlank()) return emptyList()
+            return runCatching {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val url = obj.optString("url")
+                        val title = obj.optString("title")
+                        if (url.isNotBlank() || title.isNotBlank()) {
+                            add(
+                                AiChatSource(
+                                    title = title.ifBlank { url },
+                                    url = url,
+                                    snippet = obj.optString("snippet")
+                                )
+                            )
+                        }
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class AiChatMessage(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val conversationId: String = "",
+    val role: String = "user",
+    val text: String = "",
+    val attachmentSummary: String = "",
+    val sourcesJson: String = "",
+    val orderIndex: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val parsedSources: List<AiChatSource>
+        get() = AiChatSource.decodeList(sourcesJson)
+}
+
+data class PendingAiAttachment(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val isImage: Boolean,
+    val extractedText: String = "",
+    val bytes: ByteArray? = null
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PendingAiAttachment) return false
+        return id == other.id
+    }
+
+    override fun hashCode(): Int = id.hashCode()
+}

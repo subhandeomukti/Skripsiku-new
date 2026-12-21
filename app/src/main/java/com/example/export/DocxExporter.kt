@@ -443,14 +443,20 @@ object DocxExporter {
             bodySections.forEach { sec ->
                 if (sec.chapterGroup.isNotBlank() && sec.chapterGroup != lastChapter) {
                     if (lastChapter.isNotBlank()) sb.appendLine(pageBreakPara())
-                    sb.appendLine(centeredPara(sec.chapterGroup.uppercase(), true, halfPt + 2, font, 160))
+                    sb.appendLine(centeredPara(IazMakalahHelper.normalizeChapterGroupTitle(sec.chapterGroup), true, halfPt + 2, font, 160))
                     lastChapter = sec.chapterGroup
                 }
+                val titleClean = sec.sectionTitle.trimEnd('.')
                 sb.appendLine(
-                    if (isMakalah) makalahSubheadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font)
-                    else leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font)
+                    if (isMakalah) makalahSubheadingPara(titleClean, halfPt, font)
+                    else leftBoldHeadingPara(titleClean, halfPt, font)
                 )
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
+                val strippedContent = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+                val blocks = AcademicTextFormatter.filterOutDuplicateHeading(
+                    titleClean,
+                    AcademicTextFormatter.parseBlocks(strippedContent)
+                )
+                blocks.forEach { block ->
                     when (block) {
                         is AcademicBlock.Subheading -> sb.appendLine(
                             if (isMakalah) makalahSubheadingPara(block.text.trimEnd('.'), halfPt, font)
@@ -461,10 +467,23 @@ object DocxExporter {
                             else hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal)
                         )
                         is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
-                        is AcademicBlock.Paragraph -> sb.appendLine(
-                            if (isMakalah) makalahSubBodyPara(block.text, halfPt, font, lineVal)
-                            else bodyPara(block.text, halfPt, font, lineVal)
-                        )
+                        is AcademicBlock.Paragraph -> {
+                            val t = block.text.trim()
+                            if (isMakalah && (t.startsWith("---") || t.startsWith("–—") || t == "___")) {
+                                sb.appendLine(
+                                    """<w:p><w:pPr><w:spacing w:before="140" w:after="60"/><w:ind w:left="454"/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="64748B"/></w:pBdr></w:pPr><w:r><w:t></w:t></w:r></w:p>"""
+                                )
+                            } else if (isMakalah && t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
+                                sb.appendLine(
+                                    """<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:line="240" w:lineRule="auto" w:after="40"/><w:ind w:left="694" w:hanging="240"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${escapeXml(font)}" w:hAnsi="${escapeXml(font)}"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">${escapeXml(t)}</w:t></w:r></w:p>"""
+                                )
+                            } else {
+                                sb.appendLine(
+                                    if (isMakalah) makalahSubBodyPara(block.text, halfPt, font, lineVal)
+                                    else bodyPara(block.text, halfPt, font, lineVal)
+                                )
+                            }
+                        }
                     }
                 }
             }

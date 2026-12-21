@@ -76,6 +76,7 @@ import com.example.R
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.CitationMode
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
@@ -109,7 +110,8 @@ fun ElicitAutoWriterScreen(
         campusName: String,
         reviewFirst: Boolean,
         journalTemplateId: String,
-        includeKataPengantar: Boolean
+        includeKataPengantar: Boolean,
+        citationMode: CitationMode
     ) -> Unit,
     onToggleSelectRef: (String) -> Unit,
     onProceedSelectedRefs: (campusName: String) -> Unit,
@@ -169,6 +171,7 @@ fun ElicitAutoWriterScreen(
     }
     var reviewFirst by remember { mutableStateOf(false) }
     var includeKataPengantar by remember { mutableStateOf(true) }
+    var citationMode by remember { mutableStateOf(CitationMode.IN_TEXT) }
 
     val isIazMakalahSelected = docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
     val isAbdiSelected = docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
@@ -567,6 +570,35 @@ fun ElicitAutoWriterScreen(
                                 )
                             }
                         }
+                        if (docType == DocumentType.MAKALAH) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = citationMode == CitationMode.IN_TEXT,
+                                    onClick = { citationMode = CitationMode.IN_TEXT },
+                                    colors = chipColors,
+                                    label = { Text("Sitasi Dalam Teks (Bodynote)", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_mode_intext")
+                                )
+                                FilterChip(
+                                    selected = citationMode == CitationMode.FOOTNOTE,
+                                    onClick = { citationMode = CitationMode.FOOTNOTE },
+                                    colors = chipColors,
+                                    label = { Text("Catatan Kaki (Footnote)", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_mode_footnote")
+                                )
+                                FilterChip(
+                                    selected = includeKataPengantar,
+                                    onClick = { includeKataPengantar = !includeKataPengantar },
+                                    colors = chipColors,
+                                    label = { Text("Kata Pengantar (Opsional)", maxLines = 1) },
+                                    modifier = Modifier.testTag("elicit_toggle_kp")
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -582,7 +614,7 @@ fun ElicitAutoWriterScreen(
                                     .fillMaxWidth()
                                     .clickable {
                                         promptInput = sample
-                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId, includeKataPengantar)
+                                        onSendPrompt(sample, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode)
                                     }
                             ) {
                                 Row(
@@ -1019,7 +1051,7 @@ fun ElicitAutoWriterScreen(
                             val clean = promptInput.trim()
                             if (clean.length >= 4) {
                                 promptInput = ""
-                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId, includeKataPengantar)
+                                onSendPrompt(clean, docType, citationStyle, sourceFilter, refCount, effectiveCampus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode)
                             }
                         },
                         enabled = promptInput.trim().length >= 4,

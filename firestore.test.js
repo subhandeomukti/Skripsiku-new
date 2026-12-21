@@ -304,7 +304,7 @@ test("documents, sections & references: createDocumentWithSections (with include
     userId: USER_UID,
     docId,
     orderIndex: 2,
-    chapterGroup: "BAB II TEKS UTAMA / PEMBAHASAN",
+    chapterGroup: "BAB II PEMBAHASAN",
     sectionTitle: "2.1 Peran Prinsip Ekonomi Syariah",
     content: "",
     wordCount: 0,
@@ -322,6 +322,191 @@ test("documents, sections & references: createDocumentWithSections (with include
       docType: "MAKALAH",
       title: "Ghost",
       ghostField: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+
+test("library_templates: students can only read published templates and cannot publish", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  const tplPayload = {
+    name: "Template Makalah Kampus Test",
+    category: "MAKALAH",
+    description: "Template makalah resmi kampus.",
+    creatorOrSource: "Mahasiswa",
+    institution: "Institut Test",
+    updatedLabel: "Desember 2026",
+    popularityScore: 10,
+    docType: "MAKALAH",
+    campusTemplate: "SN-Dikti",
+    marginTopCm: 4.0,
+    marginLeftCm: 3.0,
+    marginRightCm: 3.0,
+    marginBottomCm: 3.0,
+    fontName: "Times New Roman",
+    fontSizePt: 12,
+    lineSpacing: 1.5,
+    citationStyle: "APA7",
+    citationMode: "IN_TEXT",
+    journalColumns: 1,
+    sectionsSummary: "BAB I-III",
+    rulesSummary: "Standar kampus",
+    previewLines: "COVER\nBAB I",
+    fileUrl: "",
+    storagePath: "",
+    isBuiltin: false,
+    isPublished: true,
+    submittedByUid: USER_UID,
+    submittedByEmail: USER_EMAIL,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Student and unauth cannot publish
+  await assertFails(studentDb.collection("library_templates").doc("tpl_1").set(tplPayload));
+  await assertFails(unauthDb.collection("library_templates").doc("tpl_1").set(tplPayload));
+
+  // Admin can publish
+  await assertSucceeds(ownerDb.collection("library_templates").doc("tpl_1").set(tplPayload));
+
+  // Student can read published template, cannot delete
+  await assertSucceeds(studentDb.collection("library_templates").doc("tpl_1").get());
+  await assertFails(studentDb.collection("library_templates").doc("tpl_1").delete());
+
+  // Unpublished draft visible only to admin
+  await assertSucceeds(
+    ownerDb.collection("library_templates").doc("tpl_draft").set({ ...tplPayload, isPublished: false })
+  );
+  await assertFails(studentDb.collection("library_templates").doc("tpl_draft").get());
+  await assertSucceeds(ownerDb.collection("library_templates").doc("tpl_draft").get());
+});
+
+test("template_reports: student submits as MENUNGGU, cannot self-approve, admin moderates, owner revises PERLU_REVISI", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const otherDb = testEnv.authenticatedContext("bob_uid_9", { email: "bob@gmail.com", email_verified: true }).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  const reportPayload = {
+    submissionType: "USULAN_TEMPLATE",
+    targetTemplateId: "",
+    targetTemplateName: "",
+    templateName: "Makalah Fakultas Tarbiyah",
+    institution: "Institut KH. Abu Zairi",
+    category: "MAKALAH",
+    description: "Template makalah wajib fakultas.",
+    reasonOrDetail: "Belum tersedia di perpustakaan.",
+    problemType: "FORMAT_TIDAK_SESUAI",
+    attachmentName: "template.docx",
+    attachmentUrl: "",
+    attachmentStoragePath: "",
+    attachmentMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    screenshotName: "",
+    screenshotUrl: "",
+    screenshotStoragePath: "",
+    status: "MENUNGGU",
+    adminNote: "",
+    aiHint: "",
+    publishedTemplateId: "",
+    submittedByUid: USER_UID,
+    submittedByEmail: USER_EMAIL,
+    submittedByName: "Alice",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Cannot self-approve on create
+  await assertFails(
+    studentDb.collection("template_reports").doc("rep_bad").set({ ...reportPayload, status: "DISETUJUI" })
+  );
+
+  // Valid create by student
+  await assertSucceeds(studentDb.collection("template_reports").doc("rep_1").set(reportPayload));
+
+  // Cross-user cannot read
+  await assertFails(otherDb.collection("template_reports").doc("rep_1").get());
+
+  // Student can read own, admin can read all
+  await assertSucceeds(studentDb.collection("template_reports").doc("rep_1").get());
+  await assertSucceeds(ownerDb.collection("template_reports").doc("rep_1").get());
+
+  // Student cannot change status to DISETUJUI
+  await assertFails(
+    studentDb.collection("template_reports").doc("rep_1").update({
+      status: "DISETUJUI",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Admin requests revision
+  await assertSucceeds(
+    ownerDb.collection("template_reports").doc("rep_1").update({
+      status: "PERLU_REVISI",
+      adminNote: "Mohon lengkapi deskripsi margin.",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Student resubmits PERLU_REVISI -> MENUNGGU without altering adminNote
+  await assertSucceeds(
+    studentDb.collection("template_reports").doc("rep_1").update({
+      description: "Margin 4-3-3-3 cm, TNR 12pt, spasi 1.5.",
+      status: "MENUNGGU",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("ai_chats: strictly isolated per authenticated owner", async () => {
+  const aliceDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const bobDb = testEnv.authenticatedContext("bob_uid_9", { email: "bob@gmail.com", email_verified: true }).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  const chatRef = aliceDb.collection("users").doc(USER_UID).collection("ai_chats").doc("chat_1");
+  await assertSucceeds(
+    chatRef.set({
+      userId: USER_UID,
+      title: "Diskusi Skripsi Ekonomi Syariah",
+      lastMessagePreview: "Halo AI...",
+      messageCount: 1,
+      pinnedContextLabel: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const msgRef = chatRef.collection("messages").doc("msg_1");
+  await assertSucceeds(
+    msgRef.set({
+      userId: USER_UID,
+      conversationId: "chat_1",
+      role: "user",
+      text: "Jelaskan rumusan masalah yang baik.",
+      attachmentSummary: "",
+      sourcesJson: "",
+      orderIndex: 0,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob cannot read or write Alice's chat or messages
+  await assertFails(bobDb.collection("users").doc(USER_UID).collection("ai_chats").doc("chat_1").get());
+  await assertFails(bobDb.collection("users").doc(USER_UID).collection("ai_chats").doc("chat_1").collection("messages").doc("msg_1").get());
+  await assertFails(
+    bobDb.collection("users").doc(USER_UID).collection("ai_chats").doc("chat_1").collection("messages").doc("msg_2").set({
+      userId: "bob_uid_9",
+      conversationId: "chat_1",
+      role: "user",
+      text: "Injected",
+      attachmentSummary: "",
+      sourcesJson: "",
+      orderIndex: 1,
       createdAt: ts,
       updatedAt: ts,
     })
