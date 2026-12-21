@@ -14,6 +14,7 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
@@ -429,8 +430,16 @@ object PdfExporter {
                     color = Color.parseColor("#64748B")
                     strokeWidth = 0.8f
                 }
-                blocks.forEach { b ->
-                    when (b) {
+                val figCapPaint = Paint(bodyPaint).apply {
+                    textSize = (bodyPaint.textSize - 0.5f).coerceAtLeast(10f)
+                    typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                }
+                val figSrcPaint = Paint(bodyItalicPaint).apply {
+                    textSize = (bodyPaint.textSize - 1.5f).coerceAtLeast(9.5f)
+                }
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val b = blocks[bi]) {
                         is AcademicBlock.Subheading -> if (isMakalah) drawSubheading(b.text.trimEnd('.')) else drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
                         is AcademicBlock.ListItem -> if (isMakalah) {
                             drawWrapped("${b.marker} ${b.text}", bodyPaint, indent = subOffset, hangingIndent = subOffset + 16f, extraAfter = 4f)
@@ -439,6 +448,27 @@ object PdfExporter {
                         }
                         is AcademicBlock.Table -> drawAcademicTable(b)
                         is AcademicBlock.Paragraph -> {
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                val figLeft = if (isMakalah) marginL + subOffset else marginL
+                                val figAvail = if (isMakalah) maxW - subOffset else maxW
+                                val (nextCanvas, nextY) = FigureDiagramRenderer.drawPdfFigure(
+                                    entry = consumedFig.entry,
+                                    sourceLine = consumedFig.sourceLine,
+                                    leftX = figLeft,
+                                    availW = figAvail,
+                                    currentY = y,
+                                    pageBottom = PAGE_H - marginB,
+                                    captionPaint = figCapPaint,
+                                    sourcePaint = figSrcPaint,
+                                    startNewPage = { newPage(); canvas to y },
+                                    currentCanvas = canvas
+                                )
+                                canvas = nextCanvas
+                                y = nextY
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
                             val t = b.text.trim()
                             if (isMakalah && (t.startsWith("---") || t.startsWith("–—") || t == "___")) {
                                 if (y + 18f > PAGE_H - marginB) newPage()
@@ -454,19 +484,51 @@ object PdfExporter {
                             }
                         }
                     }
+                    bi++
                 }
                 y += 8f
             }
         } else {
+            val figCapPaint = Paint(bodyPaint).apply {
+                textSize = (bodyPaint.textSize - 0.5f).coerceAtLeast(10f)
+                typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            }
+            val figSrcPaint = Paint(bodyItalicPaint).apply {
+                textSize = (bodyPaint.textSize - 1.5f).coerceAtLeast(9.5f)
+            }
             sections.forEach { sec ->
                 drawWrapped(sec.sectionTitle.trimEnd('.'), headingPaint, indent = 0f, extraAfter = 6f)
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                    when (b) {
+                val blocks = AcademicTextFormatter.parseBlocks(sec.content)
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val b = blocks[bi]) {
                         is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
                         is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
                         is AcademicBlock.Table -> drawAcademicTable(b)
-                        is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                        is AcademicBlock.Paragraph -> {
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                val (nextCanvas, nextY) = FigureDiagramRenderer.drawPdfFigure(
+                                    entry = consumedFig.entry,
+                                    sourceLine = consumedFig.sourceLine,
+                                    leftX = marginL,
+                                    availW = maxW,
+                                    currentY = y,
+                                    pageBottom = PAGE_H - marginB,
+                                    captionPaint = figCapPaint,
+                                    sourcePaint = figSrcPaint,
+                                    startNewPage = { newPage(); canvas to y },
+                                    currentCanvas = canvas
+                                )
+                                canvas = nextCanvas
+                                y = nextY
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
+                            drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                        }
                     }
+                    bi++
                 }
                 y += 8f
             }

@@ -61,12 +61,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.LaunchedEffect
 import com.example.data.ai.TemplateCopyResult
 import com.example.data.model.LibraryTemplateItem
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentCobaltSoft
+import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.CoralInk
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.GlassDarkPanel
+import com.example.ui.theme.HairlineBorder
+import com.example.ui.theme.HairlineBorderStrong
 import com.example.ui.theme.InkDarkTeal
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.InkTertiary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
+import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.SuccessGreenSoft
+import com.example.ui.theme.SurfacePureWhite
+import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 
@@ -103,16 +122,34 @@ fun TemplateCopyPanel(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onPickArticleFile(uri) }
 
+    val listState = rememberLazyListState()
     val hasTemplate = state.templateBundle != null || state.selectedLibraryTemplate != null
     val hasArticle = state.articleBundle != null || state.pastedArticleText.trim().isNotBlank()
     val templateLabel = state.templateBundle?.displayName
         ?: state.selectedLibraryTemplate?.name.orEmpty()
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LaunchedEffect(state.result) {
+        if (state.result != null) {
+            val targetIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            listState.animateScrollToItem(targetIdx)
+        }
+    }
+
+    val quickCommands = listOf(
+        "Salin artikel ini ke template laporan menggunakan bahasa pelaporan",
+        "Rapikan artikel sesuai template dengan bahasa akademik EYD V",
+        "Salin & sesuaikan struktur bab serta pertahankan sitasi APA 7"
+    )
+
+    Column(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         item {
             Surface(
                 color = com.example.ui.theme.SurfacePureWhite,
@@ -279,38 +316,20 @@ fun TemplateCopyPanel(
                     onValueChange = onPastedArticleChange,
                     label = { Text("Atau tempel teks artikel di sini (opsional)") },
                     minLines = 3,
-                    maxLines = 7,
+                    maxLines = 6,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = com.example.ui.theme.ObsidianBlack,
-                        unfocusedBorderColor = com.example.ui.theme.HairlineBorderStrong,
-                        focusedTextColor = com.example.ui.theme.InkPrimary,
-                        unfocusedTextColor = com.example.ui.theme.InkPrimary,
-                        focusedLabelColor = com.example.ui.theme.ObsidianBlack,
-                        unfocusedLabelColor = com.example.ui.theme.InkSecondary,
-                        cursorColor = com.example.ui.theme.ObsidianBlack
+                        focusedBorderColor = ObsidianBlack,
+                        unfocusedBorderColor = HairlineBorderStrong,
+                        focusedTextColor = InkPrimary,
+                        unfocusedTextColor = InkPrimary,
+                        focusedLabelColor = ObsidianBlack,
+                        unfocusedLabelColor = InkSecondary,
+                        cursorColor = ObsidianBlack
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("template_copy_paste_input")
-                )
-
-                OutlinedTextField(
-                    value = state.extraInstructions,
-                    onValueChange = onExtraInstructionsChange,
-                    label = { Text("Catatan tambahan (opsional, mis. pertahankan sitasi APA 7)") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = com.example.ui.theme.ObsidianBlack,
-                        unfocusedBorderColor = com.example.ui.theme.HairlineBorderStrong,
-                        focusedTextColor = com.example.ui.theme.InkPrimary,
-                        unfocusedTextColor = com.example.ui.theme.InkPrimary,
-                        focusedLabelColor = com.example.ui.theme.ObsidianBlack,
-                        unfocusedLabelColor = com.example.ui.theme.InkSecondary,
-                        cursorColor = com.example.ui.theme.ObsidianBlack
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
@@ -321,7 +340,7 @@ fun TemplateCopyPanel(
                 Surface(
                     color = Color(0xFFFEE2E2),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, com.example.ui.theme.CoralAlert.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -329,42 +348,9 @@ fun TemplateCopyPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = com.example.ui.theme.CoralInk, modifier = Modifier.size(18.dp))
-                        Text(err, style = MaterialTheme.typography.bodySmall, color = com.example.ui.theme.CoralInk)
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CoralInk, modifier = Modifier.size(18.dp))
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = CoralInk)
                     }
-                }
-            }
-        }
-
-        // Tombol Proses Utama
-        item {
-            Button(
-                onClick = onRunTemplateCopy,
-                enabled = hasTemplate && hasArticle && !state.isProcessing,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = com.example.ui.theme.ObsidianBlack,
-                    contentColor = Color.White,
-                    disabledContainerColor = com.example.ui.theme.HairlineBorder,
-                    disabledContentColor = com.example.ui.theme.InkSecondary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("template_copy_run_button")
-            ) {
-                if (state.isProcessing) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text("Sedang menyalin & merapikan ke template...", fontWeight = FontWeight.Bold)
-                } else {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Salin & Rapikan ke Template", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -508,6 +494,144 @@ fun TemplateCopyPanel(
                     }
                 }
             }
+        }
+        }
+
+        // Fixed Bottom AI Command Composer Bar (ketik perintah langsung setelah upload template & artikel)
+        Surface(
+            color = SurfacePureWhite,
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, HairlineBorder),
+            shadowElevation = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ReadinessTag(label = if (hasTemplate) "Template ✓" else "1. Pilih Template", ready = hasTemplate)
+                    ReadinessTag(label = if (hasArticle) "Artikel ✓" else "2. Isi Artikel", ready = hasArticle)
+                    quickCommands.forEach { suggestion ->
+                        Surface(
+                            color = PillSurfaceNeutral,
+                            shape = CircleShape,
+                            onClick = { onExtraInstructionsChange(suggestion) }
+                        ) {
+                            Text(
+                                text = when {
+                                    suggestion.contains("pelaporan", ignoreCase = true) -> "Bahasa pelaporan"
+                                    suggestion.contains("EYD V", ignoreCase = true) -> "Akademik EYD V"
+                                    else -> "Sesuai APA 7"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = state.extraInstructions,
+                        onValueChange = onExtraInstructionsChange,
+                        enabled = !state.isProcessing,
+                        placeholder = {
+                            Text(
+                                text = "Ketik perintah (cth: Salin artikel ke template pakai bahasa pelaporan)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(20.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = SurfaceSubtle,
+                            unfocusedContainerColor = SurfaceSubtle,
+                            focusedBorderColor = ObsidianBlack,
+                            unfocusedBorderColor = HairlineBorder,
+                            focusedTextColor = InkPrimary,
+                            unfocusedTextColor = InkPrimary,
+                            cursorColor = ObsidianBlack
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("template_copy_prompt_input")
+                    )
+
+                    val canSubmit = hasTemplate && hasArticle && !state.isProcessing
+                    IconButton(
+                        onClick = onRunTemplateCopy,
+                        enabled = canSubmit,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(
+                                if (canSubmit || state.isProcessing) ObsidianBlack else PillSurfaceNeutral,
+                                CircleShape
+                            )
+                            .testTag("template_copy_run_button")
+                    ) {
+                        if (state.isProcessing) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.ArrowUpward,
+                                contentDescription = "Salin artikel sesuai perintah",
+                                tint = if (canSubmit) Color.White else InkTertiary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadinessTag(label: String, ready: Boolean) {
+    Surface(
+        color = if (ready) SuccessGreenSoft else PillSurfaceNeutral,
+        shape = CircleShape
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (ready) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color(0xFF166534),
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (ready) Color(0xFF166534) else InkSecondary,
+                maxLines = 1
+            )
         }
     }
 }

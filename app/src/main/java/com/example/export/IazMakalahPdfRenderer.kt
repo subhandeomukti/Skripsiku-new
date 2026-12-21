@@ -544,12 +544,39 @@ object IazMakalahPdfRenderer {
                 val strippedContent = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
                 val rawBlocks = AcademicTextFormatter.parseBlocks(strippedContent)
                 val blocks = AcademicTextFormatter.filterOutDuplicateHeading(titleClean, rawBlocks)
-                blocks.forEach { b ->
-                    when (b) {
+                val figCapPaint = Paint(bodyPaint).apply {
+                    textSize = 10.5f
+                    typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                }
+                val figSrcPaint = Paint(bodyItalicPaint).apply {
+                    textSize = 9.5f
+                }
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val b = blocks[bi]) {
                         is AcademicBlock.Subheading -> drawSubheading(b.text.trimEnd('.'))
                         is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, firstIndent = subOffset, hangingIndent = subOffset + 18f, extraAfter = 4f)
                         is AcademicBlock.Table -> drawTable(b)
                         is AcademicBlock.Paragraph -> {
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                val (nextCanvas, nextY) = FigureDiagramRenderer.drawPdfFigure(
+                                    entry = consumedFig.entry,
+                                    sourceLine = consumedFig.sourceLine,
+                                    leftX = marginL + subOffset,
+                                    availW = maxW - subOffset,
+                                    currentY = y,
+                                    pageBottom = PAGE_H - marginB,
+                                    captionPaint = figCapPaint,
+                                    sourcePaint = figSrcPaint,
+                                    startNewPage = { newPage(); canvas to y },
+                                    currentCanvas = canvas
+                                )
+                                canvas = nextCanvas
+                                y = nextY
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
                             val t = b.text.trim()
                             if (t.startsWith("---") || t.startsWith("–—") || t == "___") {
                                 if (y + 18f > PAGE_H - marginB) newPage()
@@ -563,6 +590,7 @@ object IazMakalahPdfRenderer {
                             }
                         }
                     }
+                    bi++
                 }
                 y += 6f
             }
@@ -591,14 +619,43 @@ object IazMakalahPdfRenderer {
             computedPages["LAMPIRAN"] = pageNum
             canvas.drawText("LAMPIRAN", PAGE_W / 2f, y, chapterPaint)
             y += 26f
+            val lampFigCapPaint = Paint(bodyPaint).apply {
+                textSize = 10.5f
+                typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            }
+            val lampFigSrcPaint = Paint(bodyItalicPaint).apply { textSize = 9.5f }
             lampiranSections.forEach { sec ->
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
-                    when (b) {
+                val lBlocks = AcademicTextFormatter.parseBlocks(sec.content)
+                var li = 0
+                while (li < lBlocks.size) {
+                    when (val b = lBlocks[li]) {
                         is AcademicBlock.Subheading -> drawJustifiedOrLeft(b.text, headingPaint, justify = false, extraAfter = 4f)
                         is AcademicBlock.ListItem -> drawJustifiedOrLeft("${b.marker} ${b.text}", bodyPaint, hangingIndent = 18f, extraAfter = 4f)
                         is AcademicBlock.Table -> drawTable(b)
-                        is AcademicBlock.Paragraph -> drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = 0f, extraAfter = 7f)
+                        is AcademicBlock.Paragraph -> {
+                            val consumedFig = FigureHelper.consumeFigureBlock(lBlocks, li)
+                            if (consumedFig != null) {
+                                val (nextCanvas, nextY) = FigureDiagramRenderer.drawPdfFigure(
+                                    entry = consumedFig.entry,
+                                    sourceLine = consumedFig.sourceLine,
+                                    leftX = marginL,
+                                    availW = maxW,
+                                    currentY = y,
+                                    pageBottom = PAGE_H - marginB,
+                                    captionPaint = lampFigCapPaint,
+                                    sourcePaint = lampFigSrcPaint,
+                                    startNewPage = { newPage(); canvas to y },
+                                    currentCanvas = canvas
+                                )
+                                canvas = nextCanvas
+                                y = nextY
+                                li = consumedFig.nextBlockIndex
+                                continue
+                            }
+                            drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = 0f, extraAfter = 7f)
+                        }
                     }
+                    li++
                 }
             }
         }

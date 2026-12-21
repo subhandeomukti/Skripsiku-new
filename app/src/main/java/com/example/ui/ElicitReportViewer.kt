@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -625,16 +626,15 @@ fun ElicitReportViewer(
                                         )
                                         is AcademicBlock.Paragraph -> {
                                             val t = block.text.trim()
-                                            val figEntry = FigureHelper.parseFigureCaption(t)
+                                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, blockIdx)
                                             when {
-                                                figEntry != null -> {
-                                                    var srcLine = ""
-                                                    val nextBlk = blocks.getOrNull(blockIdx + 1)
-                                                    if (nextBlk is AcademicBlock.Paragraph && BaitulHikmahJournalHelper.isSourceLine(nextBlk.text)) {
-                                                        srcLine = FigureHelper.stripMarkdownWrapper(nextBlk.text)
-                                                        blockIdx++
-                                                    }
-                                                    InlineFigureCard(entry = figEntry, sourceLine = srcLine)
+                                                consumedFig != null -> {
+                                                    InlineFigureCard(
+                                                        entry = consumedFig.entry,
+                                                        sourceLine = consumedFig.sourceLine
+                                                    )
+                                                    blockIdx = consumedFig.nextBlockIndex
+                                                    continue
                                                 }
                                                 t.startsWith("---") || t.startsWith("–—") || t == "___" -> {
                                                     inFootnoteSection = true
@@ -1315,37 +1315,59 @@ private fun InlineFigureCard(
                         color = Color(0xFF0E7490)
                     )
                     if (entry.conceptNodes.size >= 2) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
+                        val colsPerRow = if (entry.conceptNodes.size <= 3) entry.conceptNodes.size else 2
+                        val rows = entry.conceptNodes.chunked(colsPerRow)
+                        var globalIdx = 0
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            entry.conceptNodes.forEachIndexed { idx, node ->
-                                val isLast = idx == entry.conceptNodes.lastIndex
-                                Surface(
-                                    color = if (isLast) Color(0xFFECFEFF) else Color.White,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.border(
-                                        width = if (isLast) 1.5.dp else 1.dp,
-                                        color = if (isLast) Color(0xFF0891B2) else Color(0xFF334155),
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
+                            rows.forEachIndexed { rIdx, rowNodes ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = node,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F172A),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
+                                    rowNodes.forEachIndexed { cIdx, node ->
+                                        val isLastNode = globalIdx == entry.conceptNodes.lastIndex
+                                        Surface(
+                                            color = if (isLastNode) Color(0xFFECFEFF) else Color.White,
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .border(
+                                                    width = if (isLastNode) 1.5.dp else 1.dp,
+                                                    color = if (isLastNode) Color(0xFF0891B2) else Color(0xFF334155),
+                                                    shape = RoundedCornerShape(8.dp)
+                                                )
+                                        ) {
+                                            Text(
+                                                text = node,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A),
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                        if (cIdx < rowNodes.lastIndex) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ArrowForward,
+                                                contentDescription = "menuju",
+                                                tint = Color(0xFF0E7490),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        globalIdx++
+                                    }
                                 }
-                                if (!isLast) {
+                                if (rIdx < rows.lastIndex) {
                                     Icon(
-                                        imageVector = Icons.Rounded.ArrowForward,
-                                        contentDescription = "menuju",
+                                        imageVector = Icons.Rounded.ArrowDownward,
+                                        contentDescription = "lanjut ke tahap berikutnya",
                                         tint = Color(0xFF0E7490),
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -1359,8 +1381,17 @@ private fun InlineFigureCard(
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF0F172A),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
+                        if (entry.descriptionLine.isNotBlank()) {
+                            Text(
+                                text = entry.descriptionLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF334155),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
             }

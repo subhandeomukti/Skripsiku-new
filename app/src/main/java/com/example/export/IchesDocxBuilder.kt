@@ -5,6 +5,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
+import com.example.data.model.FigureHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
@@ -41,6 +42,7 @@ object IchesDocxBuilder {
             maxWords = IchesJournalHelper.ABSTRACT_MAX_WORDS
         )
         val bodySections = sections.filterNot { BaitulHikmahJournalHelper.isAbstractSection(it) }
+        val figImages = mutableListOf<DocxEmbeddedImage>()
 
         val bodyXml = buildString {
             // Page 1 header table: Green-framed ICHES badge + Conference Title + horizontal rule
@@ -98,8 +100,10 @@ object IchesDocxBuilder {
                         leftIndent = if (isSubUnderC) 360 else 0
                     )
                 )
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-                    when (block) {
+                val blocks = AcademicTextFormatter.parseBlocks(sec.content)
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val block = blocks[bi]) {
                         is AcademicBlock.Subheading ->
                             appendLine(styledPara(block.text.trimEnd('.'), "left", FONT_MAIN, 23, true, false, "000000", 100, 40, 240, leftIndent = if (isSubUnderC) 360 else 0))
                         is AcademicBlock.ListItem ->
@@ -107,8 +111,30 @@ object IchesDocxBuilder {
                         is AcademicBlock.Table ->
                             appendLine(buildBooktabsTableXml(block))
                         is AcademicBlock.Paragraph -> {
-                            val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||
-                                BaitulHikmahJournalHelper.isFigureCaption(block.text)
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                val (pngBytes, wPx, hPx) = FigureDiagramRenderer.renderFigurePngBytes(consumedFig.entry)
+                                val imgIndex = figImages.size + 1
+                                val relId = "rIdFig$imgIndex"
+                                val docPrId = 10 + imgIndex
+                                figImages += DocxEmbeddedImage(relId = relId, fileName = "fig_$docPrId.png", pngBytes = pngBytes)
+                                appendLine(
+                                    FigureDiagramRenderer.buildDocxFigureBlockXml(
+                                        entry = consumedFig.entry,
+                                        sourceLine = consumedFig.sourceLine,
+                                        relId = relId,
+                                        docPrId = docPrId,
+                                        widthPx = wPx,
+                                        heightPx = hPx,
+                                        fontName = FONT_MAIN,
+                                        captionHalfPt = 21,
+                                        boldCaption = true
+                                    )
+                                )
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
+                            val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text)
                             val isSource = BaitulHikmahJournalHelper.isSourceLine(block.text)
                             when {
                                 isCaption -> appendLine(styledPara(block.text, "center", FONT_MAIN, 21, false, false, "000000", 80, 40, 240))
@@ -117,6 +143,7 @@ object IchesDocxBuilder {
                             }
                         }
                     }
+                    bi++
                 }
             }
 
@@ -144,7 +171,10 @@ object IchesDocxBuilder {
 
         val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+            xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+            xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
     $bodyXml
     $sectPr
@@ -183,29 +213,39 @@ object IchesDocxBuilder {
   </w:p>
 </w:ftr>"""
 
-        val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
-  <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
-  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
-  <Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
-</Types>"""
+        val contentTypes = buildString {
+            appendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            appendLine("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
+            appendLine("""  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
+            appendLine("""  <Default Extension="xml" ContentType="application/xml"/>""")
+            if (figImages.isNotEmpty()) {
+                appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
+            }
+            appendLine("""  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>""")
+            appendLine("""  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>""")
+            appendLine("""  <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>""")
+            appendLine("""  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>""")
+            appendLine("""  <Override PartName="/word/footer2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>""")
+            appendLine("""</Types>""")
+        }
 
         val rootRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>"""
 
-        val docRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
-  <Relationship Id="rIdHdrDefault" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
-  <Relationship Id="rIdFtrFirst" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
-  <Relationship Id="rIdFtrDefault" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>
-</Relationships>"""
+        val docRels = buildString {
+            appendLine("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            appendLine("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+            appendLine("""  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
+            appendLine("""  <Relationship Id="rIdHdrDefault" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>""")
+            appendLine("""  <Relationship Id="rIdFtrFirst" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>""")
+            appendLine("""  <Relationship Id="rIdFtrDefault" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/>""")
+            figImages.forEach { img ->
+                appendLine("""  <Relationship Id="${img.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${img.fileName}"/>""")
+            }
+            appendLine("""</Relationships>""")
+        }
 
         ZipOutputStream(FileOutputStream(outFile)).use { zos ->
             writeZip(zos, "[Content_Types].xml", contentTypes.toByteArray(Charsets.UTF_8))
@@ -216,6 +256,7 @@ object IchesDocxBuilder {
             writeZip(zos, "word/footer1.xml", footerFirstXml.toByteArray(Charsets.UTF_8))
             writeZip(zos, "word/footer2.xml", footerDefaultXml.toByteArray(Charsets.UTF_8))
             writeZip(zos, "word/document.xml", documentXml.toByteArray(Charsets.UTF_8))
+            figImages.forEach { img -> writeZip(zos, "word/media/${img.fileName}", img.pngBytes) }
         }
     }
 

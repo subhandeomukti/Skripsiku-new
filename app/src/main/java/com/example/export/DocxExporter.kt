@@ -6,6 +6,7 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.LogoPosition
 import com.example.data.model.MakalahStructureHelper
@@ -56,8 +57,9 @@ object DocxExporter {
                     BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
             }
         } else {
-            val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null)
-            createFreshDocx(outFile, doc, bodyXml, logoBytes)
+            val figImages = mutableListOf<DocxEmbeddedImage>()
+            val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null, figImages = figImages)
+            createFreshDocx(outFile, doc, bodyXml, logoBytes, figImages)
         }
         return outFile
     }
@@ -83,41 +85,81 @@ object DocxExporter {
         sections: List<DocumentSection>,
         references: List<ReferenceItem>
     ) {
-        var stylesXml = ""
+        val entries = linkedMapOf<String, ByteArray>()
         ZipInputStream(templateFile.inputStream()).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
-                if (entry.name == "word/styles.xml") {
-                    stylesXml = zis.readBytes().toString(Charsets.UTF_8)
-                    break
-                }
+                entries[entry.name] = zis.readBytes()
                 entry = zis.nextEntry
             }
         }
+        val stylesXml = entries["word/styles.xml"]?.toString(Charsets.UTF_8).orEmpty()
         val hints = parseTemplateFormatHints(stylesXml, doc)
+        val figImages = mutableListOf<DocxEmbeddedImage>()
 
-        ZipInputStream(templateFile.inputStream()).use { zis ->
-            ZipOutputStream(FileOutputStream(outFile)).use { zos ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    val data = zis.readBytes()
-                    val outBytes = if (entry.name == "word/document.xml") {
-                        injectSectionsPreservingTemplate(
-                            originalXml = String(data, Charsets.UTF_8),
-                            doc = doc,
-                            sections = sections,
-                            references = references,
-                            hints = hints
-                        ).toByteArray(Charsets.UTF_8)
-                    } else {
-                        // Preserve styles, theme, headers, footers, fonts, media, tables verbatim
-                        data
-                    }
-                    writeZipEntry(zos, entry.name, outBytes)
-                    entry = zis.nextEntry
+        val origDocXml = entries["word/document.xml"]?.toString(Charsets.UTF_8)
+        if (origDocXml != null) {
+            var transformed = injectSectionsPreservingTemplate(
+                originalXml = origDocXml,
+                doc = doc,
+                sections = sections,
+                references = references,
+                hints = hints,
+                figImages = figImages
+            )
+            if (figImages.isNotEmpty()) {
+                transformed = ensureDrawingNamespaces(transformed)
+            }
+            entries["word/document.xml"] = transformed.toByteArray(Charsets.UTF_8)
+        }
+
+        if (figImages.isNotEmpty()) {
+            entries["[Content_Types].xml"]?.let { rawCt ->
+                var ct = rawCt.toString(Charsets.UTF_8)
+                if (!ct.contains("""Extension="png"""", ignoreCase = true) && ct.contains("</Types>")) {
+                    ct = ct.replace("</Types>", """  <Default Extension="png" ContentType="image/png"/>${"\n"}</Types>""")
+                    entries["[Content_Types].xml"] = ct.toByteArray(Charsets.UTF_8)
                 }
             }
+            val relKey = "word/_rels/document.xml.rels"
+            val existingRels = entries[relKey]?.toString(Charsets.UTF_8)
+                ?: """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+</Relationships>"""
+            val relXmlChunk = figImages.joinToString("\n") { img ->
+                """  <Relationship Id="${img.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${img.fileName}"/>"""
+            }
+            val updatedRels = if (existingRels.contains("</Relationships>")) {
+                existingRels.replace("</Relationships>", "$relXmlChunk\n</Relationships>")
+            } else existingRels
+            entries[relKey] = updatedRels.toByteArray(Charsets.UTF_8)
+            figImages.forEach { img ->
+                entries["word/media/${img.fileName}"] = img.pngBytes
+            }
         }
+
+        ZipOutputStream(FileOutputStream(outFile)).use { zos ->
+            entries.forEach { (name, data) ->
+                writeZipEntry(zos, name, data)
+            }
+        }
+    }
+
+    private fun ensureDrawingNamespaces(documentXml: String): String {
+        val docTagMatch = Regex("""<w:document\b([^>]*)>""").find(documentXml) ?: return documentXml
+        var attrs = docTagMatch.groupValues[1]
+        val required = listOf(
+            "xmlns:r" to "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+            "xmlns:wp" to "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+            "xmlns:a" to "http://schemas.openxmlformats.org/drawingml/2006/main",
+            "xmlns:pic" to "http://schemas.openxmlformats.org/drawingml/2006/picture"
+        )
+        required.forEach { (key, uri) ->
+            if (!attrs.contains("$key=")) {
+                attrs += """ $key="$uri""""
+            }
+        }
+        return documentXml.replaceRange(docTagMatch.range, "<w:document$attrs>")
     }
 
     private fun parseTemplateFormatHints(stylesXml: String, doc: AcademicDocument): TemplateFormatHints {
@@ -136,7 +178,8 @@ object DocxExporter {
         doc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>,
-        hints: TemplateFormatHints
+        hints: TemplateFormatHints,
+        figImages: MutableList<DocxEmbeddedImage>
     ): String {
         val bodyStart = originalXml.indexOf("<w:body")
         val bodyEnd = originalXml.lastIndexOf("</w:body>")
@@ -165,7 +208,7 @@ object DocxExporter {
             if (matchedSec != null && matchedSec.content.isNotBlank()) {
                 val sb = insertions.getOrPut(m.range.last + 1) { StringBuilder() }
                 sb.append("\n")
-                sb.append(renderSectionContentOnly(matchedSec, hints))
+                sb.append(renderSectionContentOnly(matchedSec, hints, figImages))
                 matchedSectionIds += matchedSec.id
             }
         }
@@ -186,7 +229,7 @@ object DocxExporter {
                 remaining.forEach { sec ->
                     built.append("\n")
                     built.append(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), hints.halfPt, hints.fontName))
-                    built.append(renderSectionContentOnly(sec, hints))
+                    built.append(renderSectionContentOnly(sec, hints, figImages))
                 }
             }
             if (references.isNotEmpty()) {
@@ -205,7 +248,7 @@ object DocxExporter {
             // Keep template tables & preamble intact and append formatted sections using template font/size
             val tblRegex = Regex("<w:tbl[\\s\\S]*?</w:tbl>")
             val preservedTables = tblRegex.findAll(contentBeforeSect).joinToString("\n") { it.value }
-            val generated = buildJournalSectionsXml(doc, sections, references, hints)
+            val generated = buildJournalSectionsXml(doc, sections, references, hints, figImages)
             "$preservedTables\n$generated"
         }
 
@@ -221,14 +264,38 @@ object DocxExporter {
         }
     }
 
-    private fun renderSectionContentOnly(sec: DocumentSection, hints: TemplateFormatHints): String = buildString {
-        AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-            when (block) {
+    private fun renderSectionContentOnly(
+        sec: DocumentSection,
+        hints: TemplateFormatHints,
+        figImages: MutableList<DocxEmbeddedImage>
+    ): String = buildString {
+        val blocks = AcademicTextFormatter.parseBlocks(sec.content)
+        var bi = 0
+        while (bi < blocks.size) {
+            when (val block = blocks[bi]) {
                 is AcademicBlock.Subheading -> appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), hints.halfPt, hints.fontName))
                 is AcademicBlock.ListItem -> appendLine(hangingListPara("${block.marker} ${block.text}", hints.halfPt, hints.fontName, hints.lineVal))
                 is AcademicBlock.Table -> appendLine(buildAcademicTableXml(block, hints.fontName))
-                is AcademicBlock.Paragraph -> appendLine(bodyPara(block.text, hints.halfPt, hints.fontName, hints.lineVal))
+                is AcademicBlock.Paragraph -> {
+                    val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                    if (consumedFig != null) {
+                        appendLine(
+                            buildEmbeddedFigureXml(
+                                consumedFig = consumedFig,
+                                fontName = hints.fontName,
+                                captionHalfPt = (hints.halfPt - 2).coerceAtLeast(18),
+                                figImages = figImages,
+                                relPrefix = "rIdSkripsiFig",
+                                idOffset = 5000
+                            )
+                        )
+                        bi = consumedFig.nextBlockIndex
+                        continue
+                    }
+                    appendLine(bodyPara(block.text, hints.halfPt, hints.fontName, hints.lineVal))
+                }
             }
+            bi++
         }
     }
 
@@ -236,7 +303,8 @@ object DocxExporter {
         doc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>,
-        hints: TemplateFormatHints
+        hints: TemplateFormatHints,
+        figImages: MutableList<DocxEmbeddedImage>
     ): String = buildString {
         appendLine(centeredPara(doc.title, true, hints.halfPt + 4, hints.fontName, 120))
         if (doc.authorName.isNotBlank()) {
@@ -245,7 +313,7 @@ object DocxExporter {
         }
         sections.forEach { sec ->
             appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), hints.halfPt, hints.fontName))
-            append(renderSectionContentOnly(sec, hints))
+            append(renderSectionContentOnly(sec, hints, figImages))
         }
         if (references.isNotEmpty()) {
             appendLine(centeredPara("DAFTAR PUSTAKA", true, hints.halfPt + 2, hints.fontName, 160))
@@ -263,7 +331,8 @@ object DocxExporter {
         outFile: File,
         doc: AcademicDocument,
         bodyXml: String,
-        logoBytes: ByteArray?
+        logoBytes: ByteArray?,
+        figImages: List<DocxEmbeddedImage>
     ) {
         val topTwips = cmToTwips(doc.marginTopCm)
         val leftTwips = cmToTwips(doc.marginLeftCm)
@@ -311,7 +380,7 @@ object DocxExporter {
             appendLine("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
             appendLine("""  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
             appendLine("""  <Default Extension="xml" ContentType="application/xml"/>""")
-            if (logoBytes != null) appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
+            if (logoBytes != null || figImages.isNotEmpty()) appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
             appendLine("""  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>""")
             appendLine("""  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>""")
             appendLine("""</Types>""")
@@ -329,6 +398,9 @@ object DocxExporter {
             if (logoBytes != null) {
                 appendLine("""  <Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>""")
             }
+            figImages.forEach { img ->
+                appendLine("""  <Relationship Id="${img.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${img.fileName}"/>""")
+            }
             appendLine("""</Relationships>""")
         }
 
@@ -339,14 +411,42 @@ object DocxExporter {
             writeZipEntry(zos, "word/styles.xml", stylesXml.toByteArray(Charsets.UTF_8))
             writeZipEntry(zos, "word/document.xml", documentXml.toByteArray(Charsets.UTF_8))
             if (logoBytes != null) writeZipEntry(zos, "word/media/logo.png", logoBytes)
+            figImages.forEach { img -> writeZipEntry(zos, "word/media/${img.fileName}", img.pngBytes) }
         }
+    }
+
+    private fun buildEmbeddedFigureXml(
+        consumedFig: com.example.data.model.ConsumedFigureBlock,
+        fontName: String,
+        captionHalfPt: Int,
+        figImages: MutableList<DocxEmbeddedImage>,
+        relPrefix: String = "rIdFig",
+        idOffset: Int = 10
+    ): String {
+        val (pngBytes, wPx, hPx) = FigureDiagramRenderer.renderFigurePngBytes(consumedFig.entry)
+        val imgIndex = figImages.size + 1
+        val relId = "$relPrefix$imgIndex"
+        val docPrId = idOffset + imgIndex
+        figImages += DocxEmbeddedImage(relId = relId, fileName = "fig_$docPrId.png", pngBytes = pngBytes)
+        return FigureDiagramRenderer.buildDocxFigureBlockXml(
+            entry = consumedFig.entry,
+            sourceLine = consumedFig.sourceLine,
+            relId = relId,
+            docPrId = docPrId,
+            widthPx = wPx,
+            heightPx = hPx,
+            fontName = fontName,
+            captionHalfPt = captionHalfPt,
+            boldCaption = true
+        )
     }
 
     private fun buildBodyParagraphsXml(
         doc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>,
-        hasLogo: Boolean
+        hasLogo: Boolean,
+        figImages: MutableList<DocxEmbeddedImage>
     ): String {
         val sb = StringBuilder()
         val font = escapeXml(doc.fontName.ifBlank { "Times New Roman" })
@@ -465,8 +565,9 @@ object DocxExporter {
                     titleClean,
                     AcademicTextFormatter.parseBlocks(strippedContent)
                 )
-                blocks.forEach { block ->
-                    when (block) {
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val block = blocks[bi]) {
                         is AcademicBlock.Subheading -> sb.appendLine(
                             if (isMakalah) makalahSubheadingPara(block.text.trimEnd('.'), halfPt, font)
                             else leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font)
@@ -477,6 +578,19 @@ object DocxExporter {
                         )
                         is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
                         is AcademicBlock.Paragraph -> {
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                sb.appendLine(
+                                    buildEmbeddedFigureXml(
+                                        consumedFig = consumedFig,
+                                        fontName = font,
+                                        captionHalfPt = (halfPt - 2).coerceAtLeast(18),
+                                        figImages = figImages
+                                    )
+                                )
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
                             val t = block.text.trim()
                             if (isMakalah && (t.startsWith("---") || t.startsWith("–—") || t == "___")) {
                                 sb.appendLine(
@@ -494,6 +608,7 @@ object DocxExporter {
                             }
                         }
                     }
+                    bi++
                 }
             }
         } else {
@@ -504,13 +619,31 @@ object DocxExporter {
                     lastChapter = sec.chapterGroup
                 }
                 sb.appendLine(leftBoldHeadingPara(sec.sectionTitle.trimEnd('.'), halfPt, font))
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-                    when (block) {
+                val blocks = AcademicTextFormatter.parseBlocks(sec.content)
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val block = blocks[bi]) {
                         is AcademicBlock.Subheading -> sb.appendLine(leftBoldHeadingPara(block.text.trimEnd('.'), halfPt, font))
                         is AcademicBlock.ListItem -> sb.appendLine(hangingListPara("${block.marker} ${block.text}", halfPt, font, lineVal))
                         is AcademicBlock.Table -> sb.appendLine(buildAcademicTableXml(block, font))
-                        is AcademicBlock.Paragraph -> sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                        is AcademicBlock.Paragraph -> {
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                sb.appendLine(
+                                    buildEmbeddedFigureXml(
+                                        consumedFig = consumedFig,
+                                        fontName = font,
+                                        captionHalfPt = (halfPt - 2).coerceAtLeast(18),
+                                        figImages = figImages
+                                    )
+                                )
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
+                            sb.appendLine(bodyPara(block.text, halfPt, font, lineVal))
+                        }
                     }
+                    bi++
                 }
             }
         }

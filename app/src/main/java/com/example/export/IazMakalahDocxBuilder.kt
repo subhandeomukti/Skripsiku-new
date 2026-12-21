@@ -46,12 +46,14 @@ object IazMakalahDocxBuilder {
             }.getOrNull()
         } ?: (402.0 / 483.0)
 
+        val figImages = mutableListOf<DocxEmbeddedImage>()
         val bodyXml = buildBodyXml(
             doc = norm,
             sections = sections,
             references = references,
             hasLogo = logoBytes != null,
-            logoAspectRatio = logoAspectRatio
+            logoAspectRatio = logoAspectRatio,
+            figImages = figImages
         )
 
         val topTwips = cmToTwips(norm.marginTopCm)
@@ -123,7 +125,7 @@ object IazMakalahDocxBuilder {
             appendLine("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
             appendLine("""  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
             appendLine("""  <Default Extension="xml" ContentType="application/xml"/>""")
-            if (logoBytes != null) appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
+            if (logoBytes != null || figImages.isNotEmpty()) appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
             appendLine("""  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>""")
             appendLine("""  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>""")
             appendLine("""  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>""")
@@ -143,6 +145,9 @@ object IazMakalahDocxBuilder {
             if (logoBytes != null) {
                 appendLine("""  <Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/iaz_logo.png"/>""")
             }
+            figImages.forEach { img ->
+                appendLine("""  <Relationship Id="${img.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${img.fileName}"/>""")
+            }
             appendLine("""</Relationships>""")
         }
 
@@ -154,6 +159,7 @@ object IazMakalahDocxBuilder {
             writeZipEntry(zos, "word/footer1.xml", footerXml.toByteArray(Charsets.UTF_8))
             writeZipEntry(zos, "word/document.xml", documentXml.toByteArray(Charsets.UTF_8))
             if (logoBytes != null) writeZipEntry(zos, "word/media/iaz_logo.png", logoBytes)
+            figImages.forEach { img -> writeZipEntry(zos, "word/media/${img.fileName}", img.pngBytes) }
         }
         return outFile
     }
@@ -166,7 +172,8 @@ object IazMakalahDocxBuilder {
         sections: List<DocumentSection>,
         references: List<ReferenceItem>,
         hasLogo: Boolean,
-        logoAspectRatio: Double
+        logoAspectRatio: Double,
+        figImages: MutableList<DocxEmbeddedImage>
     ): String = buildString {
         // Page 1: Cover
         appendLine(centeredPara("MAKALAH", true, 28, 360, 480))
@@ -195,7 +202,7 @@ object IazMakalahDocxBuilder {
             val kpBody = kpParts.bodyParagraphs.ifBlank {
                 "Puji syukur ke hadirat Tuhan Yang Maha Esa atas rahmat dan hidayah-Nya sehingga makalah ini dapat diselesaikan."
             }
-            renderBlocks("Kata Pengantar", kpBody, this, bodyLeftTwips = 0, firstIndent = true)
+            renderBlocks("Kata Pengantar", kpBody, this, bodyLeftTwips = 0, firstIndent = true, figImages = figImages)
             appendLine(rightPara(kpParts.placeDateLine, 24, 40, 480))
             appendLine(rightPara(kpParts.roleLine, 24, 840, 0))
             appendLine(rightPara(kpParts.authorLine, 24, 40, 0))
@@ -243,7 +250,7 @@ object IazMakalahDocxBuilder {
                 val titleClean = sec.sectionTitle.trimEnd('.')
                 appendLine(subheadingPara(titleClean))
                 val stripped = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
-                renderBlocks(titleClean, stripped, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false)
+                renderBlocks(titleClean, stripped, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false, figImages = figImages)
             }
         }
 
@@ -265,19 +272,50 @@ object IazMakalahDocxBuilder {
         if (lampiran.isNotEmpty()) {
             appendLine(pageBreak())
             appendLine(heading1Para("LAMPIRAN", 240))
-            lampiran.forEach { sec -> renderBlocks(sec.sectionTitle, sec.content, this, bodyLeftTwips = 0, firstIndent = false) }
+            lampiran.forEach { sec -> renderBlocks(sec.sectionTitle, sec.content, this, bodyLeftTwips = 0, firstIndent = false, figImages = figImages) }
         }
     }
 
-    private fun renderBlocks(sectionTitle: String, raw: String, sb: StringBuilder, bodyLeftTwips: Int, firstIndent: Boolean) {
+    private fun renderBlocks(
+        sectionTitle: String,
+        raw: String,
+        sb: StringBuilder,
+        bodyLeftTwips: Int,
+        firstIndent: Boolean,
+        figImages: MutableList<DocxEmbeddedImage>
+    ) {
         val rawBlocks = AcademicTextFormatter.parseBlocks(raw)
         val blocks = AcademicTextFormatter.filterOutDuplicateHeading(sectionTitle, rawBlocks)
-        blocks.forEach { b ->
-            when (b) {
+        var bi = 0
+        while (bi < blocks.size) {
+            when (val b = blocks[bi]) {
                 is AcademicBlock.Subheading -> sb.appendLine(subheadingPara(b.text.trimEnd('.')))
                 is AcademicBlock.ListItem -> sb.appendLine(listItemPara(b.marker, b.text, bodyLeftTwips))
                 is AcademicBlock.Table -> sb.appendLine(buildTableXml(b))
                 is AcademicBlock.Paragraph -> {
+                    val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                    if (consumedFig != null) {
+                        val (pngBytes, wPx, hPx) = FigureDiagramRenderer.renderFigurePngBytes(consumedFig.entry)
+                        val imgIndex = figImages.size + 1
+                        val relId = "rIdFig$imgIndex"
+                        val docPrId = 10 + imgIndex
+                        figImages += DocxEmbeddedImage(relId = relId, fileName = "fig_$docPrId.png", pngBytes = pngBytes)
+                        sb.appendLine(
+                            FigureDiagramRenderer.buildDocxFigureBlockXml(
+                                entry = consumedFig.entry,
+                                sourceLine = consumedFig.sourceLine,
+                                relId = relId,
+                                docPrId = docPrId,
+                                widthPx = wPx,
+                                heightPx = hPx,
+                                fontName = "Times New Roman",
+                                captionHalfPt = 22,
+                                boldCaption = true
+                            )
+                        )
+                        bi = consumedFig.nextBlockIndex
+                        continue
+                    }
                     val t = b.text.trim()
                     if (t.startsWith("---") || t.startsWith("–—") || t == "___") {
                         sb.appendLine(footnoteSeparatorPara(bodyLeftTwips))
@@ -288,6 +326,7 @@ object IazMakalahDocxBuilder {
                     }
                 }
             }
+            bi++
         }
     }
 

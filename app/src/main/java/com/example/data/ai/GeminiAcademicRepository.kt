@@ -527,7 +527,11 @@ class GeminiAcademicRepository {
                       5. Analisis dan interpretasi makna temuan.
                       6. Keterkaitan temuan dengan teori, hasil penelitian, atau kegiatan pengabdian terdahulu menggunakan sitasi APA 7 hanya dari daftar referensi terverifikasi.
                       7. Luaran atau dampak kegiatan (produk, modul, media, teknologi, peningkatan pengetahuan/keterampilan/kapasitas mitra).
-                      8. Jika menyajikan tabel pendukung, gunakan format Markdown baku (tanpa baris kosong antarbaris tabel!) dengan judul "Tabel 1. Judul Tabel" di atas tabel dan rujuk/jelaskan tabel di dalam teks; untuk dokumentasi gambar/grafik gunakan keterangan "Gambar 1. Judul Gambar".
+                      8. Jika menyajikan tabel pendukung, gunakan format Markdown baku (tanpa baris kosong antarbaris tabel!) dengan judul "Tabel 1. Judul Tabel" di atas tabel dan rujuk/jelaskan tabel di dalam teks; untuk skema/gambar ilustrasi gunakan format persis:
+                         Gambar 1. Judul Gambar
+                         (Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3 -> Tahap 4)
+                         Sumber: ...
+                         agar aplikasi merender diagram kotak & panah secara otomatis; jangan mengarang URL gambar fiktif.
                     - DILARANG mengarang angka statistik, persentase peningkatan fiktif, atau DOI di luar referensi terverifikasi.
                 """.trimIndent()
                 isJournalConclusion -> """
@@ -604,7 +608,7 @@ class GeminiAcademicRepository {
                       | --- | --- | --- | --- |
                       | 1. | isi | isi | isi |
                       Source: Nama sumber data, 2025
-                    - Apabila merujuk gambar/skema ilustrasi, gunakan format keterangan "Figure 1 : Judul Gambar" beserta sumber dan tahunnya bila relevan; jangan mengarang URL gambar fiktif.
+                    - Apabila merujuk gambar/skema ilustrasi, gunakan format dua baris persis: "Figure 1. Judul Gambar" lalu di baris berikutnya "(Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3 -> Tahap 4)" beserta "Source: ..., 2025" agar dirender sebagai diagram visual otomatis; jangan mengarang URL gambar fiktif.
                     - Jika terdapat istilah Arab, gunakan sistem transliterasi **Library of Congress**.
                 """.trimIndent()
                 lowerTitle.contains("2. pembahasan") || lowerTitle.contains("pembahasan") || lowerTitle.contains("discussion") -> """
@@ -676,7 +680,11 @@ class GeminiAcademicRepository {
                          | isi | isi | isi |
                          Sumber: ...
                          Setiap tabel WAJIB diikuti paragraf tinjauan dan komentar peneliti sebagai analisis kritis terhadap isi tabel.
-                      5. Apabila menampilkan gambar/skema ilustrasi sebagai bahan pendukung, gunakan format keterangan "Gambar 1. Judul Gambar" (beserta "Sumber: ..." bila relevan) dan iringi dengan ulasan analisis penulis; jangan mengarang URL gambar fiktif.
+                      5. Apabila menampilkan gambar/skema ilustrasi sebagai bahan pendukung, WAJIB menulis format persis:
+                         Gambar 1. Judul Gambar
+                         (Ilustrasi Konseptual: Komponen/Tahap 1 -> Komponen/Tahap 2 -> Komponen/Tahap 3 -> Dampak/Hasil)
+                         Sumber: ...
+                         diiringi ulasan analisis penulis agar dirender otomatis menjadi diagram visual kotak & panah; jangan mengarang URL gambar fiktif.
                       6. Setiap ketentuan peraturan perundang-undangan atau peraturan lain yang dikutip/disajikan WAJIB disertai kajian yuridis dan pendapat penulis sendiri untuk memperkuat dan mempertajam analisis.
                     - DILARANG mengarang nomor pasal, ayat, putusan, penulis, tahun, angka statistik, atau DOI fiktif di luar daftar referensi terverifikasi.
                 """.trimIndent()
@@ -738,6 +746,10 @@ class GeminiAcademicRepository {
             section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") || lowerTitle.contains("analisis") -> """
                 - Bahas subbab "${section.sectionTitle}" secara sistematis, logis, dan mendalam (3–5 paragraf substansial), tidak terlalu singkat dan tidak berulang-ulang.
                 - Jawab langsung poin rumusan masalah yang sesuai dengan subbab ini, gunakan kutipan langsung dan tidak langsung secara benar hanya dari daftar referensi terverifikasi. Jangan pernah mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL.
+                - Jika menyertakan skema konseptual/alur gambar, WAJIB tulis dalam format persis agar dirender sebagai diagram kotak & panah otomatis (tanpa URL gambar fiktif):
+                  Gambar 1. Judul Skema
+                  (Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3 -> Tahap 4)
+                  Sumber: ...
             """.trimIndent()
             else -> "- Kembangkan argumen secara lengkap, runtut, dan relevan dengan judul naskah tanpa referensi fiktif."
         }

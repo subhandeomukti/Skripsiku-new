@@ -8,6 +8,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
+import com.example.data.model.FigureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.ByteArrayOutputStream
@@ -47,6 +48,8 @@ object BaitulHikmahDocxBuilder {
         val absParts = BaitulHikmahJournalHelper.parseAbstractParts(abstractSection?.content.orEmpty())
         val bodySections = sections.filterNot { BaitulHikmahJournalHelper.isAbstractSection(it) }
 
+        val figImages = mutableListOf<DocxEmbeddedImage>()
+
         val bodyXml = buildString {
             // 3-column borderless official header table (Logo | Identity | Green ISSN Box)
             appendLine(buildHeaderTableXml(normalized.year, hasLogo = logoBytes != null))
@@ -85,8 +88,10 @@ object BaitulHikmahDocxBuilder {
             // Main Body Sections (Pages 2+)
             bodySections.forEach { sec ->
                 appendLine(sectionHeadingPara(sec.sectionTitle.trimEnd('.')))
-                AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-                    when (block) {
+                val blocks = AcademicTextFormatter.parseBlocks(sec.content)
+                var bi = 0
+                while (bi < blocks.size) {
+                    when (val block = blocks[bi]) {
                         is AcademicBlock.Subheading ->
                             appendLine(styledPara(block.text.trimEnd('.'), "left", FONT_BODY, 22, true, false, "000000", 120, 60, 260))
                         is AcademicBlock.ListItem ->
@@ -94,8 +99,30 @@ object BaitulHikmahDocxBuilder {
                         is AcademicBlock.Table ->
                             appendLine(buildAcademicTableXml(block))
                         is AcademicBlock.Paragraph -> {
-                            val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||
-                                BaitulHikmahJournalHelper.isFigureCaption(block.text)
+                            val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                            if (consumedFig != null) {
+                                val (pngBytes, wPx, hPx) = FigureDiagramRenderer.renderFigurePngBytes(consumedFig.entry)
+                                val imgIndex = figImages.size + 1
+                                val relId = "rIdFig$imgIndex"
+                                val docPrId = 10 + imgIndex
+                                figImages += DocxEmbeddedImage(relId = relId, fileName = "fig_$docPrId.png", pngBytes = pngBytes)
+                                appendLine(
+                                    FigureDiagramRenderer.buildDocxFigureBlockXml(
+                                        entry = consumedFig.entry,
+                                        sourceLine = consumedFig.sourceLine,
+                                        relId = relId,
+                                        docPrId = docPrId,
+                                        widthPx = wPx,
+                                        heightPx = hPx,
+                                        fontName = FONT_BODY,
+                                        captionHalfPt = 21,
+                                        boldCaption = true
+                                    )
+                                )
+                                bi = consumedFig.nextBlockIndex
+                                continue
+                            }
+                            val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text)
                             val isSource = BaitulHikmahJournalHelper.isSourceLine(block.text)
                             when {
                                 isCaption -> appendLine(styledPara(block.text, "center", FONT_BODY, 21, true, false, "000000", 80, 60, 240))
@@ -104,6 +131,7 @@ object BaitulHikmahDocxBuilder {
                             }
                         }
                     }
+                    bi++
                 }
             }
 
@@ -166,7 +194,7 @@ object BaitulHikmahDocxBuilder {
             appendLine("""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">""")
             appendLine("""  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>""")
             appendLine("""  <Default Extension="xml" ContentType="application/xml"/>""")
-            if (logoBytes != null || ccBytes != null) {
+            if (logoBytes != null || ccBytes != null || figImages.isNotEmpty()) {
                 appendLine("""  <Default Extension="png" ContentType="image/png"/>""")
             }
             appendLine("""  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>""")
@@ -199,6 +227,9 @@ object BaitulHikmahDocxBuilder {
             if (ccBytes != null) {
                 appendLine("""  <Relationship Id="rIdCcBadge" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/cc_by_nc_nd.png"/>""")
             }
+            figImages.forEach { img ->
+                appendLine("""  <Relationship Id="${img.relId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${img.fileName}"/>""")
+            }
             appendLine("""</Relationships>""")
         }
 
@@ -215,6 +246,7 @@ object BaitulHikmahDocxBuilder {
             writeZip(zos, "word/document.xml", documentXml.toByteArray(Charsets.UTF_8))
             if (logoBytes != null) writeZip(zos, "word/media/logo_baitul_hikmah.png", logoBytes)
             if (ccBytes != null) writeZip(zos, "word/media/cc_by_nc_nd.png", ccBytes)
+            figImages.forEach { img -> writeZip(zos, "word/media/${img.fileName}", img.pngBytes) }
         }
     }
 

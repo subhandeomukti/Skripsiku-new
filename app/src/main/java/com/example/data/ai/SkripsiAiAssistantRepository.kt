@@ -171,13 +171,14 @@ class SkripsiAiAssistantRepository(
                 text(
                     """
                     Kamu adalah asisten penataan dokumen akademik SkripsiKu.
-                    Tugasmu adalah menyalin dan merapikan isi artikel milik pengguna ke dalam struktur & urutan bagian dari template yang diberikan.
+                    Tugasmu adalah menyalin, mengadaptasi gaya bahasa sesuai perintah pengguna, dan merapikan isi artikel milik pengguna ke dalam struktur & urutan bagian dari template yang diberikan.
                     ATURAN WAJIB (ANTI-HALUSINASI):
                     1. Pertahankan seluruh fakta, angka, argumen, kutipan, nama penulis, tahun, dan DOI dari artikel pengguna secara akurat.
                     2. DILARANG mengarang data, angka statistik, sitasi, judul jurnal, penulis, atau DOI baru.
-                    3. Sesuaikan urutan bab/subbab dan gaya penulisan agar persis mengikuti template pengguna.
-                    4. Jika ada bagian wajib di template yang belum ada datanya di artikel pengguna, isi tepat dengan: "[Lengkapi bagian ini sesuai data penelitian Anda]".
-                    5. Kembalikan HANYA objek JSON valid tanpa teks tambahan di luar JSON.
+                    3. Sesuaikan urutan bab/subbab persis mengikuti template pengguna.
+                    4. Ikuti perintah gaya bahasa dan penulisan dari pengguna (misalnya: bahasa pelaporan yang objektif/pasif-formal, bahasa laporan resmi, bahasa akademik baku EYD V, atau format jurnal) selama tidak mengubah atau menambah fakta sumber.
+                    5. Jika ada bagian wajib di template yang belum ada datanya di artikel pengguna, isi tepat dengan: "[Lengkapi bagian ini sesuai data penelitian Anda]".
+                    6. Kembalikan HANYA objek JSON valid tanpa teks tambahan di luar JSON.
                     """.trimIndent()
                 )
             },
@@ -723,9 +724,10 @@ class SkripsiAiAssistantRepository(
             appendLine("[/ARTIKEL SUMBER PENGGUNA]")
             if (extraInstructions.isNotBlank()) {
                 appendLine()
-                appendLine("[INSTRUKSI TAMBAHAN PENGGUNA]")
-                appendLine(extraInstructions.trim().take(800))
-                appendLine("[/INSTRUKSI TAMBAHAN PENGGUNA]")
+                appendLine("[PERINTAH PENGGUNA YANG HARUS DIIKUTI]")
+                appendLine(extraInstructions.trim().take(1200))
+                appendLine("Pastikan gaya bahasa, nada penulisan (mis. bahasa pelaporan/laporan resmi/EYD V), serta penataan bab benar-benar mengikuti perintah di atas tanpa mengarang data baru.")
+                appendLine("[/PERINTAH PENGGUNA YANG HARUS DIIKUTI]")
             }
             appendLine()
             appendLine("Kembalikan JSON dengan skema persis berikut:")

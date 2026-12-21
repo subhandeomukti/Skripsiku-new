@@ -11,6 +11,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
+import com.example.data.model.FigureHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
@@ -489,8 +490,16 @@ object IchesPdfRenderer {
             )
             y += 15f
 
-            AcademicTextFormatter.parseBlocks(sec.content).forEach { block ->
-                when (block) {
+            val figCapPaint = Paint(tableCaptionPaint).apply {
+                typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            }
+            val figSrcPaint = Paint(sourceLinePaint).apply {
+                typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            }
+            val blocks = AcademicTextFormatter.parseBlocks(sec.content)
+            var bi = 0
+            while (bi < blocks.size) {
+                when (val block = blocks[bi]) {
                     is AcademicBlock.Subheading -> {
                         if (y + 24f > PAGE_H - marginB) newPage()
                         drawWrapped(
@@ -519,8 +528,26 @@ object IchesPdfRenderer {
                         drawBooktabsTable(block)
                     }
                     is AcademicBlock.Paragraph -> {
-                        val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text) ||
-                            BaitulHikmahJournalHelper.isFigureCaption(block.text)
+                        val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
+                        if (consumedFig != null) {
+                            val (nextCanvas, nextY) = FigureDiagramRenderer.drawPdfFigure(
+                                entry = consumedFig.entry,
+                                sourceLine = consumedFig.sourceLine,
+                                leftX = marginL + secIndent,
+                                availW = contentW - secIndent,
+                                currentY = y,
+                                pageBottom = PAGE_H - marginB,
+                                captionPaint = figCapPaint,
+                                sourcePaint = figSrcPaint,
+                                startNewPage = { newPage(); canvas to y },
+                                currentCanvas = canvas
+                            )
+                            canvas = nextCanvas
+                            y = nextY
+                            bi = consumedFig.nextBlockIndex
+                            continue
+                        }
+                        val isCaption = BaitulHikmahJournalHelper.isTableCaption(block.text)
                         val isSource = BaitulHikmahJournalHelper.isSourceLine(block.text)
                         when {
                             isCaption -> drawWrapped(
@@ -549,6 +576,7 @@ object IchesPdfRenderer {
                         }
                     }
                 }
+                bi++
             }
             y += 8f
         }

@@ -7,34 +7,40 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
@@ -42,21 +48,26 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,10 +75,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -82,20 +94,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,21 +106,37 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.AiChatConversation
 import com.example.data.model.AiChatGroundingPayload
 import com.example.data.model.AiChatMessage
-import com.example.data.model.AiChatSource
-import com.example.data.model.AiGroundingSupport
 import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.PendingAiAttachment
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentCobaltSoft
 import com.example.ui.theme.DockActivePill
-import com.example.ui.theme.FrostedLightCard
-import com.example.ui.theme.GlassDarkCard
 import com.example.ui.theme.GlassDarkPanel
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.InkDarkTeal
-import com.example.ui.theme.LuminousBlueGlow
-import com.example.ui.theme.LuminousBlueLight
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MintGlow
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
+import com.example.ui.theme.SurfacePureWhite
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
+
+private val GeminiCanvasWhite = Color(0xFFFFFFFF)
+private val GeminiEmptyGlowBottom = Color(0xFFEDF3FF)
+private val GeminiUserBubbleBg = Color(0xFFE9EEF6)
+private val GeminiSurfaceMuted = Color(0xFFF3F6FA)
+private val GeminiPillBorder = Color(0xFFDCE1E8)
+private val GeminiSendReadyBg = Color(0xFFD3E3FD)
+private val GeminiSendReadyInk = Color(0xFF041E49)
+private val GeminiSendIdleBg = Color(0xFFF1F3F6)
+private val GeminiBlueAccent = Color(0xFF1A73E8)
+private val GeminiBlueSoft = Color(0xFFE8F0FE)
+private val GeminiInkPrimary = Color(0xFF1F1F1F)
+private val GeminiInkMuted = Color(0xFF5F6368)
+private val GeminiInkSubtle = Color(0xFF747775)
 
 enum class SkripsiAiMode(val label: String) {
     CHAT("Chat"),
@@ -125,7 +144,7 @@ enum class SkripsiAiMode(val label: String) {
     TEMPLATE_COPY("Template")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SkripsiAiScreen(
     conversations: List<AiChatConversation>,
@@ -156,12 +175,14 @@ fun SkripsiAiScreen(
     onRegenerateAnswer: (AiChatMessage) -> Unit,
     onAppendToEditor: (String) -> Unit,
     onCreateNewDocFromAi: (String) -> Unit,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    userDisplayName: String = ""
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     var input by remember { mutableStateOf("") }
     var showHistorySheet by remember { mutableStateOf(false) }
+    var showPlusMenu by remember { mutableStateOf(false) }
     var editingMsg by remember { mutableStateOf<AiChatMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var sendToEditorText by remember { mutableStateOf<String?>(null) }
@@ -206,7 +227,10 @@ fun SkripsiAiScreen(
                     renameDraft = conv.title
                 },
                 onDelete = onDeleteConversation,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(460.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .height(460.dp)
             )
         }
     }
@@ -310,14 +334,35 @@ fun SkripsiAiScreen(
         return
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize().imePadding()) {
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val isChatEmpty = aiMode == SkripsiAiMode.CHAT && messages.isEmpty() && !streamState.isGenerating
+    val chatBackgroundModifier = when {
+        aiMode == SkripsiAiMode.CHAT && isChatEmpty -> {
+            Modifier.background(
+                Brush.verticalGradient(
+                    colors = listOf(GeminiCanvasWhite, Color(0xFFF7FAFF), GeminiEmptyGlowBottom)
+                )
+            )
+        }
+        aiMode == SkripsiAiMode.CHAT -> Modifier.background(GeminiCanvasWhite)
+        else -> Modifier
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(chatBackgroundModifier)
+            .imePadding()
+    ) {
         val wideLayout = maxWidth >= 760.dp
+        val bottomClearance = if (wideLayout || imeVisible) 8.dp else 84.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (wideLayout && aiMode == SkripsiAiMode.CHAT) {
                 Surface(
-                    color = com.example.ui.theme.SurfacePureWhite,
-                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, HairlineBorder),
                     modifier = Modifier.width(268.dp).fillMaxHeight()
                 ) {
                     AiHistoryPanel(
@@ -339,121 +384,131 @@ fun SkripsiAiScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 8.dp, bottom = 92.dp)
+                    .padding(horizontal = if (aiMode == SkripsiAiMode.CHAT) 12.dp else 12.dp)
+                    .padding(top = 4.dp, bottom = bottomClearance)
             ) {
-                // Unified Header
+                // Gemini-style Ultra-Clean Top Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!wideLayout && aiMode == SkripsiAiMode.CHAT) {
                         IconButton(
                             onClick = { showHistorySheet = true },
                             modifier = Modifier.testTag("ai_open_history_button")
                         ) {
-                            Icon(Icons.Rounded.History, contentDescription = "Riwayat Percakapan", tint = TextOnDark)
+                            Icon(
+                                Icons.Rounded.Menu,
+                                contentDescription = "Riwayat Percakapan",
+                                tint = GeminiInkPrimary
+                            )
                         }
+                    } else {
+                        Spacer(Modifier.width(12.dp))
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(com.example.ui.theme.ObsidianBlack),
-                        contentAlignment = Alignment.Center
+
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = if (!wideLayout && aiMode == SkripsiAiMode.CHAT) Arrangement.Center else Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = GeminiBlueAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = "SkripsiKu AI",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = TextOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Chat, Riset AI & Salin ke Template",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMutedOnDark,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = GeminiInkPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
                     if (aiMode == SkripsiAiMode.CHAT) {
                         IconButton(
                             onClick = onNewConversation,
                             modifier = Modifier.testTag("ai_new_chat_button")
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Percakapan Baru", tint = MintGlow)
+                            Icon(
+                                Icons.Rounded.EditNote,
+                                contentDescription = "Percakapan Baru",
+                                tint = GeminiInkPrimary
+                            )
                         }
+                    } else if (!wideLayout) {
+                        Spacer(Modifier.width(48.dp))
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
-
-                // Unified Mode Switcher (Chat AI vs Riset Otomatis)
-                Surface(
-                    color = com.example.ui.theme.SurfacePureWhite,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
-                    modifier = Modifier.fillMaxWidth()
+                // Slim Centered Mode Switcher Pill (Chat | Riset AI | Template)
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        color = GeminiSurfaceMuted,
+                        shape = CircleShape,
+                        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()
                     ) {
-                        SkripsiAiMode.entries.forEach { mode ->
-                            val selected = aiMode == mode
-                            Surface(
-                                color = if (selected) com.example.ui.theme.ObsidianBlack else Color.Transparent,
-                                shape = CircleShape,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag(
-                                        when (mode) {
-                                            SkripsiAiMode.CHAT -> "ai_mode_chat_tab"
-                                            SkripsiAiMode.AUTO_WRITER -> "ai_mode_autowriter_tab"
-                                            SkripsiAiMode.TEMPLATE_COPY -> "ai_mode_template_copy_tab"
-                                        }
-                                    )
-                                    .clickable { onSelectAiMode(mode) }
-                            ) {
-                                Row(
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            SkripsiAiMode.entries.forEach { mode ->
+                                val selected = aiMode == mode
+                                Surface(
+                                    color = if (selected) GeminiCanvasWhite else Color.Transparent,
+                                    shape = CircleShape,
+                                    shadowElevation = if (selected) 1.dp else 0.dp,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp, horizontal = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag(
+                                            when (mode) {
+                                                SkripsiAiMode.CHAT -> "ai_mode_chat_tab"
+                                                SkripsiAiMode.AUTO_WRITER -> "ai_mode_autowriter_tab"
+                                                SkripsiAiMode.TEMPLATE_COPY -> "ai_mode_template_copy_tab"
+                                            }
+                                        )
+                                        .clickable { onSelectAiMode(mode) }
                                 ) {
-                                    Icon(
-                                        when (mode) {
-                                            SkripsiAiMode.CHAT -> Icons.Rounded.Search
-                                            SkripsiAiMode.AUTO_WRITER -> Icons.Rounded.AutoAwesome
-                                            SkripsiAiMode.TEMPLATE_COPY -> Icons.Rounded.Description
-                                        },
-                                        contentDescription = null,
-                                        tint = if (selected) Color.White else com.example.ui.theme.InkSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = mode.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) Color.White else com.example.ui.theme.InkSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 9.dp, horizontal = 6.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            when (mode) {
+                                                SkripsiAiMode.CHAT -> Icons.Rounded.Search
+                                                SkripsiAiMode.AUTO_WRITER -> Icons.Rounded.AutoAwesome
+                                                SkripsiAiMode.TEMPLATE_COPY -> Icons.Rounded.Description
+                                            },
+                                            contentDescription = null,
+                                            tint = if (selected) GeminiInkPrimary else GeminiInkMuted,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) GeminiInkPrimary else GeminiInkMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(6.dp))
 
                 if (aiMode == SkripsiAiMode.AUTO_WRITER) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -469,129 +524,137 @@ fun SkripsiAiScreen(
                     return@Column
                 }
 
-                // Quick toggle row (Web Search grounding)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = useWebSearch,
-                        onClick = { onToggleWebSearch(!useWebSearch) },
-                        leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(if (useWebSearch) "Google Search: ON" else "Google Search: OFF") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = com.example.ui.theme.ObsidianBlack,
-                            selectedLabelColor = Color.White,
-                            selectedLeadingIconColor = Color.White,
-                            containerColor = com.example.ui.theme.SurfacePureWhite,
-                            labelColor = com.example.ui.theme.InkPrimary,
-                            iconColor = com.example.ui.theme.InkPrimary
-                        ),
-                        modifier = Modifier.testTag("ai_toggle_web_search")
-                    )
-                }
-
                 if (pinnedTemplate != null) {
                     Surface(
-                        color = com.example.ui.theme.AccentCobaltSoft,
+                        color = GeminiBlueSoft,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, com.example.ui.theme.AccentCobalt.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Konteks Template Aktif", style = MaterialTheme.typography.labelSmall, color = MintGlow)
+                                Text(
+                                    "Konteks Template Aktif",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GeminiBlueAccent
+                                )
                                 Text(
                                     pinnedTemplate.name,
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TextOnDark,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = GeminiInkPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(onClick = onClearPinnedTemplate) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Lepas konteks template", tint = TextOnDark, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Lepas konteks template",
+                                    tint = GeminiInkMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
 
-                // Messages Area
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 6.dp)
-                ) {
-                    if (messages.isEmpty() && !streamState.isGenerating) {
-                        item {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                GlassDarkCard {
+                val lastAiMessageIndex = remember(messages) {
+                    messages.indexOfLast { it.role != "user" }
+                }
+
+                // Conversation / Empty Greeting Area
+                if (isChatEmpty) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val cleanName = userDisplayName.trim()
+                        Text(
+                            text = if (cleanName.isNotBlank()) "Halo, $cleanName" else "Halo, ada yang bisa dibantu?",
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = GeminiInkPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Tanya apa saja, cari referensi web terkini, atau unggah PDF/DOCX/foto.",
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            color = GeminiInkMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(max = 360.dp)
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                "Rumusan masalah ekonomi syariah",
+                                "Tabel kualitatif vs kuantitatif",
+                                "Hitung rata-rata & simpangan baku",
+                                "Tips Latar Belakang makalah"
+                            ).forEach { starter ->
+                                Surface(
+                                    color = GeminiCanvasWhite,
+                                    shape = RoundedCornerShape(22.dp),
+                                    border = BorderStroke(1.dp, GeminiPillBorder),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onSendMessage(starter) }
+                                ) {
                                     Text(
-                                        "Halo! Saya SkripsiKu AI ✨",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextOnDark
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "Tanyakan apa saja — pengetahuan umum, berita terkini, regulasi, ekonomi, agama, teknologi, atau unggah PDF/DOCX/foto. Google Search aktif otomatis untuk menampilkan sumber & sitasi terverifikasi.",
+                                        text = starter,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextMutedOnDark
+                                        fontWeight = FontWeight.Medium,
+                                        color = GeminiInkPrimary,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
                                     )
-                                }
-                                listOf(
-                                    "Buatkan 3 rumusan masalah penelitian tentang ekonomi syariah digital",
-                                    "Jelaskan perbedaan penelitian kualitatif dan kuantitatif dengan tabel",
-                                    "Bantu hitung rata-rata & simpangan baku dari data 70, 75, 80, 85, 90",
-                                    "Apa tips menulis Latar Belakang makalah agar sistematis dan akademik?"
-                                ).forEach { starter ->
-                                    Surface(
-                                        color = com.example.ui.theme.SurfacePureWhite,
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onSendMessage(starter) }
-                                    ) {
-                                        Text(
-                                            text = starter,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = com.example.ui.theme.InkPrimary,
-                                            modifier = Modifier.padding(14.dp)
-                                        )
-                                    }
                                 }
                             }
                         }
-                    } else {
-                        items(messages, key = { it.id.ifBlank { "${it.orderIndex}_${it.role}" } }) { msg ->
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 14.dp, start = 4.dp, end = 4.dp)
+                    ) {
+                        itemsIndexed(
+                            items = messages,
+                            key = { idx, msg -> msg.id.ifBlank { "${msg.orderIndex}_${msg.role}_$idx" } }
+                        ) { idx, msg ->
                             if (msg.role == "user") {
                                 UserMessageBubble(
                                     message = msg,
+                                    onCopy = { copyText(context, msg.text, onNotify) },
                                     onEdit = {
                                         editingMsg = msg
                                         editDraft = msg.text
                                     }
                                 )
                             } else {
+                                val showFollowUps = !streamState.isGenerating && idx == lastAiMessageIndex
                                 AiMessageBubble(
                                     text = msg.text,
                                     grounding = msg.parsedGrounding,
                                     isStreaming = false,
+                                    showFollowUps = showFollowUps,
+                                    onFollowUpClick = onSendMessage,
                                     onCopy = { copyText(context, msg.text, onNotify) },
+                                    onCopySnippet = { snippet -> copyText(context, snippet, onNotify) },
                                     onRegenerate = { onRegenerateAnswer(msg) },
                                     onShare = { shareText(context, msg.text) },
                                     onUseInEditor = { sendToEditorText = msg.text },
@@ -599,157 +662,265 @@ fun SkripsiAiScreen(
                                 )
                             }
                         }
-                    }
 
-                    if (streamState.isGenerating || streamState.streamingText.isNotBlank()) {
-                        item(key = "streaming_bubble") {
-                            AiMessageBubble(
-                                text = streamState.streamingText,
-                                grounding = streamState.streamingGrounding,
-                                isStreaming = streamState.isGenerating,
-                                statusLabel = streamState.statusLabel,
-                                onCopy = { copyText(context, streamState.streamingText, onNotify) },
-                                onRegenerate = {},
-                                onShare = { shareText(context, streamState.streamingText) },
-                                onUseInEditor = { sendToEditorText = streamState.streamingText },
-                                onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
-                            )
+                        if (streamState.isGenerating || streamState.streamingText.isNotBlank()) {
+                            item(key = "streaming_bubble") {
+                                AiMessageBubble(
+                                    text = streamState.streamingText,
+                                    grounding = streamState.streamingGrounding,
+                                    isStreaming = streamState.isGenerating,
+                                    statusLabel = streamState.statusLabel,
+                                    showFollowUps = false,
+                                    onFollowUpClick = {},
+                                    onCopy = { copyText(context, streamState.streamingText, onNotify) },
+                                    onCopySnippet = { snippet -> copyText(context, snippet, onNotify) },
+                                    onRegenerate = {},
+                                    onShare = { shareText(context, streamState.streamingText) },
+                                    onUseInEditor = { sendToEditorText = streamState.streamingText },
+                                    onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                                )
+                            }
                         }
                     }
                 }
 
                 if (!streamState.errorMessage.isNullOrBlank()) {
                     Surface(
-                        color = Color(0xCC7F1D1D),
+                        color = Color(0xFFFEE2E2),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     ) {
                         Text(
                             text = streamState.errorMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(10.dp)
+                            color = Color(0xFF991B1B),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                         )
                     }
                 }
 
-                // Attachment preview chips
-                if (attachments.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        attachments.forEach { att ->
-                            Surface(
-                                color = com.example.ui.theme.AccentCobaltSoft,
-                                shape = CircleShape,
-                                border = BorderStroke(1.dp, com.example.ui.theme.AccentCobalt.copy(alpha = 0.35f))
+                // Gemini-Style Unified Single-Layer Floating Bottom Pill Composer
+                Surface(
+                    color = GeminiCanvasWhite,
+                    shape = RoundedCornerShape(28.dp),
+                    border = BorderStroke(1.dp, GeminiPillBorder),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp)) {
+                        if (attachments.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        if (att.isImage) Icons.Rounded.Image else Icons.Rounded.Description,
-                                        contentDescription = null,
-                                        tint = MintGlow,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        att.displayName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextOnDark,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(end = 2.dp)
-                                    )
-                                    IconButton(onClick = { onRemoveAttachment(att.id) }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Hapus lampiran", tint = TextOnDark, modifier = Modifier.size(16.dp))
+                                attachments.forEach { att ->
+                                    Surface(
+                                        color = GeminiBlueSoft,
+                                        shape = CircleShape
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                if (att.isImage) Icons.Rounded.Image else Icons.Rounded.Description,
+                                                contentDescription = null,
+                                                tint = GeminiBlueAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                att.displayName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = GeminiInkPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            IconButton(onClick = { onRemoveAttachment(att.id) }) {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    contentDescription = "Hapus lampiran",
+                                                    tint = GeminiInkMuted,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                // Input Bar
-                Surface(
-                    color = com.example.ui.theme.SurfacePureWhite,
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, com.example.ui.theme.HairlineBorder),
-                    shadowElevation = 3.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        IconButton(
-                            onClick = {
-                                docPicker.launch(
-                                    arrayOf(
-                                        "application/pdf",
-                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                        "text/plain"
-                                    )
-                                )
-                            },
-                            modifier = Modifier.testTag("ai_upload_doc_button")
-                        ) {
-                            Icon(Icons.Rounded.AttachFile, contentDescription = "Unggah Dokumen PDF/DOCX", tint = TextMutedOnDark)
-                        }
-                        IconButton(
-                            onClick = {
-                                imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            modifier = Modifier.testTag("ai_upload_image_button")
-                        ) {
-                            Icon(Icons.Rounded.Image, contentDescription = "Unggah Gambar / Foto Soal", tint = TextMutedOnDark)
-                        }
-                        OutlinedTextField(
+                        TextField(
                             value = input,
                             onValueChange = { input = it },
-                            placeholder = { Text("Tanya SkripsiKu AI...", color = TextMutedOnDark, style = MaterialTheme.typography.bodySmall) },
-                            maxLines = 4,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color.Transparent,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedTextColor = TextOnDark,
-                                unfocusedTextColor = TextOnDark,
-                                cursorColor = MintGlow
+                            placeholder = {
+                                Text(
+                                    "Tanya SkripsiKu AI...",
+                                    color = GeminiInkMuted,
+                                    fontSize = 15.sp
+                                )
+                            },
+                            maxLines = 5,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.5.sp,
+                                color = GeminiInkPrimary
                             ),
-                            modifier = Modifier.weight(1f).testTag("ai_message_input")
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                disabledIndicatorColor = Color.Transparent,
+                                focusedTextColor = GeminiInkPrimary,
+                                unfocusedTextColor = GeminiInkPrimary,
+                                cursorColor = GeminiBlueAccent
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp)
+                                .testTag("ai_message_input")
                         )
-                        if (streamState.isGenerating) {
-                            IconButton(
-                                onClick = onStopGeneration,
-                                modifier = Modifier
-                                    .padding(4.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF4444))
-                                    .testTag("ai_stop_button")
-                            ) {
-                                Icon(Icons.Rounded.Stop, contentDescription = "Hentikan jawaban", tint = Color.White)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box {
+                                IconButton(
+                                    onClick = { showPlusMenu = true },
+                                    modifier = Modifier.testTag("ai_plus_menu_button")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = "Tambahkan file atau gambar",
+                                        tint = GeminiInkPrimary
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showPlusMenu,
+                                    onDismissRequest = { showPlusMenu = false },
+                                    containerColor = GeminiCanvasWhite,
+                                    shape = RoundedCornerShape(18.dp)
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Dokumen (PDF, DOCX, TXT)", color = GeminiInkPrimary) },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = GeminiInkPrimary)
+                                        },
+                                        onClick = {
+                                            showPlusMenu = false
+                                            docPicker.launch(
+                                                arrayOf(
+                                                    "application/pdf",
+                                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                                    "text/plain"
+                                                )
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("ai_upload_doc_button")
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Gambar / Foto Soal", color = GeminiInkPrimary) },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Image, contentDescription = null, tint = GeminiInkPrimary)
+                                        },
+                                        onClick = {
+                                            showPlusMenu = false
+                                            imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                        modifier = Modifier.testTag("ai_upload_image_button")
+                                    )
+                                }
                             }
-                        } else {
-                            IconButton(
-                                onClick = {
-                                    if (input.isNotBlank() || attachments.isNotEmpty()) {
-                                        onSendMessage(input)
-                                        input = ""
-                                    }
-                                },
+
+                            // Compact 1-tap Google Search Grounding chip
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .padding(4.dp)
-                                    .clip(CircleShape)
-                                    .background(DockActivePill)
-                                    .testTag("ai_send_button")
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("ai_toggle_web_search")
+                                    .clickable { onToggleWebSearch(!useWebSearch) }
                             ) {
-                                Icon(Icons.Rounded.Send, contentDescription = "Kirim pesan", tint = Color.White)
+                                Surface(
+                                    color = if (useWebSearch) GeminiBlueSoft else GeminiSendIdleBg,
+                                    shape = CircleShape
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Language,
+                                            contentDescription = null,
+                                            tint = if (useWebSearch) GeminiBlueAccent else GeminiInkMuted,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (useWebSearch) "Search" else "Search Off",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (useWebSearch) GeminiBlueAccent else GeminiInkMuted
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.weight(1f))
+
+                            if (streamState.isGenerating) {
+                                IconButton(
+                                    onClick = onStopGeneration,
+                                    modifier = Modifier.testTag("ai_stop_button")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(GeminiSendIdleBg),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Stop,
+                                            contentDescription = "Hentikan jawaban",
+                                            tint = GeminiInkPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                val canSend = input.isNotBlank() || attachments.isNotEmpty()
+                                IconButton(
+                                    onClick = {
+                                        if (canSend) {
+                                            onSendMessage(input)
+                                            input = ""
+                                        }
+                                    },
+                                    enabled = canSend,
+                                    modifier = Modifier.testTag("ai_send_button")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(if (canSend) GeminiSendReadyBg else GeminiSendIdleBg),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.ArrowUpward,
+                                            contentDescription = "Kirim pesan",
+                                            tint = if (canSend) GeminiSendReadyInk else GeminiInkSubtle,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -781,7 +952,7 @@ private fun AiHistoryPanel(
             Text("Percakapan Baru", fontWeight = FontWeight.Bold)
         }
         Text("Riwayat Chat", style = MaterialTheme.typography.labelLarge, color = MintGlow)
-        HorizontalDivider(color = com.example.ui.theme.HairlineBorder)
+        HorizontalDivider(color = HairlineBorder)
         if (conversations.isEmpty()) {
             Text(
                 "Belum ada riwayat percakapan tersimpan.",
@@ -790,12 +961,12 @@ private fun AiHistoryPanel(
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-                items(conversations, key = { it.id }) { conv ->
+                itemsIndexed(conversations, key = { _, conv -> conv.id }) { _, conv ->
                     val selected = conv.id == activeChatId
                     Surface(
-                        color = if (selected) com.example.ui.theme.AccentCobaltSoft else com.example.ui.theme.PillSurfaceNeutral,
+                        color = if (selected) AccentCobaltSoft else PillSurfaceNeutral,
                         shape = RoundedCornerShape(14.dp),
-                        border = if (selected) BorderStroke(1.dp, com.example.ui.theme.ObsidianBlack) else null,
+                        border = if (selected) BorderStroke(1.dp, ObsidianBlack) else null,
                         modifier = Modifier.fillMaxWidth().clickable { onSelect(conv.id) }
                     ) {
                         Row(
@@ -838,6 +1009,7 @@ private fun AiHistoryPanel(
 @Composable
 private fun UserMessageBubble(
     message: AiChatMessage,
+    onCopy: () -> Unit,
     onEdit: () -> Unit
 ) {
     Column(
@@ -845,27 +1017,49 @@ private fun UserMessageBubble(
         horizontalAlignment = Alignment.End
     ) {
         Surface(
-            color = DockActivePill.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
-            modifier = Modifier.padding(start = 42.dp)
+            color = GeminiUserBubbleBg,
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp),
+            modifier = Modifier.padding(start = 52.dp)
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 if (message.attachmentSummary.isNotBlank()) {
                     StatusPill(
                         text = "📎 ${message.attachmentSummary}",
-                        containerColor = Color.White.copy(alpha = 0.2f),
-                        contentColor = Color.White
+                        containerColor = Color.White,
+                        contentColor = GeminiInkPrimary
                     )
                 }
                 Text(
                     text = message.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    color = GeminiInkPrimary
                 )
             }
         }
-        IconButton(onClick = onEdit) {
-            Icon(Icons.Rounded.Edit, contentDescription = "Edit pesan", tint = TextMutedOnDark, modifier = Modifier.size(16.dp))
+        Row(
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onCopy) {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = "Salin pertanyaan",
+                    tint = GeminiInkMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            IconButton(onClick = onEdit) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = "Edit pesan",
+                    tint = GeminiInkMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -876,24 +1070,16 @@ private fun AiMessageBubble(
     grounding: AiChatGroundingPayload,
     isStreaming: Boolean,
     statusLabel: String = "",
+    showFollowUps: Boolean = false,
+    onFollowUpClick: (String) -> Unit,
     onCopy: () -> Unit,
+    onCopySnippet: (String) -> Unit,
     onRegenerate: () -> Unit,
     onShare: () -> Unit,
     onUseInEditor: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     var sourcesExpanded by remember { mutableStateOf(false) }
-    val renderedText = remember(text, grounding.supports, grounding.sources.size, isStreaming) {
-        if (isStreaming) {
-            buildGroundedMarkdownText(raw = text, supports = emptyList(), maxSourceCount = 0)
-        } else {
-            buildGroundedMarkdownText(
-                raw = text,
-                supports = grounding.supports,
-                maxSourceCount = grounding.sources.size
-            )
-        }
-    }
     val domainPills = remember(grounding.sources) {
         grounding.sources
             .mapNotNull { src ->
@@ -903,70 +1089,79 @@ private fun AiMessageBubble(
             .distinctBy { it.first.lowercase() }
             .take(5)
     }
+    val followUpSuggestions = remember(text, showFollowUps) {
+        if (showFollowUps && text.isNotBlank()) extractFollowUpSuggestions(text) else emptyList()
+    }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FrostedLightCard(padding = 14.dp) {
-            if (grounding.fallbackNotice.isNotBlank()) {
-                Surface(
-                    color = Color(0xFFFEF3C7),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+        if (grounding.fallbackNotice.isNotBlank()) {
+            Surface(
+                color = GeminiSurfaceMuted,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = Color(0xFFB45309),
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = grounding.fallbackNotice,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF92400E)
-                        )
-                    }
-                }
-            }
-
-            if (isStreaming && text.isBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = DockActivePill)
-                    Text(
-                        text = statusLabel.ifBlank { "SkripsiKu AI sedang berpikir..." },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkDarkTeal
+                    Icon(
+                        Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = GeminiInkMuted,
+                        modifier = Modifier.size(14.dp)
                     )
-                }
-            } else {
-                Text(
-                    text = renderedText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkDarkTeal,
-                    lineHeight = 21.sp
-                )
-                if (isStreaming) {
-                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = statusLabel.ifBlank { "Sedang menulis..." },
+                        text = grounding.fallbackNotice,
                         style = MaterialTheme.typography.labelSmall,
-                        color = DockActivePill
+                        color = GeminiInkMuted
                     )
                 }
             }
+        }
 
-            if (grounding.sources.isNotEmpty() || grounding.webSearchQueries.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = Color(0xFFCBD5E1))
-                Spacer(Modifier.height(8.dp))
+        if (isStreaming && text.isBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(vertical = 6.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = GeminiBlueAccent
+                )
+                Text(
+                    text = statusLabel.ifBlank { "Berpikir..." },
+                    fontSize = 14.5.sp,
+                    color = GeminiInkMuted
+                )
+            }
+        } else {
+            GeminiMarkdownResponse(
+                rawText = text,
+                supports = grounding.supports,
+                maxSourceCount = grounding.sources.size,
+                isStreaming = isStreaming,
+                onCopySnippet = onCopySnippet
+            )
+            if (isStreaming) {
+                Text(
+                    text = statusLabel.ifBlank { "Sedang menulis..." },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GeminiBlueAccent
+                )
+            }
+        }
 
+        if (grounding.sources.isNotEmpty() || grounding.webSearchQueries.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -975,7 +1170,7 @@ private fun AiMessageBubble(
                     Icon(
                         Icons.Rounded.Language,
                         contentDescription = null,
-                        tint = DockActivePill,
+                        tint = GeminiBlueAccent,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
@@ -984,9 +1179,9 @@ private fun AiMessageBubble(
                         } else {
                             "Pencarian Web"
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = DockActivePill,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GeminiInkPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     Box(
@@ -997,26 +1192,25 @@ private fun AiMessageBubble(
                             .clickable { sourcesExpanded = !sourcesExpanded }
                     ) {
                         Surface(
-                            color = Color(0xFFE0F2FE),
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, DockActivePill.copy(alpha = 0.25f))
+                            color = GeminiBlueSoft,
+                            shape = CircleShape
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = if (sourcesExpanded) "Tutup" else "Lihat detail",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = DockActivePill
+                                    fontWeight = FontWeight.Medium,
+                                    color = GeminiBlueAccent
                                 )
                                 Icon(
                                     if (sourcesExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = if (sourcesExpanded) "Tutup sumber" else "Tampilkan sumber",
-                                    tint = DockActivePill,
-                                    modifier = Modifier.size(16.dp)
+                                    tint = GeminiBlueAccent,
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -1024,7 +1218,6 @@ private fun AiMessageBubble(
                 }
 
                 if (domainPills.isNotEmpty() && !sourcesExpanded) {
-                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1041,9 +1234,9 @@ private fun AiMessageBubble(
                                     }
                             ) {
                                 Surface(
-                                    color = Color(0xFFEFF6FF),
+                                    color = GeminiSurfaceMuted,
                                     shape = CircleShape,
-                                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                                    border = BorderStroke(1.dp, GeminiPillBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1053,13 +1246,13 @@ private fun AiMessageBubble(
                                         Icon(
                                             Icons.Rounded.OpenInNew,
                                             contentDescription = null,
-                                            tint = DockActivePill,
+                                            tint = GeminiBlueAccent,
                                             modifier = Modifier.size(12.dp)
                                         )
                                         Text(
                                             text = domain,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = InkDarkTeal,
+                                            color = GeminiInkPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1072,15 +1265,10 @@ private fun AiMessageBubble(
 
                 AnimatedVisibility(visible = sourcesExpanded) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (grounding.webSearchQueries.isNotEmpty()) {
-                            Text(
-                                text = "Kueri pencarian Google:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF475569)
-                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1089,25 +1277,25 @@ private fun AiMessageBubble(
                             ) {
                                 grounding.webSearchQueries.forEach { q ->
                                     Surface(
-                                        color = Color(0xFFF1F5F9),
+                                        color = GeminiSurfaceMuted,
                                         shape = CircleShape,
-                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                        border = BorderStroke(1.dp, GeminiPillBorder)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(
                                                 Icons.Rounded.Search,
                                                 contentDescription = null,
-                                                tint = Color(0xFF475569),
+                                                tint = GeminiInkMuted,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
                                                 text = q,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF334155),
+                                                color = GeminiInkPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1121,9 +1309,9 @@ private fun AiMessageBubble(
                             val clickable = src.isClickableWebUrl()
                             val domainLabel = src.resolvedDomain()
                             Surface(
-                                color = Color(0xFFEFF6FF),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                                color = GeminiSurfaceMuted,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, GeminiPillBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("ai_source_card_${idx + 1}")
@@ -1138,7 +1326,7 @@ private fun AiMessageBubble(
                                         modifier = Modifier
                                             .size(22.dp)
                                             .clip(CircleShape)
-                                            .background(DockActivePill),
+                                            .background(GeminiBlueAccent),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -1153,8 +1341,8 @@ private fun AiMessageBubble(
                                         Text(
                                             text = src.title.ifBlank { domainLabel.ifBlank { src.url } },
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = InkDarkTeal,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = GeminiInkPrimary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1162,7 +1350,7 @@ private fun AiMessageBubble(
                                             Text(
                                                 text = domainLabel,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = DockActivePill,
+                                                color = GeminiBlueAccent,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1171,7 +1359,7 @@ private fun AiMessageBubble(
                                             Text(
                                                 text = src.snippet,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF475569),
+                                                color = GeminiInkMuted,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1181,11 +1369,59 @@ private fun AiMessageBubble(
                                         Icon(
                                             Icons.Rounded.OpenInNew,
                                             contentDescription = "Buka sumber ${idx + 1}",
-                                            tint = DockActivePill,
+                                            tint = GeminiBlueAccent,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (followUpSuggestions.isNotEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Jika ingin mendalami bagian tertentu:",
+                    fontSize = 14.sp,
+                    color = GeminiInkPrimary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    followUpSuggestions.take(2).forEach { suggestion ->
+                        Surface(
+                            color = GeminiSurfaceMuted,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clickable { onFollowUpClick(suggestion) }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = suggestion,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = GeminiInkPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    Icons.Rounded.SubdirectoryArrowRight,
+                                    contentDescription = null,
+                                    tint = GeminiInkMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }
@@ -1200,202 +1436,59 @@ private fun AiMessageBubble(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(onClick = onCopy) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin jawaban", tint = TextOnDark, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.ContentCopy,
+                        contentDescription = "Salin jawaban",
+                        tint = GeminiInkMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 IconButton(onClick = onRegenerate) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Buat ulang jawaban", tint = TextOnDark, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "Buat ulang jawaban",
+                        tint = GeminiInkMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 IconButton(onClick = onShare) {
-                    Icon(Icons.Rounded.Share, contentDescription = "Bagikan jawaban", tint = TextOnDark, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.Share,
+                        contentDescription = "Bagikan jawaban",
+                        tint = GeminiInkMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
+                Spacer(Modifier.width(4.dp))
                 OutlinedButton(
                     onClick = onUseInEditor,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.dp, GeminiPillBorder),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Gunakan di Editor", style = MaterialTheme.typography.labelSmall, color = MintGlow)
-                }
-            }
-        }
-    }
-}
-
-private val INLINE_MD_TOKEN = Regex("(\\*\\*[^*]+\\*\\*|`[^`]+`|\\*[^*\\n]+\\*)")
-
-private fun buildGroundedMarkdownText(
-    raw: String,
-    supports: List<AiGroundingSupport>,
-    maxSourceCount: Int
-): AnnotatedString {
-    if (raw.isEmpty()) return AnnotatedString("")
-
-    // 1. Build clean plain line-parsed string with Markdown styling spans
-    data class StyleSpan(val start: Int, val end: Int, val style: SpanStyle)
-    val plainBuilder = StringBuilder()
-    val spans = mutableListOf<StyleSpan>()
-
-    val lines = raw.split('\n')
-    lines.forEachIndexed { lineIdx, rawLine ->
-        var lineText = rawLine
-        var isHeading = false
-        val trimmed = lineText.trimStart()
-        when {
-            trimmed.startsWith("### ") -> {
-                lineText = trimmed.removePrefix("### ")
-                isHeading = true
-            }
-            trimmed.startsWith("## ") -> {
-                lineText = trimmed.removePrefix("## ")
-                isHeading = true
-            }
-            trimmed.startsWith("# ") -> {
-                lineText = trimmed.removePrefix("# ")
-                isHeading = true
-            }
-            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
-                val indent = rawLine.substring(0, rawLine.length - trimmed.length)
-                lineText = "$indent• ${trimmed.drop(2)}"
-            }
-        }
-
-        val lineStart = plainBuilder.length
-        var cursor = 0
-        for (match in INLINE_MD_TOKEN.findAll(lineText)) {
-            if (match.range.first > cursor) {
-                plainBuilder.append(lineText.substring(cursor, match.range.first))
-            }
-            val token = match.value
-            val spanStart = plainBuilder.length
-            when {
-                token.startsWith("**") && token.endsWith("**") && token.length > 4 -> {
-                    plainBuilder.append(token.substring(2, token.length - 2))
-                    spans += StyleSpan(spanStart, plainBuilder.length, SpanStyle(fontWeight = FontWeight.Bold))
-                }
-                token.startsWith("`") && token.endsWith("`") && token.length > 2 -> {
-                    plainBuilder.append(token.substring(1, token.length - 1))
-                    spans += StyleSpan(
-                        spanStart,
-                        plainBuilder.length,
-                        SpanStyle(
-                            fontFamily = FontFamily.Monospace,
-                            background = Color(0xFFE2E8F0),
-                            fontSize = 13.sp
-                        )
+                    Icon(
+                        Icons.Rounded.Description,
+                        contentDescription = null,
+                        tint = GeminiInkPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Gunakan di Editor",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GeminiInkPrimary
                     )
                 }
-                token.startsWith("*") && token.endsWith("*") && token.length > 2 -> {
-                    plainBuilder.append(token.substring(1, token.length - 1))
-                    spans += StyleSpan(spanStart, plainBuilder.length, SpanStyle(fontStyle = FontStyle.Italic))
-                }
-                else -> plainBuilder.append(token)
             }
-            cursor = match.range.last + 1
-        }
-        if (cursor < lineText.length) {
-            plainBuilder.append(lineText.substring(cursor))
-        }
-        val lineEnd = plainBuilder.length
-        if (isHeading && lineEnd > lineStart) {
-            spans += StyleSpan(
-                lineStart,
-                lineEnd,
-                SpanStyle(fontWeight = FontWeight.Bold, color = InkDarkTeal, fontSize = 15.sp)
-            )
-        }
-        if (lineIdx < lines.lastIndex) {
-            plainBuilder.append('\n')
-        }
-    }
 
-    val plain = plainBuilder.toString()
-    if (supports.isEmpty() || maxSourceCount <= 0) {
-        return buildAnnotatedString {
-            append(plain)
-            spans.forEach { s ->
-                if (s.start in 0..plain.length && s.end in s.start..plain.length) {
-                    addStyle(s.style, s.start, s.end)
-                }
-            }
-        }
-    }
-
-    // 2. Collect safe inline citation insertion points from grounding supports
-    val insertions = mutableMapOf<Int, MutableSet<Int>>()
-    val baseCitationStyle = SpanStyle(
-        color = DockActivePill,
-        fontWeight = FontWeight.Bold,
-        fontSize = 10.sp,
-        baselineShift = BaselineShift.Superscript
-    )
-    supports.forEach { sup ->
-        val validIndices = sup.sourceIndices.filter { it in 0 until maxSourceCount }.distinct()
-        if (validIndices.isEmpty()) return@forEach
-        val needle = sup.text.replace("**", "").replace("`", "").trim()
-        if (needle.length < 4) return@forEach
-        val foundAt = plain.indexOf(needle, ignoreCase = false)
-            .takeIf { it >= 0 }
-            ?: plain.indexOf(needle.take(48), ignoreCase = true)
-        if (foundAt >= 0) {
-            val endPos = (foundAt + if (plain.startsWith(needle, foundAt)) needle.length else needle.take(48).length)
-                .coerceAtMost(plain.length)
-            insertions.getOrPut(endPos) { linkedSetOf() }.addAll(validIndices)
-        }
-    }
-
-    if (insertions.isEmpty()) {
-        return buildAnnotatedString {
-            append(plain)
-            spans.forEach { s ->
-                if (s.start in 0..plain.length && s.end in s.start..plain.length) {
-                    addStyle(s.style, s.start, s.end)
-                }
-            }
-        }
-    }
-
-    // 3. Reconstruct AnnotatedString with shifted style spans and neat inline [1] markers
-    val sortedPositions = insertions.keys.sorted()
-    val shiftMap = IntArray(plain.length + 1)
-    var totalShift = 0
-    var posIdx = 0
-    for (i in 0..plain.length) {
-        shiftMap[i] = totalShift
-        if (posIdx < sortedPositions.size && sortedPositions[posIdx] == i) {
-            val badge = insertions[i].orEmpty().sorted().joinToString("") { "[${it + 1}]" }
-            if (badge.isNotEmpty()) {
-                totalShift += badge.length + 1 // leading thin space
-            }
-            posIdx++
-        }
-    }
-
-    return buildAnnotatedString {
-        var last = 0
-        sortedPositions.forEach { pos ->
-            if (pos > last && pos <= plain.length) {
-                append(plain.substring(last, pos))
-            }
-            val badge = insertions[pos].orEmpty().sorted().joinToString("") { "[${it + 1}]" }
-            if (badge.isNotEmpty()) {
-                append(" ")
-                val badgeStart = length
-                append(badge)
-                addStyle(baseCitationStyle, badgeStart, length)
-            }
-            last = pos
-        }
-        if (last < plain.length) {
-            append(plain.substring(last))
-        }
-        spans.forEach { s ->
-            val safeStart = s.start.coerceIn(0, plain.length)
-            val safeEnd = s.end.coerceIn(safeStart, plain.length)
-            val newStart = (safeStart + shiftMap[safeStart]).coerceIn(0, length)
-            val newEnd = (safeEnd + shiftMap[safeEnd]).coerceIn(newStart, length)
-            if (newEnd > newStart) {
-                addStyle(s.style, newStart, newEnd)
+            if (showFollowUps) {
+                Text(
+                    text = "SkripsiKu AI dapat membuat kesalahan. Periksa kembali sitasi & informasi penting.",
+                    fontSize = 11.5.sp,
+                    color = GeminiInkSubtle,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                )
             }
         }
     }

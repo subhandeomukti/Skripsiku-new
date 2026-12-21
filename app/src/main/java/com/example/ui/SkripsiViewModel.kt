@@ -1228,7 +1228,7 @@ class SkripsiViewModel(
                     isAbdi && isJournalMethod ->
                         "Susun Metode Pelaksanaan memuat subjek/mitra, waktu & lokasi (jujur bila belum diberikan), tahapan pelaksanaan sistematis, metode penilaian efektivitas, instrumen evaluasi, indikator keberhasilan, serta catatan Persetujuan Etik/informed consent bila relevan."
                     isAbdi && isJournalDiscussion ->
-                        "Susun Hasil dan Pembahasan terpadu memuat capaian/perubahan/dampak faktual, perbandingan sebelum-sesudah bila ada, interpretasi & keterkaitan dengan literatur (APA 7), luaran kegiatan, serta tabel/gambar bernomor ('Tabel 1. ...', 'Gambar 1. ...') bila relevan."
+                        "Susun Hasil dan Pembahasan terpadu memuat capaian/perubahan/dampak faktual, perbandingan sebelum-sesudah bila ada, interpretasi & keterkaitan dengan literatur (APA 7), luaran kegiatan, serta tabel/gambar bernomor ('Tabel 1. ...' atau 'Gambar 1. Judul' diikuti '(Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3)' dan 'Sumber: ...') bila relevan."
                     isAbdi && sec.sectionTitle.contains("penutup", ignoreCase = true) ->
                         "Susun Penutup dalam bentuk paragraf naratif (BUKAN penomoran) yang menjawab tujuan kegiatan, merangkum temuan utama tanpa mengulang Hasil dan Pembahasan, dampak bagi mitra, dan rekomendasi keberlanjutan."
                     isAbdi && sec.sectionTitle.contains("ucapan terima kasih", ignoreCase = true) ->
@@ -1267,7 +1267,7 @@ class SkripsiViewModel(
                     isJournalMethod ->
                         "Susun Metode Penelitian sebagai bab tersendiri setelah Pendahuluan yang mencakup jenis penelitian, metode pendekatan, sumber bahan hukum dan sumber data, teknik pengumpulan bahan hukum, teknik pengumpulan data, serta metode analisis bahan hukum dan analisis data. Jika fokusnya kekaburan norma/kekosongan hukum/konflik norma, gunakan penelitian hukum normatif dengan pendekatan perundang-undangan, konseptual, kasus, historis, dan/atau komparatif; jika fokusnya empiris, gunakan penelitian lapangan (Field Research), teknik studi dokumen untuk penelusuran bahan hukum, serta analisis empiris. Jangan mengarang jumlah responden, wawancara, pasal, atau putusan fiktif."
                     isJournalDiscussion ->
-                        "Susun Hasil dan Pembahasan secara ilmiah, gamblang, analitis, kritis, dan deskriptif sesuai urutan permasalahan hukum. Wajib mengutip teori yang relevan serta menelaah kembali dan mengelaborasi penelitian terdahulu dari ${savedRefs.size} sumber asli dan matriks bukti terlampir (sitasi APA 7). Sertakan tabel horizontal dalam format Markdown baku dengan judul 'Table 1. Judul Tabel' di atas tabel, 'Sumber: ...' di bawah tabel, lalu diikuti tinjauan dan komentar peneliti; gunakan format 'Gambar 1. Judul Gambar' bila ada gambar pendukung. Setiap ketentuan peraturan perundang-undangan yang disajikan wajib disertai kajian dan pendapat penulis. Jangan mengarang pasal, angka, atau DOI fiktif."
+                        "Susun Hasil dan Pembahasan secara ilmiah, gamblang, analitis, kritis, dan deskriptif sesuai urutan permasalahan hukum. Wajib mengutip teori yang relevan serta menelaah kembali dan mengelaborasi penelitian terdahulu dari ${savedRefs.size} sumber asli dan matriks bukti terlampir (sitasi APA 7). Sertakan tabel horizontal dalam format Markdown baku dengan judul 'Table 1. Judul Tabel' di atas tabel, 'Sumber: ...' di bawah tabel, lalu diikuti tinjauan dan komentar peneliti; jika menyertakan gambar/skema, tulis 'Gambar 1. Judul Gambar' diikuti '(Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3 -> Tahap 4)' dan 'Sumber: ...' agar dirender menjadi diagram visual. Setiap ketentuan peraturan perundang-undangan yang disajikan wajib disertai kajian dan pendapat penulis. Jangan mengarang pasal, angka, atau DOI fiktif."
                     isJournalConclusion -> {
                         val introExcerpt = docSections.firstOrNull { it.sectionTitle.contains("pendahuluan", ignoreCase = true) }
                             ?.content.orEmpty().takeLast(900)
@@ -1296,7 +1296,7 @@ class SkripsiViewModel(
                         } else {
                             "Gunakan kutipan langsung & tidak langsung (bodynote APA 7 dalam teks)."
                         }
-                        "Ikuti Buku Pedoman Makalah Institut KH. Abu Zairi: bahasa Indonesia akademik mudah dipahami, $modeHint Hanya dari ${savedRefs.size} sumber terverifikasi dan matriks bukti terlampir. DILARANG mengulang judul subbab di baris pertama. Jangan mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL."
+                        "Ikuti Buku Pedoman Makalah Institut KH. Abu Zairi: bahasa Indonesia akademik mudah dipahami, $modeHint Hanya dari ${savedRefs.size} sumber terverifikasi dan matriks bukti terlampir. Bila menyertakan gambar/skema pada pembahasan, tulis 'Gambar 1. Judul Skema' diikuti baris '(Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3 -> Tahap 4)' dan 'Sumber: ...' agar dirender menjadi diagram visual. DILARANG mengulang judul subbab di baris pertama. Jangan mengarang penulis, judul jurnal, tahun, halaman, DOI, atau URL."
                     }
                 }
                 val bab2Summary = docSections.filter {

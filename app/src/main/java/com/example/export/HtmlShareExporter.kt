@@ -510,16 +510,10 @@ object HtmlShareExporter {
         while (i < blocks.size) {
             val block = blocks[i]
             if (block is AcademicBlock.Paragraph) {
-                val fig = FigureHelper.parseFigureCaption(block.text)
-                if (fig != null) {
-                    var srcLine: String? = null
-                    val nextBlock = blocks.getOrNull(i + 1)
-                    if (nextBlock is AcademicBlock.Paragraph && BaitulHikmahJournalHelper.isSourceLine(nextBlock.text)) {
-                        srcLine = FigureHelper.stripMarkdownWrapper(nextBlock.text)
-                        i++
-                    }
-                    append(renderFigureHtml(fig, srcLine))
-                    i++
+                val consumed = FigureHelper.consumeFigureBlock(blocks, i)
+                if (consumed != null) {
+                    append(renderFigureHtml(consumed.entry, consumed.sourceLine.ifBlank { null }))
+                    i = consumed.nextBlockIndex
                     continue
                 }
             }
