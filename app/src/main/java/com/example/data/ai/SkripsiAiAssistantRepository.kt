@@ -10,6 +10,7 @@ import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.PendingAiAttachment
 import com.example.data.network.AcademicSearchRepository
 import com.example.data.network.AcademicSourceFilter
+import com.example.export.ImportedDocBundle
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -36,6 +37,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -62,6 +64,50 @@ data class AiStreamEvent(
 ) {
     val sources: List<AiChatSource>
         get() = grounding.sources
+}
+
+data class TemplateMappedSection(
+    val chapterGroup: String,
+    val sectionTitle: String,
+    val content: String
+)
+
+data class TemplateCopyResult(
+    val docTitle: String,
+    val docType: String,
+    val templateSummary: String,
+    val fontName: String = "Times New Roman",
+    val fontSizePt: Long = 12L,
+    val lineSpacing: Double = 1.5,
+    val marginTopCm: Double = 4.0,
+    val marginLeftCm: Double = 4.0,
+    val marginRightCm: Double = 3.0,
+    val marginBottomCm: Double = 3.0,
+    val journalColumns: Long = 1L,
+    val sections: List<TemplateMappedSection> = emptyList(),
+    val notes: String = ""
+) {
+    fun formatSummary(): String {
+        val sp = "%.2f".format(lineSpacing).trimEnd('0').trimEnd('.')
+        val mg = "${"%.1f".format(marginTopCm)}/${"%.1f".format(marginLeftCm)}/${"%.1f".format(marginRightCm)}/${"%.1f".format(marginBottomCm)} cm"
+        val cols = if (journalColumns >= 2L) " · $journalColumns kolom" else ""
+        return "$fontName ${fontSizePt}pt · Spasi $sp · Margin $mg$cols"
+    }
+
+    fun toPlainFormattedText(): String = buildString {
+        appendLine(docTitle.uppercase())
+        appendLine()
+        var lastGroup = ""
+        sections.forEach { sec ->
+            if (sec.chapterGroup.isNotBlank() && !sec.chapterGroup.equals(lastGroup, ignoreCase = true)) {
+                appendLine(sec.chapterGroup.uppercase())
+                lastGroup = sec.chapterGroup
+            }
+            if (sec.sectionTitle.isNotBlank()) appendLine(sec.sectionTitle)
+            appendLine(sec.content.trim())
+            appendLine()
+        }
+    }.trim()
 }
 
 class SkripsiAiAssistantRepository(
@@ -116,6 +162,41 @@ class SkripsiAiAssistantRepository(
 
     private val fallbackGroundedModel by lazy {
         createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, useGoogleSearch = true)
+    }
+
+    private fun createTemplateCopyModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            systemInstruction = content {
+                text(
+                    """
+                    Kamu adalah asisten penataan dokumen akademik SkripsiKu.
+                    Tugasmu adalah menyalin dan merapikan isi artikel milik pengguna ke dalam struktur & urutan bagian dari template yang diberikan.
+                    ATURAN WAJIB (ANTI-HALUSINASI):
+                    1. Pertahankan seluruh fakta, angka, argumen, kutipan, nama penulis, tahun, dan DOI dari artikel pengguna secara akurat.
+                    2. DILARANG mengarang data, angka statistik, sitasi, judul jurnal, penulis, atau DOI baru.
+                    3. Sesuaikan urutan bab/subbab dan gaya penulisan agar persis mengikuti template pengguna.
+                    4. Jika ada bagian wajib di template yang belum ada datanya di artikel pengguna, isi tepat dengan: "[Lengkapi bagian ini sesuai data penelitian Anda]".
+                    5. Kembalikan HANYA objek JSON valid tanpa teks tambahan di luar JSON.
+                    """.trimIndent()
+                )
+            },
+            generationConfig = generationConfig {
+                maxOutputTokens = 8192
+                temperature = 0.2f
+                responseMimeType = "application/json"
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            }
+        )
+
+    private val templateCopyPrimaryModel by lazy {
+        createTemplateCopyModel("gemini-4-hydrogen", ThinkingLevel.LOW)
+    }
+
+    private val templateCopyFallbackModel by lazy {
+        createTemplateCopyModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL)
     }
 
     private fun isAppCheckFailure(e: Exception): Boolean {
@@ -563,6 +644,196 @@ class SkripsiAiAssistantRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Result.failure(mapException(e))
+        }
+    }
+
+    suspend fun mapArticleIntoTemplate(
+        templateBundle: ImportedDocBundle?,
+        libraryTemplate: LibraryTemplateItem?,
+        articleBundle: ImportedDocBundle?,
+        pastedArticleText: String,
+        extraInstructions: String = ""
+    ): Result<TemplateCopyResult> {
+        val hasTemplate = templateBundle != null || libraryTemplate != null
+        val hasArticle = articleBundle != null || pastedArticleText.trim().isNotBlank()
+        if (!hasTemplate) {
+            return Result.failure(IllegalArgumentException("Pilih atau unggah file template terlebih dahulu."))
+        }
+        if (!hasArticle) {
+            return Result.failure(IllegalArgumentException("Unggah file artikel atau tempelkan teks artikel yang ingin dirapikan."))
+        }
+
+        val resolvedFontName = templateBundle?.fontName?.takeIf { it.isNotBlank() }
+            ?: libraryTemplate?.fontName?.takeIf { it.isNotBlank() }
+            ?: "Times New Roman"
+        val resolvedFontSize = templateBundle?.fontSizePt?.takeIf { it in 10L..14L }
+            ?: libraryTemplate?.fontSizePt?.takeIf { it in 10L..14L }
+            ?: 12L
+        val resolvedLineSpacing = templateBundle?.lineSpacing?.takeIf { it in 1.0..2.5 }
+            ?: libraryTemplate?.lineSpacing?.takeIf { it in 1.0..2.5 }
+            ?: 1.5
+        val resolvedMarginTop = templateBundle?.marginTopCm?.takeIf { it in 1.0..6.0 }
+            ?: libraryTemplate?.marginTopCm?.takeIf { it in 1.0..6.0 }
+            ?: 4.0
+        val resolvedMarginLeft = templateBundle?.marginLeftCm?.takeIf { it in 1.0..6.0 }
+            ?: libraryTemplate?.marginLeftCm?.takeIf { it in 1.0..6.0 }
+            ?: 4.0
+        val resolvedMarginRight = templateBundle?.marginRightCm?.takeIf { it in 1.0..6.0 }
+            ?: libraryTemplate?.marginRightCm?.takeIf { it in 1.0..6.0 }
+            ?: 3.0
+        val resolvedMarginBottom = templateBundle?.marginBottomCm?.takeIf { it in 1.0..6.0 }
+            ?: libraryTemplate?.marginBottomCm?.takeIf { it in 1.0..6.0 }
+            ?: 3.0
+        val resolvedColumns = templateBundle?.journalColumns?.takeIf { it in 1L..2L }
+            ?: libraryTemplate?.journalColumns?.takeIf { it in 1L..2L }
+            ?: 1L
+
+        val promptText = buildString {
+            appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur template target.")
+            appendLine()
+            appendLine("[TEMPLATE TARGET]")
+            if (templateBundle != null) {
+                appendLine("Nama file template: ${templateBundle.displayName}")
+                val specs = templateBundle.formatSpecsSummary()
+                if (specs.isNotBlank()) appendLine("Format terdeteksi dari DOCX: $specs")
+                if (templateBundle.extractedText.isNotBlank()) {
+                    appendLine("Isi/kerangka template:")
+                    appendLine(templateBundle.extractedText.take(14_000))
+                } else if (templateBundle.rawBytes != null) {
+                    appendLine("(Struktur template terdapat pada lampiran PDF pertama.)")
+                }
+            } else if (libraryTemplate != null) {
+                appendLine(buildTemplateContextText(libraryTemplate))
+            }
+            appendLine("[/TEMPLATE TARGET]")
+            appendLine()
+            appendLine("[ARTIKEL SUMBER PENGGUNA]")
+            if (articleBundle != null) {
+                appendLine("Nama file artikel: ${articleBundle.displayName}")
+                if (articleBundle.extractedText.isNotBlank()) {
+                    appendLine(articleBundle.extractedText.take(18_000))
+                } else if (articleBundle.rawBytes != null) {
+                    appendLine("(Isi artikel terdapat pada lampiran PDF artikel.)")
+                }
+            }
+            if (pastedArticleText.isNotBlank()) {
+                appendLine(pastedArticleText.trim().take(18_000))
+            }
+            appendLine("[/ARTIKEL SUMBER PENGGUNA]")
+            if (extraInstructions.isNotBlank()) {
+                appendLine()
+                appendLine("[INSTRUKSI TAMBAHAN PENGGUNA]")
+                appendLine(extraInstructions.trim().take(800))
+                appendLine("[/INSTRUKSI TAMBAHAN PENGGUNA]")
+            }
+            appendLine()
+            appendLine("Kembalikan JSON dengan skema persis berikut:")
+            appendLine(
+                """
+                {
+                  "docTitle": "Judul artikel sesuai sumber pengguna",
+                  "docType": "MAKALAH" atau "JURNAL" atau "SKRIPSI",
+                  "templateSummary": "Ringkasan singkat struktur template yang diikuti (1 kalimat)",
+                  "notes": "Catatan singkat bagian yang perlu dilengkapi pengguna (bila ada)",
+                  "sections": [
+                    {
+                      "chapterGroup": "BAB I PENDAHULUAN atau AWAL atau PENDAHULUAN",
+                      "sectionTitle": "1.1 Latar Belakang atau nama bagian sesuai template",
+                      "content": "Teks artikel yang sudah dirapikan ke bagian ini (gunakan baris kosong antar paragraf, jaga semua fakta & sitasi asli)."
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+
+        val requestContent = content("user") {
+            val tplBytes = templateBundle?.rawBytes
+            if (templateBundle?.mimeType == "application/pdf" && tplBytes != null && tplBytes.isNotEmpty()) {
+                inlineData(tplBytes, "application/pdf")
+            }
+            val artBytes = articleBundle?.rawBytes
+            if (articleBundle?.mimeType == "application/pdf" && artBytes != null && artBytes.isNotEmpty()) {
+                inlineData(artBytes, "application/pdf")
+            }
+            text(promptText)
+        }
+
+        return try {
+            val resp = try {
+                withTimeout(55_000L) { templateCopyPrimaryModel.generateContent(requestContent) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientFailure(e)) throw mapException(e)
+                Log.w(AI_CHAT_TAG, "Template copy primary failed; retrying fallback", e)
+                withTimeout(60_000L) { templateCopyFallbackModel.generateContent(requestContent) }
+            }
+
+            val rawText = resp.text?.trim().orEmpty()
+            val cleanedJson = rawText
+                .removePrefix("```json")
+                .removePrefix("```")
+                .removeSuffix("```")
+                .trim()
+            val obj = JSONObject(cleanedJson)
+            val arr = obj.optJSONArray("sections") ?: JSONArray()
+            val mappedSections = buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val title = item.optString("sectionTitle").trim()
+                    val body = item.optString("content").trim()
+                    val group = item.optString("chapterGroup").trim().ifBlank { "BAGIAN" }
+                    if (title.isNotBlank() || body.isNotBlank()) {
+                        add(
+                            TemplateMappedSection(
+                                chapterGroup = group.take(100),
+                                sectionTitle = title.ifBlank { "Bagian ${i + 1}" }.take(150),
+                                content = body
+                            )
+                        )
+                    }
+                }
+            }
+            if (mappedSections.isEmpty()) {
+                throw IllegalStateException("AI tidak menghasilkan bagian terstruktur. Coba periksa isi file template/artikel dan ulangi.")
+            }
+
+            val rawType = obj.optString("docType").uppercase()
+            val safeDocType = when {
+                rawType.contains("JURNAL") -> "JURNAL"
+                rawType.contains("SKRIPSI") -> "SKRIPSI"
+                libraryTemplate?.parsedCategory?.name?.contains("JURNAL") == true -> "JURNAL"
+                libraryTemplate?.parsedCategory?.name?.contains("SKRIPSI") == true -> "SKRIPSI"
+                else -> "MAKALAH"
+            }
+
+            Result.success(
+                TemplateCopyResult(
+                    docTitle = obj.optString("docTitle").trim().ifBlank {
+                        articleBundle?.displayName?.substringBeforeLast('.')?.replace('_', ' ')
+                            ?: "Dokumen Hasil Template"
+                    },
+                    docType = safeDocType,
+                    templateSummary = obj.optString("templateSummary").trim()
+                        .ifBlank { "Menyesuaikan struktur ${templateBundle?.displayName ?: libraryTemplate?.name.orEmpty()}" },
+                    fontName = resolvedFontName,
+                    fontSizePt = resolvedFontSize,
+                    lineSpacing = resolvedLineSpacing,
+                    marginTopCm = resolvedMarginTop,
+                    marginLeftCm = resolvedMarginLeft,
+                    marginRightCm = resolvedMarginRight,
+                    marginBottomCm = resolvedMarginBottom,
+                    journalColumns = resolvedColumns,
+                    sections = mappedSections,
+                    notes = obj.optString("notes").trim()
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(AI_CHAT_TAG, "mapArticleIntoTemplate failed", e)
             Result.failure(mapException(e))
         }
     }

@@ -5,6 +5,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
+import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.ReferenceItem
@@ -207,10 +208,12 @@ object IazMakalahDocxBuilder {
         val bab3 = sections.filter { it.chapterGroup.contains("PENUTUP", ignoreCase = true) }
         val lampiran = sections.filter { IazMakalahHelper.isLampiranSection(it) && it.content.isNotBlank() }
         val sortedRefs = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+        val figures = FigureHelper.extractFigures(sections)
 
         appendLine(pageBreak())
         appendLine(heading1Para("DAFTAR ISI", 280))
         if (showKataPengantar) appendLine(tocPara("KATA PENGANTAR", true, 0))
+        if (figures.isNotEmpty()) appendLine(tocPara("DAFTAR GAMBAR", true, 0))
         appendLine(tocPara("BAB I PENDAHULUAN", true, 0))
         bab1.forEach { appendLine(tocPara(it.sectionTitle.trimEnd('.'), false, 360)) }
         appendLine(tocPara("BAB II PEMBAHASAN", true, 0))
@@ -220,6 +223,14 @@ object IazMakalahDocxBuilder {
         if (sortedRefs.isNotEmpty()) appendLine(tocPara("DAFTAR PUSTAKA", true, 0))
         if (lampiran.isNotEmpty()) appendLine(tocPara("LAMPIRAN", true, 0))
         appendLine(notePara(IazMakalahHelper.TOC_NOTE))
+
+        if (figures.isNotEmpty()) {
+            appendLine(pageBreak())
+            appendLine(heading1Para("DAFTAR GAMBAR", 240))
+            figures.forEach { fig ->
+                appendLine(tocPara(fig.rawCaption, false, 0))
+            }
+        }
 
         // Chapters I, II, III
         fun appendChapter(headLines: List<String>, list: List<DocumentSection>) {

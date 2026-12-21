@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -85,6 +87,8 @@ import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.FigureEntry
+import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
 import com.example.data.model.MakalahQualityReport
@@ -431,6 +435,53 @@ fun ElicitReportViewer(
                         }
                     }
 
+                    val detectedFigures = FigureHelper.extractFigures(sections)
+                    if (detectedFigures.isNotEmpty()) {
+                        item(key = "daftar_gambar_card") {
+                            Surface(
+                                color = Color(0xFFF0FDFA),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, Color(0xFF99F6E4), RoundedCornerShape(10.dp))
+                                    .testTag("daftar_gambar_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Image,
+                                            contentDescription = "Daftar Gambar",
+                                            tint = Color(0xFF0F766E),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "DAFTAR GAMBAR (${detectedFigures.size})",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0F766E)
+                                        )
+                                    }
+                                    detectedFigures.forEach { fig ->
+                                        Text(
+                                            text = buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("${fig.label}. ") }
+                                                append(fig.title)
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFF0F172A)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 3. BAB I, BAB II (2.1+ mengikuti Rumusan Masalah), BAB III
                     itemsIndexed(bodySections, key = { idx, it -> "body_${idx}_${it.id.ifBlank { it.sectionTitle }}" }) { idx, section ->
                         val prevChapter = if (idx > 0) bodySections[idx - 1].chapterGroup else ""
@@ -552,7 +603,9 @@ fun ElicitReportViewer(
                                     )
                                 }
                                 var inFootnoteSection = false
-                                blocks.forEach { block ->
+                                var blockIdx = 0
+                                while (blockIdx < blocks.size) {
+                                    val block = blocks[blockIdx]
                                     when (block) {
                                         is AcademicBlock.Subheading -> Text(
                                             text = block.text,
@@ -572,7 +625,17 @@ fun ElicitReportViewer(
                                         )
                                         is AcademicBlock.Paragraph -> {
                                             val t = block.text.trim()
+                                            val figEntry = FigureHelper.parseFigureCaption(t)
                                             when {
+                                                figEntry != null -> {
+                                                    var srcLine = ""
+                                                    val nextBlk = blocks.getOrNull(blockIdx + 1)
+                                                    if (nextBlk is AcademicBlock.Paragraph && BaitulHikmahJournalHelper.isSourceLine(nextBlk.text)) {
+                                                        srcLine = FigureHelper.stripMarkdownWrapper(nextBlk.text)
+                                                        blockIdx++
+                                                    }
+                                                    InlineFigureCard(entry = figEntry, sourceLine = srcLine)
+                                                }
                                                 t.startsWith("---") || t.startsWith("–—") || t == "___" -> {
                                                     inFootnoteSection = true
                                                     HorizontalDivider(
@@ -602,6 +665,7 @@ fun ElicitReportViewer(
                                             }
                                         }
                                     }
+                                    blockIdx++
                                 }
                             }
                         }
@@ -1205,6 +1269,116 @@ fun MakalahQualityCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineFigureCard(
+    entry: FigureEntry,
+    sourceLine: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color(0xFFFFFFFF),
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
+            .padding(vertical = 2.dp)
+            .testTag("inline_figure_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                color = Color(0xFFF8FAFC),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${entry.label.uppercase()} — ${if (entry.conceptNodes.size >= 2) "SKEMA KONSEPTUAL" else "KERANGKA ILUSTRASI"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0E7490)
+                    )
+                    if (entry.conceptNodes.size >= 2) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            entry.conceptNodes.forEachIndexed { idx, node ->
+                                val isLast = idx == entry.conceptNodes.lastIndex
+                                Surface(
+                                    color = if (isLast) Color(0xFFECFEFF) else Color.White,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.border(
+                                        width = if (isLast) 1.5.dp else 1.dp,
+                                        color = if (isLast) Color(0xFF0891B2) else Color(0xFF334155),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                ) {
+                                    Text(
+                                        text = node,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                    )
+                                }
+                                if (!isLast) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowForward,
+                                        contentDescription = "menuju",
+                                        tint = Color(0xFF0E7490),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = entry.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = entry.rawCaption,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0F172A),
+                textAlign = TextAlign.Center
+            )
+            if (sourceLine.isNotBlank()) {
+                Text(
+                    text = sourceLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontStyle = FontStyle.Italic,
+                    color = Color(0xFF475569),
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

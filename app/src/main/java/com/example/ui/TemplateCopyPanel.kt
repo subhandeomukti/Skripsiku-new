@@ -1,0 +1,626 @@
+package com.example.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.ai.TemplateCopyResult
+import com.example.data.model.LibraryTemplateItem
+import com.example.ui.theme.DockActivePill
+import com.example.ui.theme.GlassDarkPanel
+import com.example.ui.theme.InkDarkTeal
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.TextMutedOnDark
+import com.example.ui.theme.TextOnDark
+
+private val SUPPORTED_DOC_MIMES = arrayOf(
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/pdf",
+    "text/plain",
+    "application/octet-stream"
+)
+
+@Composable
+fun TemplateCopyPanel(
+    state: TemplateCopyUiState,
+    libraryTemplates: List<LibraryTemplateItem>,
+    onPickTemplateFile: (Uri) -> Unit,
+    onSelectLibraryTemplate: (LibraryTemplateItem) -> Unit,
+    onClearTemplate: () -> Unit,
+    onPickArticleFile: (Uri) -> Unit,
+    onClearArticleFile: () -> Unit,
+    onPastedArticleChange: (String) -> Unit,
+    onExtraInstructionsChange: (String) -> Unit,
+    onRunTemplateCopy: () -> Unit,
+    onClearResult: () -> Unit,
+    onSaveAndOpenInEditor: (TemplateCopyResult, String) -> Unit,
+    onNotify: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val templatePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onPickTemplateFile(uri) }
+
+    val articlePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) onPickArticleFile(uri) }
+
+    val hasTemplate = state.templateBundle != null || state.selectedLibraryTemplate != null
+    val hasArticle = state.articleBundle != null || state.pastedArticleText.trim().isNotBlank()
+    val templateLabel = state.templateBundle?.displayName
+        ?: state.selectedLibraryTemplate?.name.orEmpty()
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                color = GlassDarkPanel.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DockActivePill),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Salin ke Template",
+                            tint = MintGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Salin & Rapikan ke Template",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TextOnDark
+                        )
+                        Text(
+                            text = "Unggah file template + artikel Anda, AI otomatis menata rapi tanpa mengarang data baru.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMutedOnDark
+                        )
+                    }
+                }
+            }
+        }
+
+        // Langkah 1: Template
+        item {
+            StepGlassCard(
+                stepNumber = "1",
+                title = "File Template Tujuan",
+                subtitle = "Unggah .docx, .pdf, atau .txt — atau pilih template dari Perpustakaan.",
+                done = hasTemplate
+            ) {
+                when {
+                    state.templateBundle != null -> {
+                        val b = state.templateBundle
+                        val specs = b.formatSpecsSummary()
+                        SelectedFilePill(
+                            name = b.displayName,
+                            detail = specs.ifBlank { "Format ${b.extension.uppercase()} siap dibaca" },
+                            onClear = onClearTemplate,
+                            clearTag = "template_copy_clear_template"
+                        )
+                    }
+                    state.selectedLibraryTemplate != null -> {
+                        val tpl = state.selectedLibraryTemplate
+                        SelectedFilePill(
+                            name = tpl.name,
+                            detail = tpl.formatSummaryText(),
+                            onClear = onClearTemplate,
+                            clearTag = "template_copy_clear_template"
+                        )
+                    }
+                    else -> {
+                        OutlinedButton(
+                            onClick = { templatePicker.launch(SUPPORTED_DOC_MIMES) },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("template_copy_pick_template")
+                        ) {
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Unggah File Template (.docx / .pdf / .txt)", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (libraryTemplates.isNotEmpty()) {
+                            Text(
+                                text = "Atau pilih cepat dari Perpustakaan:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMutedOnDark,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                libraryTemplates.take(6).forEach { tpl ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { onSelectLibraryTemplate(tpl) },
+                                        label = {
+                                            Text(
+                                                text = tpl.name,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = Color.White.copy(alpha = 0.14f),
+                                            labelColor = TextOnDark
+                                        ),
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Langkah 2: Artikel Sumber
+        item {
+            StepGlassCard(
+                stepNumber = "2",
+                title = "Artikel yang Mau Dirapikan",
+                subtitle = "Unggah file artikel (.docx / .pdf / .txt) atau tempel teks mentah di bawah.",
+                done = hasArticle
+            ) {
+                if (state.articleBundle != null) {
+                    val ab = state.articleBundle
+                    SelectedFilePill(
+                        name = ab.displayName,
+                        detail = if (ab.extractedText.isNotBlank()) {
+                            "${ab.extractedText.length} karakter berhasil diekstrak"
+                        } else {
+                            "File PDF siap dibaca langsung oleh AI"
+                        },
+                        onClear = onClearArticleFile,
+                        clearTag = "template_copy_clear_article"
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = { articlePicker.launch(SUPPORTED_DOC_MIMES) },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("template_copy_pick_article")
+                    ) {
+                        Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Unggah File Artikel (.docx / .pdf / .txt)", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = state.pastedArticleText,
+                    onValueChange = onPastedArticleChange,
+                    label = { Text("Atau tempel teks artikel di sini (opsional)") },
+                    minLines = 3,
+                    maxLines = 7,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MintGlow,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.28f),
+                        focusedTextColor = TextOnDark,
+                        unfocusedTextColor = TextOnDark,
+                        focusedLabelColor = MintGlow,
+                        unfocusedLabelColor = TextMutedOnDark,
+                        cursorColor = MintGlow
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("template_copy_paste_input")
+                )
+
+                OutlinedTextField(
+                    value = state.extraInstructions,
+                    onValueChange = onExtraInstructionsChange,
+                    label = { Text("Catatan tambahan (opsional, mis. pertahankan sitasi APA 7)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MintGlow,
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
+                        focusedTextColor = TextOnDark,
+                        unfocusedTextColor = TextOnDark,
+                        focusedLabelColor = MintGlow,
+                        unfocusedLabelColor = TextMutedOnDark,
+                        cursorColor = MintGlow
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Error Banner
+        state.errorMessage?.let { err ->
+            item {
+                Surface(
+                    color = Color(0xFF7F1D1D).copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color(0xFFFECACA), modifier = Modifier.size(18.dp))
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = Color.White)
+                    }
+                }
+            }
+        }
+
+        // Tombol Proses Utama
+        item {
+            Button(
+                onClick = onRunTemplateCopy,
+                enabled = hasTemplate && hasArticle && !state.isProcessing,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DockActivePill,
+                    contentColor = Color.White,
+                    disabledContainerColor = Color.White.copy(alpha = 0.16f),
+                    disabledContentColor = TextMutedOnDark
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("template_copy_run_button")
+            ) {
+                if (state.isProcessing) {
+                    CircularProgressIndicator(
+                        color = MintGlow,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("Sedang menyalin & merapikan ke template...", fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MintGlow, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Salin & Rapikan ke Template", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Hasil Pratinjau
+        state.result?.let { mapped ->
+            item {
+                Surface(
+                    color = Color(0xFFF8FAFC),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("template_copy_result_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "Selesai", tint = Color(0xFF047857), modifier = Modifier.size(22.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = mapped.docTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkDarkTeal
+                                )
+                                Text(
+                                    text = "${mapped.sections.size} bagian · ${mapped.formatSummary()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF334155)
+                                )
+                            }
+                            IconButton(
+                                onClick = onClearResult,
+                                modifier = Modifier.testTag("template_copy_reset_result")
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Ulangi", tint = InkDarkTeal)
+                            }
+                        }
+
+                        if (mapped.templateSummary.isNotBlank()) {
+                            Text(
+                                text = mapped.templateSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF1E293B)
+                            )
+                        }
+
+                        if (mapped.notes.isNotBlank()) {
+                            Surface(
+                                color = Color(0xFFFFFBEB),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Catatan: ${mapped.notes}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF92400E),
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = Color(0xFFCBD5E1))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            mapped.sections.forEach { sec ->
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        if (sec.chapterGroup.isNotBlank()) {
+                                            Text(
+                                                text = sec.chapterGroup.uppercase(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0E7490)
+                                            )
+                                        }
+                                        Text(
+                                            text = sec.sectionTitle,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.Black
+                                        )
+                                        Text(
+                                            text = sec.content.take(360) + if (sec.content.length > 360) "…" else "",
+                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                            color = Color(0xFF1E293B)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText(mapped.docTitle, mapped.toPlainFormattedText()))
+                                    onNotify("Hasil rapi disalin ke clipboard.")
+                                },
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("template_copy_copy_all")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp), tint = InkDarkTeal)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Salin Semua", color = InkDarkTeal, maxLines = 1)
+                            }
+                            Button(
+                                onClick = { onSaveAndOpenInEditor(mapped, templateLabel) },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = InkDarkTeal, contentColor = Color.White),
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("template_copy_save_editor")
+                            ) {
+                                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Simpan & Buka", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepGlassCard(
+    stepNumber: String,
+    title: String,
+    subtitle: String,
+    done: Boolean,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        color = GlassDarkPanel.copy(alpha = 0.68f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (done) MintGlow.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.16f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(if (done) MintGlow else Color.White.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (done) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Siap",
+                            tint = InkDarkTeal,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Text(
+                            text = stepNumber,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TextOnDark
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMutedOnDark
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SelectedFilePill(
+    name: String,
+    detail: String,
+    onClear: () -> Unit,
+    clearTag: String
+) {
+    Surface(
+        color = Color.White.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MintGlow.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(Icons.Rounded.Description, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TextOnDark,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MintGlow,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.testTag(clearTag)
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = "Hapus file", tint = TextMutedOnDark)
+            }
+        }
+    }
+}

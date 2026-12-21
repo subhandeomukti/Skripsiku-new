@@ -197,10 +197,10 @@ object BaitulHikmahJournalHelper {
         Regex("(?i)^(table|tabel)\\s+\\d+\\.?\\s*").containsMatchIn(line.trim())
 
     fun isFigureCaption(line: String): Boolean =
-        Regex("(?i)^(gambar|figure)\\s+\\d+\\.?\\s*").containsMatchIn(line.trim())
+        FigureHelper.isFigureCaption(line)
 
     fun isSourceLine(line: String): Boolean =
-        Regex("(?i)^(sumber|source)\\s*:").containsMatchIn(line.trim())
+        Regex("(?i)^(sumber|source)\\s*:").containsMatchIn(FigureHelper.stripMarkdownWrapper(line))
 
     /**
      * Sesuai aturan Jurnal Baitul Hikmah: hanya rujukan yang benar-benar disitasi

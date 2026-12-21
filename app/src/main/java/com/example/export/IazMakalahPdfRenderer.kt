@@ -11,6 +11,7 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
+import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.ReferenceItem
@@ -487,8 +488,12 @@ object IazMakalahPdfRenderer {
             y += 19f
         }
 
+        val figures = FigureHelper.extractFigures(sections)
         if (showKataPengantar) {
             drawTocRow("KATA PENGANTAR", "KATA_PENGANTAR", 0f, true)
+        }
+        if (figures.isNotEmpty()) {
+            drawTocRow("DAFTAR GAMBAR", "DAFTAR_GAMBAR", 0f, true)
         }
         drawTocRow("BAB I PENDAHULUAN", "BAB_I", 0f, true)
         bab1Sections.forEach { sec ->
@@ -511,6 +516,16 @@ object IazMakalahPdfRenderer {
         }
         y += 18f
         drawJustifiedOrLeft(IazMakalahHelper.TOC_NOTE, notePaint, justify = true, stepH = 16f, extraAfter = 6f)
+
+        if (figures.isNotEmpty()) {
+            newPage()
+            computedPages["DAFTAR_GAMBAR"] = pageNum
+            canvas.drawText("DAFTAR GAMBAR", PAGE_W / 2f, y, chapterPaint)
+            y += 28f
+            figures.forEach { fig ->
+                drawJustifiedOrLeft(fig.rawCaption, bodyPaint, justify = false, stepH = 16f, extraAfter = 6f)
+            }
+        }
 
         fun renderChapter(chapterLines: List<String>, pageKey: String, chapterSecs: List<DocumentSection>) {
             if (chapterSecs.isEmpty()) return

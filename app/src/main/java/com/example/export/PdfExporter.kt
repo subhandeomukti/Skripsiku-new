@@ -394,6 +394,16 @@ object PdfExporter {
                 }
             }
 
+            val stdFigures = com.example.data.model.FigureHelper.extractFigures(sections)
+            if (stdFigures.isNotEmpty()) {
+                newPage()
+                canvas.drawText("DAFTAR GAMBAR", PAGE_W / 2f, y, titlePaint)
+                y += 24f
+                stdFigures.forEach { fig ->
+                    drawWrapped(fig.rawCaption, bodyPaint, indent = 0f, extraAfter = 6f)
+                }
+            }
+
             // 3. BAB I, BAB II, BAB III
             var lastChapter = ""
             bodySections.forEach { sec ->

@@ -207,6 +207,82 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
         return docId
     }
 
+    suspend fun createDocumentWithCustomSections(
+        uid: String,
+        doc: AcademicDocument,
+        customSections: List<Triple<String, String, String>>
+    ): String {
+        val newDocRef = docsRef(uid).document()
+        val docId = newDocRef.id
+        val batch = db.batch()
+        val safeSections = customSections.take(100)
+        val totalWords = safeSections.sumOf { (_, _, body) ->
+            body.trim().split(Regex("\\s+")).count { it.isNotBlank() }.toLong()
+        }
+        val completedCount = safeSections.count { (_, _, body) -> body.trim().length >= 30 }.toLong()
+
+        val docData = hashMapOf<String, Any>(
+            "userId" to uid,
+            "docType" to doc.docType,
+            "title" to doc.title.ifBlank { "Naskah Tanpa Judul" }.take(300),
+            "subtitle" to doc.subtitle.take(300),
+            "courseName" to doc.courseName.take(150),
+            "authorName" to doc.authorName.take(120),
+            "nim" to doc.nim.take(40),
+            "lecturerName" to doc.lecturerName.take(120),
+            "studyProgram" to doc.studyProgram.take(120),
+            "faculty" to doc.faculty.take(120),
+            "campusName" to doc.campusName.take(150),
+            "year" to doc.year.ifBlank { "2026" }.take(10),
+            "campusTemplate" to doc.campusTemplate.ifBlank { "SN-Dikti" }.take(40),
+            "citationStyle" to doc.citationStyle,
+            "citationMode" to doc.citationMode,
+            "logoPosition" to doc.logoPosition,
+            "logoSizeCm" to doc.logoSizeCm.coerceIn(1.0, 6.0),
+            "journalColumns" to doc.journalColumns.coerceIn(1L, 2L),
+            "fontName" to doc.fontName.ifBlank { "Times New Roman" }.take(60),
+            "fontSizePt" to doc.fontSizePt.coerceIn(10L, 14L),
+            "lineSpacing" to doc.lineSpacing.coerceIn(1.0, 2.5),
+            "marginTopCm" to doc.marginTopCm.coerceIn(1.0, 6.0),
+            "marginLeftCm" to doc.marginLeftCm.coerceIn(1.0, 6.0),
+            "marginRightCm" to doc.marginRightCm.coerceIn(1.0, 6.0),
+            "marginBottomCm" to doc.marginBottomCm.coerceIn(1.0, 6.0),
+            "wordCount" to totalWords,
+            "targetWords" to doc.targetWords.coerceIn(100L, 500000L),
+            "sectionCount" to safeSections.size.toLong(),
+            "completedSections" to completedCount,
+            "status" to doc.status,
+            "customTemplateAttached" to doc.customTemplateAttached,
+            "customTemplateName" to doc.customTemplateName.take(150),
+            "logoLocalPath" to doc.logoLocalPath.take(300),
+            "includeKataPengantar" to doc.includeKataPengantar,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        batch.set(newDocRef, docData)
+
+        safeSections.forEachIndexed { idx, (chapterGroup, sectionTitle, content) ->
+            val secRef = sectionsRef(uid, docId).document("sec_${idx}")
+            val wc = content.trim().split(Regex("\\s+")).count { it.isNotBlank() }.toLong()
+            val secData = hashMapOf<String, Any>(
+                "userId" to uid,
+                "docId" to docId,
+                "orderIndex" to idx.toLong().coerceIn(0L, 100L),
+                "chapterGroup" to chapterGroup.ifBlank { "BAGIAN" }.take(100),
+                "sectionTitle" to sectionTitle.ifBlank { "Bagian ${idx + 1}" }.take(150),
+                "content" to content.take(40_000),
+                "wordCount" to wc,
+                "completed" to (content.trim().length >= 30),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            batch.set(secRef, secData)
+        }
+
+        batch.commit().await()
+        return docId
+    }
+
     suspend fun updateDocumentMetadata(uid: String, doc: AcademicDocument) {
         if (doc.id.isBlank()) return
         val updates = hashMapOf<String, Any>(

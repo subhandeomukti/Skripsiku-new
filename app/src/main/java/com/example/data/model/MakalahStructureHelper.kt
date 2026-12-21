@@ -104,6 +104,9 @@ object MakalahStructureHelper {
         if (abstrak != null) entries += (abstrak.sectionTitle.uppercase() to true)
         if (includeKataPengantar && kataPengantar != null) entries += ("KATA PENGANTAR" to true)
         entries += ("DAFTAR ISI" to true)
+        if (FigureHelper.extractFigures(sections).isNotEmpty()) {
+            entries += ("DAFTAR GAMBAR" to true)
+        }
 
         var lastChapter = ""
         sections.forEach { sec ->

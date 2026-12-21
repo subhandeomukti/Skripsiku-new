@@ -438,6 +438,15 @@ object DocxExporter {
             }
             sb.appendLine(pageBreakPara())
 
+            val stdFigures = com.example.data.model.FigureHelper.extractFigures(sections)
+            if (stdFigures.isNotEmpty()) {
+                sb.appendLine(centeredPara("DAFTAR GAMBAR", true, halfPt + 2, font, 160))
+                stdFigures.forEach { fig ->
+                    sb.appendLine(tocLinePara(fig.rawCaption, halfPt, font))
+                }
+                sb.appendLine(pageBreakPara())
+            }
+
             // 3. BAB I, BAB II (2.1+ mengikuti Rumusan Masalah), BAB III
             var lastChapter = ""
             bodySections.forEach { sec ->

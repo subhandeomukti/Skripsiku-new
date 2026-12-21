@@ -120,8 +120,9 @@ import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 
 enum class SkripsiAiMode(val label: String) {
-    CHAT("Chat AI"),
-    AUTO_WRITER("Riset Otomatis")
+    CHAT("Chat"),
+    AUTO_WRITER("Riset AI"),
+    TEMPLATE_COPY("Template")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +140,7 @@ fun SkripsiAiScreen(
     onSelectAiMode: (SkripsiAiMode) -> Unit = {},
     isAutoWriterReportOpen: Boolean = false,
     autoWriterContent: @Composable () -> Unit = {},
+    templateCopyContent: @Composable () -> Unit = {},
     onSelectConversation: (String) -> Unit,
     onNewConversation: () -> Unit,
     onRenameConversation: (String, String) -> Unit,
@@ -373,7 +375,7 @@ fun SkripsiAiScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Chat, Google Search & Riset Otomatis",
+                            text = "Chat, Riset AI & Salin ke Template",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMutedOnDark,
                             maxLines = 1,
@@ -411,28 +413,35 @@ fun SkripsiAiScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag(
-                                        if (mode == SkripsiAiMode.CHAT) "ai_mode_chat_tab"
-                                        else "ai_mode_autowriter_tab"
+                                        when (mode) {
+                                            SkripsiAiMode.CHAT -> "ai_mode_chat_tab"
+                                            SkripsiAiMode.AUTO_WRITER -> "ai_mode_autowriter_tab"
+                                            SkripsiAiMode.TEMPLATE_COPY -> "ai_mode_template_copy_tab"
+                                        }
                                     )
                                     .clickable { onSelectAiMode(mode) }
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 12.dp, horizontal = 10.dp),
+                                        .padding(vertical = 12.dp, horizontal = 6.dp),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        if (mode == SkripsiAiMode.CHAT) Icons.Rounded.Search else Icons.Rounded.AutoAwesome,
+                                        when (mode) {
+                                            SkripsiAiMode.CHAT -> Icons.Rounded.Search
+                                            SkripsiAiMode.AUTO_WRITER -> Icons.Rounded.AutoAwesome
+                                            SkripsiAiMode.TEMPLATE_COPY -> Icons.Rounded.Description
+                                        },
                                         contentDescription = null,
                                         tint = if (selected) MintGlow else TextMutedOnDark,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Spacer(Modifier.width(6.dp))
+                                    Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = mode.label,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selected) Color.White else TextMutedOnDark,
                                         maxLines = 1,
@@ -449,6 +458,13 @@ fun SkripsiAiScreen(
                 if (aiMode == SkripsiAiMode.AUTO_WRITER) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         autoWriterContent()
+                    }
+                    return@Column
+                }
+
+                if (aiMode == SkripsiAiMode.TEMPLATE_COPY) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        templateCopyContent()
                     }
                     return@Column
                 }

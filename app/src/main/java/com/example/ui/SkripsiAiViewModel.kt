@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.SkripsiAiAssistantRepository
+import com.example.data.ai.TemplateCopyResult
 import com.example.data.firebase.PlatformRepository
 import com.example.data.model.AiChatConversation
 import com.example.data.model.AiChatGroundingPayload
@@ -14,6 +15,7 @@ import com.example.data.model.AiChatSource
 import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.PendingAiAttachment
 import com.example.export.FileImportHelper
+import com.example.export.ImportedDocBundle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +40,17 @@ data class SkripsiAiStreamState(
     val streamingSources: List<AiChatSource>
         get() = streamingGrounding.sources
 }
+
+data class TemplateCopyUiState(
+    val templateBundle: ImportedDocBundle? = null,
+    val selectedLibraryTemplate: LibraryTemplateItem? = null,
+    val articleBundle: ImportedDocBundle? = null,
+    val pastedArticleText: String = "",
+    val extraInstructions: String = "",
+    val isProcessing: Boolean = false,
+    val result: TemplateCopyResult? = null,
+    val errorMessage: String? = null
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SkripsiAiViewModel(
@@ -70,6 +83,9 @@ class SkripsiAiViewModel(
 
     private val _pinnedTemplate = MutableStateFlow<LibraryTemplateItem?>(null)
     val pinnedTemplate: StateFlow<LibraryTemplateItem?> = _pinnedTemplate.asStateFlow()
+
+    private val _templateCopyState = MutableStateFlow(TemplateCopyUiState())
+    val templateCopyState: StateFlow<TemplateCopyUiState> = _templateCopyState.asStateFlow()
 
     private var streamJob: Job? = null
 
@@ -424,6 +440,101 @@ class SkripsiAiViewModel(
                 )
             } finally {
                 streamJob = null
+            }
+        }
+    }
+
+    fun pickTemplateFileForCopy(context: Context, uri: Uri, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            val bundle = withContext(Dispatchers.IO) { FileImportHelper.readDocumentBundle(context, uri) }
+            if (bundle == null) {
+                onError("Gagal membaca file template. Gunakan format .docx, .pdf, atau .txt.")
+                return@launch
+            }
+            if (bundle.extension == "pdf" && bundle.rawBytes == null) {
+                onError("Ukuran PDF template terlalu besar (maksimal 10 MB).")
+                return@launch
+            }
+            _templateCopyState.value = _templateCopyState.value.copy(
+                templateBundle = bundle,
+                selectedLibraryTemplate = null,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun selectLibraryTemplateForCopy(template: LibraryTemplateItem) {
+        _templateCopyState.value = _templateCopyState.value.copy(
+            templateBundle = null,
+            selectedLibraryTemplate = template,
+            errorMessage = null
+        )
+    }
+
+    fun clearTemplateForCopy() {
+        _templateCopyState.value = _templateCopyState.value.copy(
+            templateBundle = null,
+            selectedLibraryTemplate = null
+        )
+    }
+
+    fun pickArticleFileForCopy(context: Context, uri: Uri, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            val bundle = withContext(Dispatchers.IO) { FileImportHelper.readDocumentBundle(context, uri) }
+            if (bundle == null) {
+                onError("Gagal membaca file artikel. Gunakan format .docx, .pdf, atau .txt.")
+                return@launch
+            }
+            if (bundle.extension == "pdf" && bundle.rawBytes == null) {
+                onError("Ukuran PDF artikel terlalu besar (maksimal 10 MB).")
+                return@launch
+            }
+            _templateCopyState.value = _templateCopyState.value.copy(
+                articleBundle = bundle,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun clearArticleForCopy() {
+        _templateCopyState.value = _templateCopyState.value.copy(articleBundle = null)
+    }
+
+    fun updatePastedArticleForCopy(text: String) {
+        _templateCopyState.value = _templateCopyState.value.copy(pastedArticleText = text, errorMessage = null)
+    }
+
+    fun updateExtraInstructionsForCopy(text: String) {
+        _templateCopyState.value = _templateCopyState.value.copy(extraInstructions = text)
+    }
+
+    fun clearTemplateCopyResult() {
+        _templateCopyState.value = _templateCopyState.value.copy(result = null, errorMessage = null)
+    }
+
+    fun runTemplateCopy() {
+        val st = _templateCopyState.value
+        if (st.isProcessing) return
+        _templateCopyState.value = st.copy(isProcessing = true, errorMessage = null)
+        viewModelScope.launch {
+            val res = aiAssistant.mapArticleIntoTemplate(
+                templateBundle = st.templateBundle,
+                libraryTemplate = st.selectedLibraryTemplate,
+                articleBundle = st.articleBundle,
+                pastedArticleText = st.pastedArticleText,
+                extraInstructions = st.extraInstructions
+            )
+            res.onSuccess { mapped ->
+                _templateCopyState.value = _templateCopyState.value.copy(
+                    isProcessing = false,
+                    result = mapped,
+                    errorMessage = null
+                )
+            }.onFailure { err ->
+                _templateCopyState.value = _templateCopyState.value.copy(
+                    isProcessing = false,
+                    errorMessage = err.localizedMessage ?: "Gagal merapikan artikel ke template."
+                )
             }
         }
     }

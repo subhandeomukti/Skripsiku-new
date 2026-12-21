@@ -327,6 +327,45 @@ class SkripsiViewModel(
         }
     }
 
+    fun createDocumentWithMappedSections(
+        result: com.example.data.ai.TemplateCopyResult,
+        templateName: String,
+        onCreated: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val profile = (profileState.value as? UiState.Success)?.data
+                val doc = AcademicDocument(
+                    userId = currentUserId,
+                    docType = result.docType,
+                    title = result.docTitle.ifBlank { "Dokumen Hasil Template" },
+                    authorName = profile?.displayName.orEmpty(),
+                    nim = profile?.nim.orEmpty(),
+                    campusName = profile?.university.orEmpty(),
+                    studyProgram = profile?.studyProgram.orEmpty(),
+                    campusTemplate = if (templateName.isNotBlank()) "CUSTOM_UPLOAD" else "SN-Dikti",
+                    fontName = result.fontName.ifBlank { "Times New Roman" },
+                    fontSizePt = result.fontSizePt.coerceIn(10L, 14L),
+                    lineSpacing = result.lineSpacing.coerceIn(1.0, 2.5),
+                    marginTopCm = result.marginTopCm.coerceIn(1.0, 6.0),
+                    marginLeftCm = result.marginLeftCm.coerceIn(1.0, 6.0),
+                    marginRightCm = result.marginRightCm.coerceIn(1.0, 6.0),
+                    marginBottomCm = result.marginBottomCm.coerceIn(1.0, 6.0),
+                    journalColumns = result.journalColumns.coerceIn(1L, 2L),
+                    customTemplateAttached = templateName.isNotBlank(),
+                    customTemplateName = templateName.take(150),
+                    includeKataPengantar = result.sections.any { it.sectionTitle.contains("Kata Pengantar", true) }
+                )
+                val triples = result.sections.map { Triple(it.chapterGroup, it.sectionTitle, it.content) }
+                val docId = repository.createDocumentWithCustomSections(currentUserId, doc, triples)
+                _selectedDocId.value = docId
+                _selectedSectionId.value = "sec_0"
+                _bannerMessage.value = "Artikel berhasil disalin & dirapikan ke template!"
+                onCreated(docId)
+            }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal menyimpan dokumen hasil template.") }
+        }
+    }
+
     fun updateDocumentMetadata(doc: AcademicDocument) {
         viewModelScope.launch {
             runCatching {

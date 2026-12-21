@@ -331,6 +331,7 @@ private fun AuthenticatedSkripsiApp(
     val aiAttachments by aiViewModel.pendingAttachments.collectAsStateWithLifecycle()
     val aiUseWebSearch by aiViewModel.useWebSearch.collectAsStateWithLifecycle()
     val aiPinnedTemplate by aiViewModel.pinnedTemplate.collectAsStateWithLifecycle()
+    val aiTemplateCopyState by aiViewModel.templateCopyState.collectAsStateWithLifecycle()
 
     val libraryTemplates by platformRepo.observePublishedTemplates()
         .collectAsStateWithLifecycle(initialValue = com.example.data.model.BuiltinTemplateCatalog.all)
@@ -616,6 +617,8 @@ private fun AuthenticatedSkripsiApp(
                 openElicitInIazMakalahMode = false
             }
         }
+    } else if (currentTab == TAB_AI && aiMode == SkripsiAiMode.TEMPLATE_COPY) {
+        BackHandler { aiMode = SkripsiAiMode.CHAT }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
     }
@@ -1121,6 +1124,34 @@ private fun AuthenticatedSkripsiApp(
                                                     openElicitInIazMakalahMode = false
                                                 },
                                                 embeddedInSkripsiAi = true
+                                            )
+                                        },
+                                        templateCopyContent = {
+                                            com.example.ui.TemplateCopyPanel(
+                                                state = aiTemplateCopyState,
+                                                libraryTemplates = libraryTemplates,
+                                                onPickTemplateFile = { uri ->
+                                                    aiViewModel.pickTemplateFileForCopy(context, uri) { localSnackTrigger = it }
+                                                },
+                                                onSelectLibraryTemplate = { tpl ->
+                                                    aiViewModel.selectLibraryTemplateForCopy(tpl)
+                                                },
+                                                onClearTemplate = { aiViewModel.clearTemplateForCopy() },
+                                                onPickArticleFile = { uri ->
+                                                    aiViewModel.pickArticleFileForCopy(context, uri) { localSnackTrigger = it }
+                                                },
+                                                onClearArticleFile = { aiViewModel.clearArticleForCopy() },
+                                                onPastedArticleChange = { aiViewModel.updatePastedArticleForCopy(it) },
+                                                onExtraInstructionsChange = { aiViewModel.updateExtraInstructionsForCopy(it) },
+                                                onRunTemplateCopy = { aiViewModel.runTemplateCopy() },
+                                                onClearResult = { aiViewModel.clearTemplateCopyResult() },
+                                                onSaveAndOpenInEditor = { mapped, tplName ->
+                                                    viewModel.createDocumentWithMappedSections(mapped, tplName) {
+                                                        aiViewModel.clearTemplateCopyResult()
+                                                        currentTab = TAB_EDITOR
+                                                    }
+                                                },
+                                                onNotify = { localSnackTrigger = it }
                                             )
                                         },
                                         onSelectConversation = { aiViewModel.selectConversation(it) },
