@@ -512,3 +512,119 @@ test("ai_chats: strictly isolated per authenticated owner", async () => {
     })
   );
 });
+
+test("user_activity_logs: owner logs Gmail & duration, cannot spoof/decrease or list others, admin can list all", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const otherDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, { email: SECOND_ADMIN_EMAIL, email_verified: true }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ts = new Date(Date.now() - 5000);
+
+  const validLog = {
+    userId: USER_UID,
+    email: USER_EMAIL,
+    displayName: "Mahasiswa Uji",
+    deviceModel: "Xiaomi Redmi Note 13 (Android 14)",
+    appVersion: "1.0.12 (12)",
+    loginCount: 1,
+    totalUsageSeconds: 0,
+    lastSessionSeconds: 0,
+    firstLoginAt: ts,
+    lastLoginAt: ts,
+    lastActiveAt: ts,
+    updatedAt: ts,
+  };
+
+  // Unauth rejected
+  await assertFails(unauthDb.collection("user_activity_logs").doc(USER_UID).set(validLog));
+  await assertFails(unauthDb.collection("user_activity_logs").get());
+
+  // Spoofing another user's email rejected
+  await assertFails(
+    studentDb.collection("user_activity_logs").doc(USER_UID).set({
+      ...validLog,
+      email: "palsu@gmail.com",
+    })
+  );
+
+  // Valid create by owner
+  await assertSucceeds(studentDb.collection("user_activity_logs").doc(USER_UID).set(validLog));
+
+  // Owner updates duration & login count
+  const later = new Date(Date.now() - 1000);
+  await assertSucceeds(
+    studentDb.collection("user_activity_logs").doc(USER_UID).update({
+      loginCount: 2,
+      totalUsageSeconds: 185,
+      lastSessionSeconds: 185,
+      lastLoginAt: later,
+      lastActiveAt: later,
+      updatedAt: later,
+    })
+  );
+
+  // Cannot decrease totalUsageSeconds or tamper firstLoginAt
+  await assertFails(
+    studentDb.collection("user_activity_logs").doc(USER_UID).update({
+      totalUsageSeconds: 10,
+      updatedAt: later,
+    })
+  );
+  await assertFails(
+    studentDb.collection("user_activity_logs").doc(USER_UID).update({
+      firstLoginAt: later,
+      updatedAt: later,
+    })
+  );
+
+  // Non-admin user cannot read another user's log or list collection
+  await assertFails(otherDb.collection("user_activity_logs").doc(USER_UID).get());
+  await assertFails(studentDb.collection("user_activity_logs").get());
+
+  // Admin CAN list all Gmail activity logs and delete if needed
+  await assertSucceeds(ownerDb.collection("user_activity_logs").get());
+  await assertSucceeds(ownerDb.collection("user_activity_logs").doc(USER_UID).get());
+});
+
+test("app_config: admin can publish global update config; signed-in users can read update doc only", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ts = new Date(Date.now() - 3000);
+
+  const cfg = {
+    updateUrl: "https://subhandeomukti.github.io/Skripsiku-new/version.json",
+    latestVersionCode: 15,
+    latestVersionName: "1.0.15",
+    apkUrl: "https://subhandeomukti.github.io/Skripsiku-new/downloads/SkripsiKu-v1.0.apk?v=15",
+    releaseUrl: "https://github.com/subhandeomukti/Skripsiku-new/releases/download/v1.0.15/SkripsiKu-v1.0.apk",
+    sha256: "abc123",
+    sizeBytes: 12345678,
+    releaseNotes: "Perbaikan update otomatis dan log admin.",
+    publishedAt: "2026-12-21T12:00:00Z",
+    updatedByUid: OWNER_UID,
+    updatedByEmail: OWNER_EMAIL,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Student and unauth cannot write app_config
+  await assertFails(studentDb.collection("app_config").doc("update").set(cfg));
+  await assertFails(unauthDb.collection("app_config").doc("update").get());
+
+  // Admin creates app_config/update
+  await assertSucceeds(ownerDb.collection("app_config").doc("update").set(cfg));
+
+  // Signed-in users CAN read app_config/update so auto-update works across all phones
+  await assertSucceeds(studentDb.collection("app_config").doc("update").get());
+  await assertFails(studentDb.collection("app_config").get());
+
+  // Admin updates config
+  await assertSucceeds(
+    ownerDb.collection("app_config").doc("update").update({
+      latestVersionCode: 16,
+      latestVersionName: "1.0.16",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});

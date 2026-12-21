@@ -236,6 +236,55 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "UserActivityLog": {
+      "title": "UserActivityLog",
+      "description": "Log akun Gmail pengguna, jumlah login, perangkat, dan durasi pemakaian APK untuk pemantauan admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID Firebase Auth pemilik log (sama dengan ID dokumen)." },
+        "email": { "type": "string", "description": "Alamat Gmail terverifikasi pengguna." },
+        "displayName": { "type": "string", "description": "Nama tampilan akun Google." },
+        "deviceModel": { "type": "string", "description": "Model perangkat Android dan versi OS." },
+        "appVersion": { "type": "string", "description": "Versi APK dan build number yang dipakai." },
+        "loginCount": { "type": "integer", "description": "Jumlah sesi login/buka APK." },
+        "totalUsageSeconds": { "type": "integer", "description": "Akumulasi total durasi aktif menggunakan APK dalam detik." },
+        "lastSessionSeconds": { "type": "integer", "description": "Durasi aktif sesi terakhir dalam detik." },
+        "firstLoginAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "lastActiveAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId", "email", "displayName", "deviceModel", "appVersion",
+        "loginCount", "totalUsageSeconds", "lastSessionSeconds",
+        "firstLoginAt", "lastLoginAt", "lastActiveAt", "updatedAt"
+      ]
+    },
+    "AppUpdateConfig": {
+      "title": "AppUpdateConfig",
+      "description": "Konfigurasi endpoint update dan metadata rilis APK terbaru yang disinkronkan admin ke semua perangkat.",
+      "type": "object",
+      "properties": {
+        "updateUrl": { "type": "string" },
+        "latestVersionCode": { "type": "integer" },
+        "latestVersionName": { "type": "string" },
+        "apkUrl": { "type": "string" },
+        "releaseUrl": { "type": "string" },
+        "sha256": { "type": "string" },
+        "sizeBytes": { "type": "integer" },
+        "releaseNotes": { "type": "string" },
+        "publishedAt": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "updateUrl", "latestVersionCode", "latestVersionName", "apkUrl",
+        "releaseUrl", "sha256", "sizeBytes", "releaseNotes", "publishedAt",
+        "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -278,6 +327,14 @@
     "/app_admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/AppAdmin" },
       "description": "Registrasi email Gmail admin aplikasi yang aktif di seluruh perangkat pengguna"
+    },
+    "/user_activity_logs/{userId}": {
+      "schema": { "$ref": "#/entities/UserActivityLog" },
+      "description": "Log login Gmail dan durasi pemakaian APK per akun pengguna"
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppUpdateConfig" },
+      "description": "Konfigurasi global sinkronisasi update APK ke semua perangkat"
     }
   }
 }

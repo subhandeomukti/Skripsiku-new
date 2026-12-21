@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -40,9 +41,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +68,7 @@ import com.example.data.firebase.AdminCloudRepository
 import com.example.data.firebase.PlatformRepository
 import com.example.data.firebase.SkripsiRepository
 import com.example.data.firebase.StorageManager
+import com.example.data.firebase.UserActivityRepository
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.authStateFlow
 import com.example.data.firebase.configureAppCheck
@@ -109,7 +114,14 @@ import com.example.ui.UiState
 import com.example.ui.UpdateCheckUiState
 import com.example.ui.UpdateDownloadUiState
 import com.example.ui.shareExportedFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.DockDestination
 import com.example.ui.theme.FloatingBottomDock
@@ -317,6 +329,9 @@ private fun AuthenticatedSkripsiApp(
     val adminCloudRepo = remember(firestoreDbId) {
         AdminCloudRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
+    val userActivityRepo = remember(firestoreDbId) {
+        UserActivityRepository(FirebaseFirestore.getInstance(firestoreDbId))
+    }
     val platformRepo = remember(firestoreDbId) {
         PlatformRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
@@ -435,6 +450,22 @@ private fun AuthenticatedSkripsiApp(
     var updateDownloadState by remember { mutableStateOf<UpdateDownloadUiState>(UpdateDownloadUiState.Idle) }
     var showUpdatePromptDialog by remember { mutableStateOf(false) }
     var isUpdatingCloudAdmin by remember { mutableStateOf(false) }
+    var lastUpdateCheckElapsedMs by remember(currentUserId) { mutableLongStateOf(0L) }
+    var lastUpdateCheckSucceeded by remember(currentUserId) { mutableStateOf(false) }
+    var dismissedUpdateVersionCode by remember(currentUserId) { mutableIntStateOf(0) }
+
+    val cloudUpdateConfig by adminCloudRepo.observeCloudUpdateConfig()
+        .collectAsStateWithLifecycle(initialValue = null)
+    val effectiveUpdateUrl = remember(cloudUpdateConfig?.updateUrl, adminSettings.updateUrl) {
+        val cloudUrl = cloudUpdateConfig?.updateUrl?.trim().orEmpty()
+        val localUrl = adminSettings.updateUrl.trim()
+        when {
+            cloudUrl.isNotBlank() && cloudUrl != AdminDefaults.DEFAULT_VERSION_URL -> cloudUrl
+            localUrl.isNotBlank() && localUrl != AdminDefaults.DEFAULT_VERSION_URL -> localUrl
+            cloudUrl.isNotBlank() -> cloudUrl
+            else -> AdminDefaults.DEFAULT_VERSION_URL
+        }
+    }
 
     val latestVersion = (updateCheckState as? UpdateCheckUiState.Checked)?.version
     val hasAppUpdate = latestVersion?.isUpdateAvailable == true
@@ -451,6 +482,8 @@ private fun AuthenticatedSkripsiApp(
     }
     val allTemplateReports by platformRepo.observeAllReports(enabled = isAdmin)
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val allUserActivityLogs by userActivityRepo.observeAllUserLogs(enabled = isAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Sinkronisasi sekali untuk email admin lama yang tersimpan lokal sebelum update ini
     var didSyncLegacyAdmins by remember(currentUserId) { mutableStateOf(false) }
@@ -465,19 +498,53 @@ private fun AuthenticatedSkripsiApp(
         }
     }
 
+    // Jika Cloud Config (/app_config/update) membawa versi lebih baru, langsung tampilkan di semua HP secara real-time
+    LaunchedEffect(cloudUpdateConfig?.latestVersionCode, cloudUpdateConfig?.apkUrl, cloudUpdateConfig?.releaseUrl) {
+        val cloudRemote = cloudUpdateConfig?.toRemoteAppVersionOrNull() ?: return@LaunchedEffect
+        val currentChecked = (updateCheckState as? UpdateCheckUiState.Checked)?.version
+        val isNewerThanChecked = currentChecked == null || cloudRemote.versionCode > currentChecked.versionCode
+        if (isNewerThanChecked && cloudRemote.isUpdateAvailable) {
+            updateCheckState = UpdateCheckUiState.Checked(cloudRemote)
+            if (cloudRemote.versionCode > dismissedUpdateVersionCode) {
+                showUpdatePromptDialog = true
+            }
+        }
+    }
+
     fun triggerUpdateCheck(showError: Boolean) {
         coroutineScope.launch {
             updateCheckState = UpdateCheckUiState.Checking
-            updateManager.fetchLatestVersion(adminSettings.updateUrl)
+            val cloudFallback = cloudUpdateConfig?.toRemoteAppVersionOrNull()
+            updateManager.fetchLatestVersion(effectiveUpdateUrl, cloudFallback = cloudFallback)
                 .onSuccess { remote ->
+                    lastUpdateCheckElapsedMs = SystemClock.elapsedRealtime()
+                    lastUpdateCheckSucceeded = true
                     updateCheckState = UpdateCheckUiState.Checked(remote)
-                    if (remote.isUpdateAvailable) {
+                    if (remote.isUpdateAvailable && (showError || remote.versionCode > dismissedUpdateVersionCode)) {
                         showUpdatePromptDialog = true
+                    }
+                    // Jika admin menemukan versi lebih baru dari yang tersimpan di Cloud Firestore,
+                    // sinkronkan otomatis ke /app_config/update agar semua HP lain langsung terinfo.
+                    val cloudCode = cloudUpdateConfig?.latestVersionCode ?: 0
+                    if (isAdmin && userEmail.isNotBlank() && remote.versionCode > cloudCode) {
+                        adminCloudRepo.syncCloudUpdateConfig(
+                            updateUrl = effectiveUpdateUrl,
+                            latestVersion = remote,
+                            updatedByUid = currentUserId,
+                            updatedByEmail = userEmail
+                        )
                     }
                 }
                 .onFailure { err ->
+                    lastUpdateCheckElapsedMs = SystemClock.elapsedRealtime()
+                    lastUpdateCheckSucceeded = false
                     if (showError) {
                         updateCheckState = UpdateCheckUiState.Error(err.localizedMessage ?: "Gagal memeriksa pembaruan.")
+                    } else if (cloudFallback != null && cloudFallback.isUpdateAvailable) {
+                        updateCheckState = UpdateCheckUiState.Checked(cloudFallback)
+                        if (cloudFallback.versionCode > dismissedUpdateVersionCode) {
+                            showUpdatePromptDialog = true
+                        }
                     } else {
                         updateCheckState = UpdateCheckUiState.Idle
                     }
@@ -485,8 +552,58 @@ private fun AuthenticatedSkripsiApp(
         }
     }
 
-    LaunchedEffect(currentUserId) {
+    LaunchedEffect(currentUserId, effectiveUpdateUrl) {
         triggerUpdateCheck(showError = false)
+    }
+
+    // Catat login Gmail saat sesi masuk & pantau durasi pemakaian APK secara akurat saat layar aktif (ON_RESUME..ON_PAUSE)
+    val activityLogScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    var isForegroundResumed by remember(currentUserId) { mutableStateOf(false) }
+    var activeWindowStartElapsedMs by remember(currentUserId) { mutableLongStateOf(0L) }
+    var currentSessionSeconds by remember(currentUserId) { mutableLongStateOf(0L) }
+    val latestUserEmail by rememberUpdatedState(userEmail)
+    val latestUserDisplayName by rememberUpdatedState(authUser?.displayName.orEmpty())
+
+    LaunchedEffect(currentUserId) {
+        userActivityRepo.recordSessionStart(
+            uid = currentUserId,
+            email = userEmail,
+            displayName = authUser?.displayName.orEmpty()
+        )
+    }
+
+    suspend fun flushUsageDeltaNow(): Unit = withContext(NonCancellable) {
+        val startMs = activeWindowStartElapsedMs
+        if (startMs <= 0L) return@withContext
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val deltaSec = ((nowElapsed - startMs) / 1000L).coerceIn(0L, 3600L)
+        activeWindowStartElapsedMs = nowElapsed
+        if (deltaSec <= 0L) return@withContext
+        currentSessionSeconds += deltaSec
+        userActivityRepo.flushUsageDuration(
+            uid = currentUserId,
+            email = latestUserEmail,
+            displayName = latestUserDisplayName,
+            deltaSeconds = deltaSec,
+            sessionSeconds = currentSessionSeconds
+        )
+    }
+
+    LaunchedEffect(currentUserId, isForegroundResumed) {
+        if (!isForegroundResumed) return@LaunchedEffect
+        while (isActive) {
+            delay(30_000L)
+            flushUsageDeltaNow()
+        }
+    }
+
+    val handleSignOut: () -> Unit = {
+        isForegroundResumed = false
+        coroutineScope.launch {
+            flushUsageDeltaNow()
+            activeWindowStartElapsedMs = 0L
+            onSignOut()
+        }
     }
 
     var currentTab by remember { mutableStateOf(TAB_HOME) }
@@ -547,17 +664,67 @@ private fun AuthenticatedSkripsiApp(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, updateDownloadState) {
+    val latestDownloadState by rememberUpdatedState(updateDownloadState)
+    val latestUpdateUrl by rememberUpdatedState(effectiveUpdateUrl)
+    DisposableEffect(lifecycleOwner, currentUserId) {
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            isForegroundResumed = true
+            if (activeWindowStartElapsedMs == 0L) {
+                activeWindowStartElapsedMs = SystemClock.elapsedRealtime()
+            }
+        }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && updateDownloadState is UpdateDownloadUiState.PermissionNeeded) {
-                val path = (updateDownloadState as UpdateDownloadUiState.PermissionNeeded).filePath
-                if (updateManager.canInstallPackages(context)) {
-                    installDownloadedApk(path, launchSettingsIfNeeded = false)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isForegroundResumed = true
+                    activeWindowStartElapsedMs = SystemClock.elapsedRealtime()
+
+                    val dlState = latestDownloadState
+                    if (dlState is UpdateDownloadUiState.PermissionNeeded && updateManager.canInstallPackages(context)) {
+                        installDownloadedApk(dlState.filePath, launchSettingsIfNeeded = false)
+                    }
+
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val cooldownMs = if (lastUpdateCheckSucceeded) 10 * 60_000L else 20_000L
+                    if (lastUpdateCheckElapsedMs > 0L && (nowElapsed - lastUpdateCheckElapsedMs) >= cooldownMs) {
+                        @Suppress("UNUSED_EXPRESSION")
+                        latestUpdateUrl
+                        triggerUpdateCheck(showError = false)
+                    }
                 }
+                Lifecycle.Event.ON_PAUSE -> {
+                    isForegroundResumed = false
+                    val startMs = activeWindowStartElapsedMs
+                    if (startMs > 0L) {
+                        val nowElapsed = SystemClock.elapsedRealtime()
+                        val deltaSec = ((nowElapsed - startMs) / 1000L).coerceIn(0L, 3600L)
+                        activeWindowStartElapsedMs = 0L
+                        if (deltaSec > 0L) {
+                            currentSessionSeconds += deltaSec
+                            val totalSessionSnapshot = currentSessionSeconds
+                            val emailSnap = latestUserEmail
+                            val nameSnap = latestUserDisplayName
+                            activityLogScope.launch {
+                                userActivityRepo.flushUsageDuration(
+                                    uid = currentUserId,
+                                    email = emailSnap,
+                                    displayName = nameSnap,
+                                    deltaSeconds = deltaSec,
+                                    sessionSeconds = totalSessionSnapshot
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            isForegroundResumed = false
+            activeWindowStartElapsedMs = 0L
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     var setupModeDocType by remember { mutableStateOf<DocumentType?>(null) }
@@ -585,7 +752,10 @@ private fun AuthenticatedSkripsiApp(
                 }
             },
             onOpenBrowserFallback = { url -> updateManager.openFallbackBrowserDownload(context, url) },
-            onDismiss = { showUpdatePromptDialog = false }
+            onDismiss = {
+                dismissedUpdateVersionCode = latestVersion.versionCode
+                showUpdatePromptDialog = false
+            }
         )
     }
 
@@ -714,8 +884,17 @@ private fun AuthenticatedSkripsiApp(
                                 totalDocs = docs.size,
                                 totalWords = totalWords,
                                 adminSettings = adminSettings,
+                                activeUpdateUrl = effectiveUpdateUrl,
                                 cloudAdminEmails = cloudAdminEmails,
                                 isUpdatingCloudAdmin = isUpdatingCloudAdmin,
+                                userLogs = allUserActivityLogs,
+                                onDeleteUserLog = { targetUid ->
+                                    coroutineScope.launch {
+                                        userActivityRepo.deleteUserLog(targetUid)
+                                            .onSuccess { localSnackTrigger = "Log aktivitas pengguna dihapus." }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal menghapus log pengguna." }
+                                    }
+                                },
                                 updateCheckState = updateCheckState,
                                 updateDownloadState = updateDownloadState,
                                 onCheckUpdate = { triggerUpdateCheck(showError = true) },
@@ -725,13 +904,31 @@ private fun AuthenticatedSkripsiApp(
                                 onSaveUpdateUrl = { newUrl ->
                                     coroutineScope.launch {
                                         adminStore.saveUpdateUrl(newUrl)
-                                        localSnackTrigger = "URL version.json disimpan."
+                                        adminCloudRepo.syncCloudUpdateConfig(
+                                            updateUrl = newUrl,
+                                            latestVersion = latestVersion,
+                                            updatedByUid = currentUserId,
+                                            updatedByEmail = userEmail
+                                        ).onSuccess {
+                                            localSnackTrigger = "URL version.json disimpan & disinkronkan ke semua HP."
+                                        }.onFailure {
+                                            localSnackTrigger = "URL version.json disimpan di perangkat ini."
+                                        }
                                     }
                                 },
                                 onResetUpdateUrl = {
                                     coroutineScope.launch {
                                         adminStore.resetUpdateUrl()
-                                        localSnackTrigger = "URL version.json dikembalikan ke default."
+                                        adminCloudRepo.syncCloudUpdateConfig(
+                                            updateUrl = AdminDefaults.DEFAULT_VERSION_URL,
+                                            latestVersion = latestVersion,
+                                            updatedByUid = currentUserId,
+                                            updatedByEmail = userEmail
+                                        ).onSuccess {
+                                            localSnackTrigger = "URL version.json dikembalikan ke default & disinkronkan ke semua HP."
+                                        }.onFailure {
+                                            localSnackTrigger = "URL version.json dikembalikan ke default."
+                                        }
                                     }
                                 },
                                 onAddAdminEmail = { newEmail ->
@@ -987,7 +1184,7 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenNewDoc = { setupModeDocType = it },
                                     onDeleteDocument = { viewModel.deleteDocument(it) },
                                     onUpdateProfile = { n, u, p, nim, g -> viewModel.updateProfile(n, u, p, nim, g) },
-                                    onSignOut = onSignOut,
+                                    onSignOut = handleSignOut,
                                     isAdmin = isAdmin,
                                     hasAppUpdate = hasAppUpdate,
                                     latestVersionName = latestVersion?.versionName,

@@ -9,4 +9,9 @@
     <string name="nav_research">Riset</string>
     <string name="nav_studio">Studio</string>
     <string name="nav_export">Ekspor</string>
+    <string name="admin_gmail_logs_title">Log Gmail &amp; Durasi APK</string>
+    <string name="admin_gmail_logs_subtitle">Pantau daftar akun Gmail yang masuk ke APK beserta total lama pemakaiannya di semua HP.</string>
+    <string name="admin_gmail_logs_search_hint">Cari email Gmail, nama, atau HP…</string>
+    <string name="admin_gmail_logs_empty">Belum ada log aktivitas pengguna tercatat. Akun yang masuk akan muncul otomatis di sini.</string>
+    <string name="admin_gmail_logs_no_match">Tidak ada log Gmail yang cocok dengan pencarian.</string>
 </resources>

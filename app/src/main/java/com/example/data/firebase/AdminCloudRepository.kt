@@ -1,12 +1,15 @@
 package com.example.data.firebase
 
 import android.util.Log
+import androidx.annotation.Keep
 import com.example.data.update.AdminDefaults
+import com.example.data.update.RemoteAppVersion
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.IgnoreExtraProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -65,13 +68,44 @@ data class CloudAdminRecord(
     val addedByEmail: String = ""
 )
 
+@Keep
+@IgnoreExtraProperties
+data class CloudAppUpdateConfig(
+    val updateUrl: String = AdminDefaults.DEFAULT_VERSION_URL,
+    val latestVersionCode: Int = 0,
+    val latestVersionName: String = "",
+    val apkUrl: String = "",
+    val releaseUrl: String = "",
+    val sha256: String = "",
+    val sizeBytes: Long = 0L,
+    val releaseNotes: String = "",
+    val publishedAt: String = "",
+    val updatedByEmail: String = ""
+) {
+    fun toRemoteAppVersionOrNull(): RemoteAppVersion? {
+        if (latestVersionCode <= 0 || (apkUrl.isBlank() && releaseUrl.isBlank())) return null
+        return RemoteAppVersion(
+            versionCode = latestVersionCode,
+            versionName = latestVersionName.ifBlank { "-" },
+            apkUrl = apkUrl,
+            releaseUrl = releaseUrl,
+            sha256 = sha256,
+            sizeBytes = sizeBytes,
+            releaseNotes = releaseNotes,
+            publishedAt = publishedAt,
+            adminEmails = emptySet()
+        )
+    }
+}
+
 /**
  * Repositori sinkronisasi daftar Gmail admin di Cloud Firestore (`/app_admins/{adminEmail}`)
- * agar email admin yang ditambahkan langsung aktif secara real-time di semua HP.
+ * serta konfigurasi pembaruan APK global (`/app_config/update`) agar update aktif di semua HP.
  */
 class AdminCloudRepository(private val db: FirebaseFirestore) {
 
     private fun adminsCollection() = db.collection("app_admins")
+    private fun updateConfigDoc() = db.collection("app_config").document("update")
 
     fun observeIsEmailCloudAdmin(email: String): Flow<Boolean> {
         val normalized = email.trim().lowercase()
@@ -122,6 +156,149 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
             if (err is CancellationException) throw err
             handleFirestoreError(err, OperationType.LIST, path)
             emit(emptyList())
+        }
+    }
+
+    fun observeCloudUpdateConfig(): Flow<CloudAppUpdateConfig?> {
+        val path = "app_config/update"
+        return callbackFlow {
+            val reg = updateConfigDoc().addSnapshotListener { snap, err ->
+                if (err != null) {
+                    handleFirestoreError(err, OperationType.GET, path)
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                if (snap == null || !snap.exists()) {
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                val cfg = CloudAppUpdateConfig(
+                    updateUrl = snap.getString("updateUrl").orEmpty().trim()
+                        .ifBlank { AdminDefaults.DEFAULT_VERSION_URL },
+                    latestVersionCode = (snap.get("latestVersionCode") as? Number)?.toInt() ?: 0,
+                    latestVersionName = snap.getString("latestVersionName").orEmpty().trim(),
+                    apkUrl = snap.getString("apkUrl").orEmpty().trim(),
+                    releaseUrl = snap.getString("releaseUrl").orEmpty().trim(),
+                    sha256 = snap.getString("sha256").orEmpty().trim().lowercase(),
+                    sizeBytes = (snap.get("sizeBytes") as? Number)?.toLong() ?: 0L,
+                    releaseNotes = snap.getString("releaseNotes").orEmpty().trim(),
+                    publishedAt = snap.getString("publishedAt").orEmpty().trim(),
+                    updatedByEmail = snap.getString("updatedByEmail").orEmpty().trim().lowercase()
+                )
+                trySend(cfg)
+            }
+            awaitClose { reg.remove() }
+        }.catch { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(err, OperationType.GET, path)
+            emit(null)
+        }
+    }
+
+    suspend fun syncCloudUpdateConfig(
+        updateUrl: String,
+        latestVersion: RemoteAppVersion?,
+        updatedByUid: String,
+        updatedByEmail: String
+    ): Result<Unit> {
+        val cleanUrl = updateUrl.trim().ifBlank { AdminDefaults.DEFAULT_VERSION_URL }.take(500)
+        val callerEmail = updatedByEmail.trim().lowercase().take(150)
+        if (updatedByUid.isBlank() || callerEmail.isBlank()) {
+            return Result.failure(IllegalStateException("Akun admin belum terverifikasi."))
+        }
+        val path = "app_config/update"
+        return try {
+            val docRef = updateConfigDoc()
+            val existing = runCatching { docRef.get(com.google.firebase.firestore.Source.SERVER).await() }
+                .getOrElse { docRef.get().await() }
+
+            val existingVersionCode = (existing.get("latestVersionCode") as? Number)?.toInt() ?: 0
+            val keepExistingRelease = latestVersion == null ||
+                (existing.exists() && existingVersionCode > latestVersion.versionCode)
+
+            val resolvedCode = when {
+                keepExistingRelease && existing.exists() -> existingVersionCode
+                latestVersion != null -> latestVersion.versionCode.coerceIn(0, 1_000_000)
+                else -> 0
+            }
+            val resolvedName = when {
+                keepExistingRelease && existing.exists() -> existing.getString("latestVersionName").orEmpty()
+                latestVersion != null -> latestVersion.versionName
+                else -> ""
+            }.take(40)
+            val resolvedApkUrl = when {
+                keepExistingRelease && existing.exists() -> existing.getString("apkUrl").orEmpty()
+                latestVersion != null -> latestVersion.apkUrl
+                else -> ""
+            }.take(1000)
+            val resolvedReleaseUrl = when {
+                keepExistingRelease && existing.exists() -> existing.getString("releaseUrl").orEmpty()
+                latestVersion != null -> latestVersion.releaseUrl
+                else -> ""
+            }.take(1000)
+            val resolvedSha256 = when {
+                keepExistingRelease && existing.exists() -> existing.getString("sha256").orEmpty()
+                latestVersion != null -> latestVersion.sha256
+                else -> ""
+            }.take(128)
+            val resolvedSize = when {
+                keepExistingRelease && existing.exists() -> (existing.get("sizeBytes") as? Number)?.toLong() ?: 0L
+                latestVersion != null -> latestVersion.sizeBytes.coerceIn(0L, 500_000_000L)
+                else -> 0L
+            }
+            val resolvedNotes = when {
+                keepExistingRelease && existing.exists() -> existing.getString("releaseNotes").orEmpty()
+                latestVersion != null -> latestVersion.releaseNotes
+                else -> ""
+            }.take(1500)
+            val resolvedPublishedAt = when {
+                keepExistingRelease && existing.exists() -> existing.getString("publishedAt").orEmpty()
+                latestVersion != null -> latestVersion.publishedAt
+                else -> ""
+            }.take(64)
+
+            if (existing.exists()) {
+                docRef.update(
+                    hashMapOf<String, Any>(
+                        "updateUrl" to cleanUrl,
+                        "latestVersionCode" to resolvedCode,
+                        "latestVersionName" to resolvedName,
+                        "apkUrl" to resolvedApkUrl,
+                        "releaseUrl" to resolvedReleaseUrl,
+                        "sha256" to resolvedSha256,
+                        "sizeBytes" to resolvedSize,
+                        "releaseNotes" to resolvedNotes,
+                        "publishedAt" to resolvedPublishedAt,
+                        "updatedByUid" to updatedByUid.take(128),
+                        "updatedByEmail" to callerEmail,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(
+                    hashMapOf<String, Any>(
+                        "updateUrl" to cleanUrl,
+                        "latestVersionCode" to resolvedCode,
+                        "latestVersionName" to resolvedName,
+                        "apkUrl" to resolvedApkUrl,
+                        "releaseUrl" to resolvedReleaseUrl,
+                        "sha256" to resolvedSha256,
+                        "sizeBytes" to resolvedSize,
+                        "releaseNotes" to resolvedNotes,
+                        "publishedAt" to resolvedPublishedAt,
+                        "updatedByUid" to updatedByUid.take(128),
+                        "updatedByEmail" to callerEmail,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
         }
     }
 

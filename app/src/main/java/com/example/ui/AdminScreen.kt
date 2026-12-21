@@ -97,8 +97,16 @@ import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
 import com.example.ui.theme.SuccessGreenSoft
 import com.example.ui.theme.SurfaceSubtle
+import com.example.data.firebase.UserActivityLog
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
+
+private enum class AdminSectionTab(val label: String) {
+    ALL("Semua"),
+    GMAIL_LOGS("Log Gmail"),
+    UPDATE_APK("Update APK"),
+    MODERATION_SYSTEM("Admin & Sistem")
+}
 
 sealed interface UpdateCheckUiState {
     data object Idle : UpdateCheckUiState
@@ -125,8 +133,11 @@ fun AdminScreen(
     totalDocs: Int,
     totalWords: Long,
     adminSettings: AdminSettings,
+    activeUpdateUrl: String = adminSettings.updateUrl,
     cloudAdminEmails: Set<String> = emptySet(),
     isUpdatingCloudAdmin: Boolean = false,
+    userLogs: List<UserActivityLog> = emptyList(),
+    onDeleteUserLog: (String) -> Unit = {},
     updateCheckState: UpdateCheckUiState,
     updateDownloadState: UpdateDownloadUiState,
     onCheckUpdate: () -> Unit,
@@ -145,12 +156,13 @@ fun AdminScreen(
     BackHandler { onBack() }
 
     val uriHandler = LocalUriHandler.current
+    var selectedSectionTab by remember { mutableStateOf(AdminSectionTab.ALL) }
     var reportFilter by remember { mutableStateOf<ReportStatus?>(null) }
     var moderatingReport by remember { mutableStateOf<TemplateReportItem?>(null) }
     var modNoteDraft by remember { mutableStateOf("") }
 
     val context = LocalContext.current
-    var urlDraft by remember(adminSettings.updateUrl) { mutableStateOf(adminSettings.updateUrl) }
+    var urlDraft by remember(activeUpdateUrl) { mutableStateOf(activeUpdateUrl) }
     var newAdminDraft by remember { mutableStateOf("") }
     var adminInputError by remember { mutableStateOf<String?>(null) }
     var debugToken by remember { mutableStateOf<String?>(null) }
@@ -209,6 +221,47 @@ fun AdminScreen(
             }
         }
 
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AdminSectionTab.entries.forEach { tab ->
+                    val label = if (tab == AdminSectionTab.GMAIL_LOGS) {
+                        "${tab.label} (${userLogs.size})"
+                    } else {
+                        tab.label
+                    }
+                    FilterChip(
+                        selected = selectedSectionTab == tab,
+                        onClick = { selectedSectionTab = tab },
+                        label = { Text(label, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ObsidianBlack,
+                            selectedLabelColor = Color.White,
+                            containerColor = PillSurfaceNeutral,
+                            labelColor = InkPrimary
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("admin_tab_${tab.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.GMAIL_LOGS) {
+            item {
+                AdminUserActivitySection(
+                    userLogs = userLogs,
+                    onDeleteUserLog = onDeleteUserLog
+                )
+            }
+        }
+
+        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK) {
         item {
             FrostedLightCard {
                 Row(
@@ -421,7 +474,9 @@ fun AdminScreen(
                 }
             }
         }
+        }
 
+        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM) {
         item {
             GlassDarkCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -679,12 +734,14 @@ fun AdminScreen(
                 }
             }
         }
+        }
 
+        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK) {
         item {
             GlassDarkCard {
-                Text("Sumber version.json", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                Text("Sumber version.json (Sinkron ke Semua HP)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                 Text(
-                    text = "Endpoint HTTPS yang dicek untuk versi APK terbaru.",
+                    text = "Endpoint HTTPS yang dicek otomatis di semua HP pengguna via Cloud Firestore (/app_config/update) & fallback GitHub Releases.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMutedOnDark,
                     modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
@@ -715,12 +772,14 @@ fun AdminScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = DockActivePill, contentColor = Color.White),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("save_update_url_button")
                     ) {
-                        Text("Simpan URL")
+                        Text("Simpan & Sinkron")
                     }
                 }
             }
         }
+        }
 
+        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM) {
         item {
             GlassDarkCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -789,6 +848,7 @@ fun AdminScreen(
                     }
                 }
             }
+        }
         }
     }
 

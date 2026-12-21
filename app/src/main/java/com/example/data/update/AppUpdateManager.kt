@@ -45,7 +45,44 @@ data class RemoteAppVersion(
     val adminEmails: Set<String>
 ) {
     val isUpdateAvailable: Boolean
-        get() = versionCode > BuildConfig.VERSION_CODE
+        get() = isVersionNewer(
+            remoteCode = versionCode,
+            remoteName = versionName,
+            localCode = BuildConfig.VERSION_CODE,
+            localName = BuildConfig.VERSION_NAME
+        )
+
+    companion object {
+        fun isVersionNewer(
+            remoteCode: Int,
+            remoteName: String,
+            localCode: Int,
+            localName: String
+        ): Boolean {
+            if (remoteCode > localCode) return true
+            if (remoteCode < localCode) return false
+            return compareVersionNames(remoteName, localName) > 0
+        }
+
+        fun compareVersionNames(a: String, b: String): Int {
+            val partsA = a.trim().removePrefix("v").removePrefix("V")
+                .split(Regex("[^0-9]+"))
+                .filter { it.isNotBlank() }
+                .mapNotNull { it.toIntOrNull() }
+            val partsB = b.trim().removePrefix("v").removePrefix("V")
+                .split(Regex("[^0-9]+"))
+                .filter { it.isNotBlank() }
+                .mapNotNull { it.toIntOrNull() }
+            if (partsA.isEmpty() || partsB.isEmpty()) return 0
+            val maxLen = maxOf(partsA.size, partsB.size)
+            for (i in 0 until maxLen) {
+                val va = partsA.getOrElse(i) { 0 }
+                val vb = partsB.getOrElse(i) { 0 }
+                if (va != vb) return va.compareTo(vb)
+            }
+            return 0
+        }
+    }
 }
 
 data class AdminSettings(
@@ -124,29 +161,32 @@ class AppUpdateManager {
         .followRedirects(true)
         .build()
 
-    suspend fun fetchLatestVersion(versionUrl: String): Result<RemoteAppVersion> = withContext(Dispatchers.IO) {
-        try {
-            val cleanUrl = versionUrl.trim()
-            if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
-                return@withContext Result.failure(IllegalArgumentException("URL version.json harus diawali https://"))
-            }
+    private fun withCacheBuster(url: String): String {
+        val sep = if ("?" in url) "&" else "?"
+        return "$url${sep}_cb=${System.currentTimeMillis()}"
+    }
+
+    private fun fetchVersionJson(cleanUrl: String): Result<RemoteAppVersion> {
+        return try {
             val request = Request.Builder()
-                .url(cleanUrl)
+                .url(withCacheBuster(cleanUrl))
                 .cacheControl(CacheControl.FORCE_NETWORK)
                 .header("Accept", "application/json")
+                .header("Cache-Control", "no-cache, no-store, max-age=0")
+                .header("Pragma", "no-cache")
                 .build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     val hint = if (resp.code == 404) {
-                        "File version.json belum ditemukan di server (HTTP 404). Jalankan workflow GitHub Actions terlebih dahulu."
+                        "File version.json belum ditemukan di server (HTTP 404)."
                     } else {
                         "Gagal memeriksa pembaruan (HTTP ${resp.code})."
                     }
-                    return@withContext Result.failure(IllegalStateException(hint))
+                    return Result.failure(IllegalStateException(hint))
                 }
                 val body = resp.body?.string().orEmpty()
                 if (body.isBlank()) {
-                    return@withContext Result.failure(IllegalStateException("Respon version.json kosong."))
+                    return Result.failure(IllegalStateException("Respon version.json kosong."))
                 }
                 val json = JSONObject(body)
                 val adminArray = json.optJSONArray("adminEmails")
@@ -169,14 +209,146 @@ class AppUpdateManager {
                     adminEmails = remoteAdmins
                 )
                 if (info.versionCode <= 0 || (info.apkUrl.isBlank() && info.releaseUrl.isBlank())) {
-                    return@withContext Result.failure(IllegalStateException("Format version.json tidak lengkap."))
+                    return Result.failure(IllegalStateException("Format version.json tidak lengkap."))
                 }
                 Result.success(info)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Gagal membaca version.json.", e))
+        }
+    }
+
+    private fun fetchFromGitHubLatestRelease(versionUrl: String): RemoteAppVersion? {
+        val apiUrl = deriveGitHubReleasesApiUrl(versionUrl) ?: return null
+        return try {
+            val request = Request.Builder()
+                .url(apiUrl)
+                .cacheControl(CacheControl.FORCE_NETWORK)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "SkripsiKu-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return null
+                parseGitHubReleaseJson(body)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun fetchLatestVersion(
+        versionUrl: String,
+        cloudFallback: RemoteAppVersion? = null
+    ): Result<RemoteAppVersion> = withContext(Dispatchers.IO) {
+        try {
+            val cleanUrl = versionUrl.trim().ifBlank { AdminDefaults.DEFAULT_VERSION_URL }
+            if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
+                return@withContext Result.failure(IllegalArgumentException("URL version.json harus diawali https://"))
+            }
+
+            val primaryResult = fetchVersionJson(cleanUrl)
+            val primary = primaryResult.getOrNull()
+
+            // Selalu cek GitHub Releases terbaru jika version.json gagal ATAU belum menunjukkan versi lebih baru,
+            // karena GitHub Pages CDN sering tertinggal beberapa menit setelah rilis APK baru terbit.
+            val ghFallback = if (primary == null || !primary.isUpdateAvailable) {
+                fetchFromGitHubLatestRelease(cleanUrl)
+            } else {
+                null
+            }
+
+            val candidates = listOfNotNull(primary, ghFallback, cloudFallback)
+            val best = pickBestRemoteVersion(candidates)
+            if (best != null) {
+                Result.success(best)
+            } else {
+                primaryResult
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Result.failure(IllegalStateException(e.localizedMessage ?: "Gagal terhubung ke server pembaruan.", e))
+        }
+    }
+
+    companion object {
+        fun deriveGitHubReleasesApiUrl(versionUrl: String): String? {
+            val pagesMatch = Regex("""https?://([^./]+)\.github\.io/([^/?#]+)""").find(versionUrl.trim())
+            if (pagesMatch != null) {
+                val owner = pagesMatch.groupValues[1]
+                val repo = pagesMatch.groupValues[2]
+                return "https://api.github.com/repos/$owner/$repo/releases/latest"
+            }
+            val repoMatch = Regex("""https?://github\.com/([^/]+)/([^/?#]+)""").find(versionUrl.trim())
+            if (repoMatch != null) {
+                val owner = repoMatch.groupValues[1]
+                val repo = repoMatch.groupValues[2]
+                return "https://api.github.com/repos/$owner/$repo/releases/latest"
+            }
+            return "https://api.github.com/repos/subhandeomukti/Skripsiku-new/releases/latest"
+        }
+
+        fun parseGitHubReleaseJson(rawJson: String): RemoteAppVersion? {
+            val json = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
+            val tag = json.optString("tag_name", "").trim()
+            if (tag.isBlank()) return null
+            val cleanVerName = tag.removePrefix("v").removePrefix("V")
+            val versionCode = Regex("""(\d+)$""").find(cleanVerName)?.groupValues?.get(1)?.toIntOrNull()
+                ?: return null
+            val assets = json.optJSONArray("assets") ?: return null
+            var apkDownloadUrl = ""
+            var apkSize = 0L
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                val url = asset.optString("browser_download_url", "").trim()
+                if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                    apkDownloadUrl = url
+                    apkSize = asset.optLong("size", 0L)
+                    break
+                }
+            }
+            if (apkDownloadUrl.isBlank()) return null
+            val notes = json.optString("body", "").trim().ifBlank {
+                "Pembaruan SkripsiKu v$cleanVerName dari GitHub Releases."
+            }
+            val publishedAt = json.optString("published_at", "").trim()
+            return RemoteAppVersion(
+                versionCode = versionCode,
+                versionName = cleanVerName,
+                apkUrl = apkDownloadUrl,
+                releaseUrl = apkDownloadUrl,
+                sha256 = "",
+                sizeBytes = apkSize,
+                releaseNotes = notes,
+                publishedAt = publishedAt,
+                adminEmails = emptySet()
+            )
+        }
+
+        fun pickBestRemoteVersion(candidates: List<RemoteAppVersion>): RemoteAppVersion? {
+            if (candidates.isEmpty()) return null
+            return candidates.maxWithOrNull(
+                Comparator { a, b ->
+                    val cmp = when {
+                        a.versionCode != b.versionCode -> a.versionCode.compareTo(b.versionCode)
+                        else -> RemoteAppVersion.compareVersionNames(a.versionName, b.versionName)
+                    }
+                    if (cmp != 0) cmp
+                    else {
+                        // Jika versi sama, prioritaskan yang memiliki sha256 terverifikasi
+                        val aScore = (if (a.sha256.isNotBlank()) 2 else 0) + (if (a.adminEmails.isNotEmpty()) 1 else 0)
+                        val bScore = (if (b.sha256.isNotBlank()) 2 else 0) + (if (b.adminEmails.isNotEmpty()) 1 else 0)
+                        aScore.compareTo(bScore)
+                    }
+                }
+            )
         }
     }
 
