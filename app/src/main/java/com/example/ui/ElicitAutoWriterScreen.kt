@@ -953,12 +953,29 @@ fun ElicitAutoWriterScreen(
                         }
 
                         if (state.failedSections.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Perlu dilengkapi di Editor: ${state.failedSections.joinToString(", ")}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFB45309)
-                            )
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = Color(0xFFFEF3C7),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = "Perlu dilengkapi di Editor:",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFB45309)
+                                    )
+                                    state.failedSections.forEach { secTitle ->
+                                        Text(
+                                            text = "• $secTitle",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFF92400E)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
