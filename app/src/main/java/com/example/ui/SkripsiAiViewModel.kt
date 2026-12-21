@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.ai.SkripsiAiAssistantRepository
 import com.example.data.firebase.PlatformRepository
 import com.example.data.model.AiChatConversation
+import com.example.data.model.AiChatGroundingPayload
 import com.example.data.model.AiChatMessage
 import com.example.data.model.AiChatSource
 import com.example.data.model.LibraryTemplateItem
@@ -31,9 +32,12 @@ data class SkripsiAiStreamState(
     val isGenerating: Boolean = false,
     val statusLabel: String = "",
     val streamingText: String = "",
-    val streamingSources: List<AiChatSource> = emptyList(),
+    val streamingGrounding: AiChatGroundingPayload = AiChatGroundingPayload(),
     val errorMessage: String? = null
-)
+) {
+    val streamingSources: List<AiChatSource>
+        get() = streamingGrounding.sources
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SkripsiAiViewModel(
@@ -61,7 +65,7 @@ class SkripsiAiViewModel(
     private val _pendingAttachments = MutableStateFlow<List<PendingAiAttachment>>(emptyList())
     val pendingAttachments: StateFlow<List<PendingAiAttachment>> = _pendingAttachments.asStateFlow()
 
-    private val _useWebSearch = MutableStateFlow(false)
+    private val _useWebSearch = MutableStateFlow(true)
     val useWebSearch: StateFlow<Boolean> = _useWebSearch.asStateFlow()
 
     private val _pinnedTemplate = MutableStateFlow<LibraryTemplateItem?>(null)
@@ -178,7 +182,7 @@ class SkripsiAiViewModel(
     fun stopGeneration() {
         val wasGenerating = _streamState.value.isGenerating
         val partial = _streamState.value.streamingText
-        val sources = _streamState.value.streamingSources
+        val grounding = _streamState.value.streamingGrounding
         val chatId = _activeChatId.value
         streamJob?.cancel()
         streamJob = null
@@ -191,7 +195,8 @@ class SkripsiAiViewModel(
                     chatId = chatId,
                     role = "model",
                     text = partial,
-                    sources = sources,
+                    sources = grounding.sources,
+                    sourcesJsonOverride = grounding.encode(),
                     orderIndex = nextIdx
                 )
                 platformRepo.updateAiChatMeta(
@@ -219,7 +224,7 @@ class SkripsiAiViewModel(
         _pendingAttachments.value = emptyList()
         _streamState.value = SkripsiAiStreamState(
             isGenerating = true,
-            statusLabel = if (webSearch) "Mencari sumber internet..." else "SkripsiKu AI sedang berpikir..."
+            statusLabel = if (webSearch) "Mencari informasi di Google Search..." else "SkripsiKu AI sedang berpikir..."
         )
 
         streamJob = viewModelScope.launch {
@@ -253,7 +258,7 @@ class SkripsiAiViewModel(
                 )
 
                 var finalReply = ""
-                var finalSources = emptyList<AiChatSource>()
+                var finalGrounding = AiChatGroundingPayload()
                 aiAssistant.streamReply(
                     historyMessages = priorMessages,
                     userPrompt = finalPrompt,
@@ -262,12 +267,12 @@ class SkripsiAiViewModel(
                     pinnedContextText = pinned?.let { aiAssistant.buildTemplateContextText(it) }.orEmpty()
                 ).collect { event ->
                     finalReply = event.accumulatedText.ifBlank { finalReply }
-                    finalSources = event.sources
+                    finalGrounding = event.grounding
                     _streamState.value = SkripsiAiStreamState(
                         isGenerating = !event.done,
                         statusLabel = event.statusLabel,
                         streamingText = event.accumulatedText,
-                        streamingSources = event.sources
+                        streamingGrounding = event.grounding
                     )
                 }
 
@@ -277,7 +282,8 @@ class SkripsiAiViewModel(
                     chatId = chatId,
                     role = "model",
                     text = finalReply,
-                    sources = finalSources,
+                    sources = finalGrounding.sources,
+                    sourcesJsonOverride = finalGrounding.encode(),
                     orderIndex = modelIdx
                 )
                 platformRepo.updateAiChatMeta(
@@ -314,7 +320,7 @@ class SkripsiAiViewModel(
                 platformRepo.updateAiMessageText(currentUserId, chatId, message.id, cleaned)
 
                 var finalReply = ""
-                var finalSources = emptyList<AiChatSource>()
+                var finalGrounding = AiChatGroundingPayload()
                 aiAssistant.streamReply(
                     historyMessages = historyBefore,
                     userPrompt = cleaned,
@@ -323,12 +329,12 @@ class SkripsiAiViewModel(
                     pinnedContextText = _pinnedTemplate.value?.let { aiAssistant.buildTemplateContextText(it) }.orEmpty()
                 ).collect { ev ->
                     finalReply = ev.accumulatedText.ifBlank { finalReply }
-                    finalSources = ev.sources
+                    finalGrounding = ev.grounding
                     _streamState.value = SkripsiAiStreamState(
                         isGenerating = !ev.done,
                         statusLabel = ev.statusLabel,
                         streamingText = ev.accumulatedText,
-                        streamingSources = ev.sources
+                        streamingGrounding = ev.grounding
                     )
                 }
 
@@ -338,7 +344,8 @@ class SkripsiAiViewModel(
                     chatId = chatId,
                     role = "model",
                     text = finalReply,
-                    sources = finalSources,
+                    sources = finalGrounding.sources,
+                    sourcesJsonOverride = finalGrounding.encode(),
                     orderIndex = modelIdx
                 )
                 platformRepo.updateAiChatMeta(
@@ -374,7 +381,7 @@ class SkripsiAiViewModel(
                 platformRepo.deleteAiMessagesFrom(currentUserId, chatId, modelMessage.orderIndex)
 
                 var finalReply = ""
-                var finalSources = emptyList<AiChatSource>()
+                var finalGrounding = AiChatGroundingPayload()
                 aiAssistant.streamReply(
                     historyMessages = historyBeforeUser,
                     userPrompt = lastUser.text,
@@ -383,12 +390,12 @@ class SkripsiAiViewModel(
                     pinnedContextText = _pinnedTemplate.value?.let { aiAssistant.buildTemplateContextText(it) }.orEmpty()
                 ).collect { ev ->
                     finalReply = ev.accumulatedText.ifBlank { finalReply }
-                    finalSources = ev.sources
+                    finalGrounding = ev.grounding
                     _streamState.value = SkripsiAiStreamState(
                         isGenerating = !ev.done,
                         statusLabel = ev.statusLabel,
                         streamingText = ev.accumulatedText,
-                        streamingSources = ev.sources
+                        streamingGrounding = ev.grounding
                     )
                 }
 
@@ -397,7 +404,8 @@ class SkripsiAiViewModel(
                     chatId = chatId,
                     role = "model",
                     text = finalReply,
-                    sources = finalSources,
+                    sources = finalGrounding.sources,
+                    sourcesJsonOverride = finalGrounding.encode(),
                     orderIndex = modelMessage.orderIndex
                 )
                 platformRepo.updateAiChatMeta(

@@ -73,7 +73,7 @@ import com.example.ui.theme.TextOnDark
 
 /**
  * Fitur khusus Template Wajib Makalah Institut KH. Abu Zairi (Bondowoso).
- * Terhubung langsung dengan Subhan Deo Mukti AI untuk riset sumber asli & penulisan otomatis.
+ * Terhubung langsung dengan SkripsiKu AI untuk riset sumber asli & penulisan otomatis.
  */
 @Composable
 fun IazMakalahScreen(
@@ -166,7 +166,7 @@ fun IazMakalahScreen(
                     color = TextOnDark
                 )
                 Text(
-                    text = "Institut KH. Abu Zairi · Terhubung Subhan Deo Mukti AI",
+                    text = "Institut KH. Abu Zairi · Terhubung SkripsiKu AI",
                     style = MaterialTheme.typography.labelSmall,
                     color = MintGlow
                 )
@@ -336,7 +336,7 @@ fun IazMakalahScreen(
                 }
             }
 
-            // Subhan Deo Mukti AI research options
+            // SkripsiKu AI research options
             item {
                 GlassDarkCard {
                     Row(
@@ -351,7 +351,7 @@ fun IazMakalahScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Pengaturan Subhan Deo Mukti AI",
+                                text = "Pengaturan SkripsiKu AI",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = TextOnDark
@@ -450,7 +450,7 @@ fun IazMakalahScreen(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
-                        Text("Buat dengan Subhan Deo Mukti AI", fontWeight = FontWeight.Bold)
+                        Text("Buat dengan SkripsiKu AI", fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(

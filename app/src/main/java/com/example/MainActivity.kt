@@ -97,6 +97,7 @@ import com.example.ui.GuideActionTarget
 import com.example.ui.IazMakalahScreen
 import com.example.ui.InteractiveGuideScreen
 import com.example.ui.PrayerScreen
+import com.example.ui.SkripsiAiMode
 import com.example.ui.SkripsiAiScreen
 import com.example.ui.SkripsiAiViewModel
 import com.example.ui.SkripsiViewModel
@@ -478,11 +479,11 @@ private fun AuthenticatedSkripsiApp(
     }
 
     var currentTab by remember { mutableStateOf(TAB_HOME) }
+    var aiMode by remember { mutableStateOf(SkripsiAiMode.CHAT) }
     var studioSubTab by remember { mutableStateOf(StudioSubTab.PERPUSTAKAAN) }
     var showAdminScreen by remember { mutableStateOf(false) }
     var showPrayerScreen by remember { mutableStateOf(false) }
     var showGuideScreen by remember { mutableStateOf(false) }
-    var showElicitScreen by remember { mutableStateOf(false) }
     var openElicitInIazMode by remember { mutableStateOf(false) }
     var showIazMakalahScreen by remember { mutableStateOf(false) }
     var openElicitInIazMakalahMode by remember { mutableStateOf(false) }
@@ -605,15 +606,21 @@ private fun AuthenticatedSkripsiApp(
         BackHandler { showGuideScreen = false }
     } else if (showIazMakalahScreen) {
         BackHandler { showIazMakalahScreen = false }
-    } else if (showElicitScreen) {
+    } else if (currentTab == TAB_AI && aiMode == SkripsiAiMode.AUTO_WRITER) {
         BackHandler {
-            showElicitScreen = false
-            openElicitInIazMode = false
-            openElicitInIazMakalahMode = false
+            if (elicitState.showReportViewer) {
+                viewModel.closeElicitReportViewer()
+            } else {
+                aiMode = SkripsiAiMode.CHAT
+                openElicitInIazMode = false
+                openElicitInIazMakalahMode = false
+            }
         }
     } else if (currentTab != TAB_HOME) {
         BackHandler { currentTab = TAB_HOME }
     }
+
+    val isFullScreenReportViewer = currentTab == TAB_AI && aiMode == SkripsiAiMode.AUTO_WRITER && elicitState.showReportViewer
 
     MistyBackground {
         Scaffold(
@@ -629,7 +636,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !showElicitScreen) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !isFullScreenReportViewer) {
                         NavigationRail(
                             containerColor = GlassDarkPanel.copy(alpha = 0.85f),
                             modifier = Modifier.fillMaxHeight()
@@ -902,8 +909,10 @@ private fun AuthenticatedSkripsiApp(
                                     when (target) {
                                         GuideActionTarget.JOURNAL_IAZ -> {
                                             openElicitInIazMode = true
+                                            openElicitInIazMakalahMode = false
                                             viewModel.resetElicitState()
-                                            showElicitScreen = true
+                                            aiMode = SkripsiAiMode.AUTO_WRITER
+                                            currentTab = TAB_AI
                                         }
                                         GuideActionTarget.NEW_MAKALAH -> {
                                             setupModeDocType = DocumentType.MAKALAH
@@ -928,7 +937,8 @@ private fun AuthenticatedSkripsiApp(
                                     openElicitInIazMode = false
                                     openElicitInIazMakalahMode = true
                                     viewModel.resetElicitState()
-                                    showElicitScreen = true
+                                    aiMode = SkripsiAiMode.AUTO_WRITER
+                                    currentTab = TAB_AI
                                     viewModel.handleElicitPrompt(
                                         rawPrompt = prompt,
                                         fallbackDocType = DocumentType.MAKALAH,
@@ -948,76 +958,6 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 },
                                 onBack = { showIazMakalahScreen = false }
-                            )
-                        } else if (showElicitScreen) {
-                            val profile = (profileState as? UiState.Success)?.data
-                            ElicitAutoWriterScreen(
-                                state = elicitState,
-                                wordUsage = wordUsage,
-                                isUnlimitedWordQuota = isAdmin,
-                                defaultIazJournalMode = openElicitInIazMode,
-                                defaultIazMakalahMode = openElicitInIazMakalahMode,
-                                defaultCampus = when {
-                                    openElicitInIazMode -> com.example.data.model.BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
-                                    openElicitInIazMakalahMode -> com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT
-                                    else -> profile?.university.orEmpty()
-                                },
-                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
-                                    viewModel.handleElicitPrompt(
-                                        rawPrompt = prompt,
-                                        fallbackDocType = type,
-                                        citationStyle = style,
-                                        sourceFilter = src,
-                                        targetCount = count,
-                                        campusName = campus,
-                                        reviewFirst = reviewFirst,
-                                        journalTemplateId = journalTemplateId,
-                                        includeKataPengantar = includeKataPengantar,
-                                        citationMode = citationMode
-                                    )
-                                },
-                                onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
-                                onProceedSelectedRefs = { campus -> viewModel.proceedSelectedElicitRefs(campus) },
-                                onOpenReportViewer = { viewModel.openElicitReportViewer() },
-                                onCloseReportViewer = { viewModel.closeElicitReportViewer() },
-                                onExportPdf = { docId ->
-                                    val target = docs.firstOrNull { it.id == docId } ?: activeDoc
-                                    if (target != null) {
-                                        viewModel.exportPdfFile(context, target) { file ->
-                                            shareExportedFile(context, file, "application/pdf")
-                                        }
-                                    } else {
-                                        localSnackTrigger = "Dokumen belum siap diekspor."
-                                    }
-                                },
-                                onExportDocx = { docId ->
-                                    val target = docs.firstOrNull { it.id == docId } ?: activeDoc
-                                    if (target != null) {
-                                        viewModel.exportDocxFile(context, target) { file ->
-                                            shareExportedFile(
-                                                context,
-                                                file,
-                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                            )
-                                        }
-                                    } else {
-                                        localSnackTrigger = "Dokumen belum siap diekspor."
-                                    }
-                                },
-                                onCancel = { viewModel.cancelElicitPipeline() },
-                                onReset = { viewModel.resetElicitState() },
-                                onOpenCreatedDoc = { docId ->
-                                    viewModel.closeElicitReportViewer()
-                                    viewModel.selectDocument(docId)
-                                    showElicitScreen = false
-                                    currentTab = TAB_EDITOR
-                                },
-                                onNotify = { localSnackTrigger = it },
-                                onBack = {
-                                    showElicitScreen = false
-                                    openElicitInIazMode = false
-                                    openElicitInIazMakalahMode = false
-                                }
                             )
                         } else {
                             when (currentTab) {
@@ -1056,21 +996,18 @@ private fun AuthenticatedSkripsiApp(
                                     },
                                     onOpenPrayer = { showPrayerScreen = true },
                                     onOpenGuide = { showGuideScreen = true },
-                                    onOpenElicit = {
-                                        openElicitInIazMode = false
-                                        openElicitInIazMakalahMode = false
-                                        showElicitScreen = true
-                                    },
                                     onOpenIazJournal = {
                                         openElicitInIazMode = true
                                         openElicitInIazMakalahMode = false
                                         viewModel.resetElicitState()
-                                        showElicitScreen = true
+                                        aiMode = SkripsiAiMode.AUTO_WRITER
+                                        currentTab = TAB_AI
                                     },
                                     onOpenIazMakalah = {
                                         showIazMakalahScreen = true
                                     },
                                     onOpenAiAssistant = {
+                                        aiMode = SkripsiAiMode.CHAT
                                         currentTab = TAB_AI
                                     },
                                     onOpenTemplateLibrary = {
@@ -1096,69 +1033,145 @@ private fun AuthenticatedSkripsiApp(
                                     wordUsage = wordUsage,
                                     isUnlimitedWordQuota = isAdmin
                                 )
-                                TAB_AI -> SkripsiAiScreen(
-                                    conversations = aiConversations,
-                                    activeChatId = aiActiveChatId,
-                                    messages = aiMessages,
-                                    streamState = aiStreamState,
-                                    attachments = aiAttachments,
-                                    useWebSearch = aiUseWebSearch,
-                                    pinnedTemplate = aiPinnedTemplate,
-                                    activeDoc = activeDoc,
-                                    onSelectConversation = { aiViewModel.selectConversation(it) },
-                                    onNewConversation = { aiViewModel.startNewConversation() },
-                                    onRenameConversation = { id, newTitle ->
-                                        aiViewModel.renameConversation(id, newTitle) { localSnackTrigger = it }
-                                    },
-                                    onDeleteConversation = { id ->
-                                        aiViewModel.deleteConversation(id) { localSnackTrigger = it }
-                                    },
-                                    onToggleWebSearch = { aiViewModel.setUseWebSearch(it) },
-                                    onAttachDocument = { uri ->
-                                        aiViewModel.addAttachmentFromUri(context, uri, isImage = false) { localSnackTrigger = it }
-                                    },
-                                    onAttachImage = { uri ->
-                                        aiViewModel.addAttachmentFromUri(context, uri, isImage = true) { localSnackTrigger = it }
-                                    },
-                                    onRemoveAttachment = { aiViewModel.removeAttachment(it) },
-                                    onClearPinnedTemplate = { aiViewModel.clearPinnedTemplate() },
-                                    onSendMessage = { aiViewModel.sendMessage(it) },
-                                    onStopGeneration = { aiViewModel.stopGeneration() },
-                                    onEditUserMessage = { msg, txt -> aiViewModel.editUserMessageAndResend(msg, txt) },
-                                    onRegenerateAnswer = { msg -> aiViewModel.regenerateAnswer(msg) },
-                                    onAppendToEditor = { textToInsert ->
-                                        val doc = activeDoc
-                                        val targetSection = sections.firstOrNull { it.id == selectedSectionId } ?: sections.firstOrNull()
-                                        if (doc != null && targetSection != null) {
-                                            val merged = if (targetSection.content.isBlank()) textToInsert else "${targetSection.content.trimEnd()}\n\n$textToInsert"
-                                            viewModel.saveSection(doc.id, targetSection.id, merged, targetSection.completed)
-                                            currentTab = TAB_EDITOR
-                                            localSnackTrigger = "Ditambahkan ke bagian \"${targetSection.sectionTitle}\"."
-                                        } else {
-                                            localSnackTrigger = "Belum ada dokumen aktif. Pilih opsi buat draf baru."
-                                        }
-                                    },
-                                    onCreateNewDocFromAi = { textToInsert ->
-                                        val profile = (profileState as? UiState.Success)?.data
-                                        val newDoc = AcademicDocument(
-                                            docType = DocumentType.MAKALAH.name,
-                                            title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari SkripsiKu AI" },
-                                            authorName = profile?.displayName.orEmpty(),
-                                            campusName = profile?.university.orEmpty(),
-                                            studyProgram = profile?.studyProgram.orEmpty(),
-                                            nim = profile?.nim.orEmpty()
-                                        )
-                                        viewModel.createDocumentWithInitialText(newDoc, textToInsert) {
-                                            currentTab = TAB_EDITOR
-                                        }
-                                    },
-                                    onOpenAutoWriter = {
-                                        openElicitInIazMode = false
-                                        openElicitInIazMakalahMode = false
-                                        showElicitScreen = true
-                                    },
-                                    onNotify = { localSnackTrigger = it }
-                                )
+                                TAB_AI -> {
+                                    val profile = (profileState as? UiState.Success)?.data
+                                    SkripsiAiScreen(
+                                        conversations = aiConversations,
+                                        activeChatId = aiActiveChatId,
+                                        messages = aiMessages,
+                                        streamState = aiStreamState,
+                                        attachments = aiAttachments,
+                                        useWebSearch = aiUseWebSearch,
+                                        pinnedTemplate = aiPinnedTemplate,
+                                        activeDoc = activeDoc,
+                                        aiMode = aiMode,
+                                        onSelectAiMode = { mode ->
+                                            aiMode = mode
+                                            if (mode == SkripsiAiMode.CHAT) {
+                                                openElicitInIazMode = false
+                                                openElicitInIazMakalahMode = false
+                                            }
+                                        },
+                                        isAutoWriterReportOpen = elicitState.showReportViewer,
+                                        autoWriterContent = {
+                                            ElicitAutoWriterScreen(
+                                                state = elicitState,
+                                                wordUsage = wordUsage,
+                                                isUnlimitedWordQuota = isAdmin,
+                                                defaultIazJournalMode = openElicitInIazMode,
+                                                defaultIazMakalahMode = openElicitInIazMakalahMode,
+                                                defaultCampus = when {
+                                                    openElicitInIazMode -> com.example.data.model.BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
+                                                    openElicitInIazMakalahMode -> com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT
+                                                    else -> profile?.university.orEmpty()
+                                                },
+                                                onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
+                                                    viewModel.handleElicitPrompt(
+                                                        rawPrompt = prompt,
+                                                        fallbackDocType = type,
+                                                        citationStyle = style,
+                                                        sourceFilter = src,
+                                                        targetCount = count,
+                                                        campusName = campus,
+                                                        reviewFirst = reviewFirst,
+                                                        journalTemplateId = journalTemplateId,
+                                                        includeKataPengantar = includeKataPengantar,
+                                                        citationMode = citationMode
+                                                    )
+                                                },
+                                                onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
+                                                onProceedSelectedRefs = { campus -> viewModel.proceedSelectedElicitRefs(campus) },
+                                                onOpenReportViewer = { viewModel.openElicitReportViewer() },
+                                                onCloseReportViewer = { viewModel.closeElicitReportViewer() },
+                                                onExportPdf = { docId ->
+                                                    val target = docs.firstOrNull { it.id == docId } ?: activeDoc
+                                                    if (target != null) {
+                                                        viewModel.exportPdfFile(context, target) { file ->
+                                                            shareExportedFile(context, file, "application/pdf")
+                                                        }
+                                                    } else {
+                                                        localSnackTrigger = "Dokumen belum siap diekspor."
+                                                    }
+                                                },
+                                                onExportDocx = { docId ->
+                                                    val target = docs.firstOrNull { it.id == docId } ?: activeDoc
+                                                    if (target != null) {
+                                                        viewModel.exportDocxFile(context, target) { file ->
+                                                            shareExportedFile(
+                                                                context,
+                                                                file,
+                                                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                                            )
+                                                        }
+                                                    } else {
+                                                        localSnackTrigger = "Dokumen belum siap diekspor."
+                                                    }
+                                                },
+                                                onCancel = { viewModel.cancelElicitPipeline() },
+                                                onReset = { viewModel.resetElicitState() },
+                                                onOpenCreatedDoc = { docId ->
+                                                    viewModel.closeElicitReportViewer()
+                                                    viewModel.selectDocument(docId)
+                                                    currentTab = TAB_EDITOR
+                                                },
+                                                onNotify = { localSnackTrigger = it },
+                                                onBack = {
+                                                    aiMode = SkripsiAiMode.CHAT
+                                                    openElicitInIazMode = false
+                                                    openElicitInIazMakalahMode = false
+                                                },
+                                                embeddedInSkripsiAi = true
+                                            )
+                                        },
+                                        onSelectConversation = { aiViewModel.selectConversation(it) },
+                                        onNewConversation = { aiViewModel.startNewConversation() },
+                                        onRenameConversation = { id, newTitle ->
+                                            aiViewModel.renameConversation(id, newTitle) { localSnackTrigger = it }
+                                        },
+                                        onDeleteConversation = { id ->
+                                            aiViewModel.deleteConversation(id) { localSnackTrigger = it }
+                                        },
+                                        onToggleWebSearch = { aiViewModel.setUseWebSearch(it) },
+                                        onAttachDocument = { uri ->
+                                            aiViewModel.addAttachmentFromUri(context, uri, isImage = false) { localSnackTrigger = it }
+                                        },
+                                        onAttachImage = { uri ->
+                                            aiViewModel.addAttachmentFromUri(context, uri, isImage = true) { localSnackTrigger = it }
+                                        },
+                                        onRemoveAttachment = { aiViewModel.removeAttachment(it) },
+                                        onClearPinnedTemplate = { aiViewModel.clearPinnedTemplate() },
+                                        onSendMessage = { aiViewModel.sendMessage(it) },
+                                        onStopGeneration = { aiViewModel.stopGeneration() },
+                                        onEditUserMessage = { msg, txt -> aiViewModel.editUserMessageAndResend(msg, txt) },
+                                        onRegenerateAnswer = { msg -> aiViewModel.regenerateAnswer(msg) },
+                                        onAppendToEditor = { textToInsert ->
+                                            val doc = activeDoc
+                                            val targetSection = sections.firstOrNull { it.id == selectedSectionId } ?: sections.firstOrNull()
+                                            if (doc != null && targetSection != null) {
+                                                val merged = if (targetSection.content.isBlank()) textToInsert else "${targetSection.content.trimEnd()}\n\n$textToInsert"
+                                                viewModel.saveSection(doc.id, targetSection.id, merged, targetSection.completed)
+                                                currentTab = TAB_EDITOR
+                                                localSnackTrigger = "Ditambahkan ke bagian \"${targetSection.sectionTitle}\"."
+                                            } else {
+                                                localSnackTrigger = "Belum ada dokumen aktif. Pilih opsi buat draf baru."
+                                            }
+                                        },
+                                        onCreateNewDocFromAi = { textToInsert ->
+                                            val newDoc = AcademicDocument(
+                                                docType = DocumentType.MAKALAH.name,
+                                                title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari SkripsiKu AI" },
+                                                authorName = profile?.displayName.orEmpty(),
+                                                campusName = profile?.university.orEmpty(),
+                                                studyProgram = profile?.studyProgram.orEmpty(),
+                                                nim = profile?.nim.orEmpty()
+                                            )
+                                            viewModel.createDocumentWithInitialText(newDoc, textToInsert) {
+                                                currentTab = TAB_EDITOR
+                                            }
+                                        },
+                                        onNotify = { localSnackTrigger = it }
+                                    )
+                                }
                                 TAB_STUDIO -> StudioScreen(
                                     activeDoc = activeDoc,
                                     initialSubTab = studioSubTab,
@@ -1182,7 +1195,8 @@ private fun AuthenticatedSkripsiApp(
                                                 openElicitInIazMode = true
                                                 openElicitInIazMakalahMode = false
                                                 viewModel.resetElicitState()
-                                                showElicitScreen = true
+                                                aiMode = SkripsiAiMode.AUTO_WRITER
+                                                currentTab = TAB_AI
                                             }
                                             else -> {
                                                 editingSetupDoc = tpl.toPrefilledDocument()
@@ -1195,6 +1209,7 @@ private fun AuthenticatedSkripsiApp(
                                             template = tpl,
                                             starterPrompt = "Jelaskan secara singkat ketentuan format, struktur bagian, dan tips menulis menggunakan template \"${tpl.name}\"."
                                         )
+                                        aiMode = SkripsiAiMode.CHAT
                                         currentTab = TAB_AI
                                     },
                                     onOpenReportHub = { target ->
@@ -1232,7 +1247,7 @@ private fun AuthenticatedSkripsiApp(
                                 )
                             }
 
-                            if (!isExpandedWidth) {
+                            if (!isExpandedWidth && !isFullScreenReportViewer) {
                                 FloatingBottomDock(
                                     destinations = destinations,
                                     currentRoute = currentTab,

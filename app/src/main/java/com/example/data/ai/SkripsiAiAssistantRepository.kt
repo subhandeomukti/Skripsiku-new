@@ -2,8 +2,10 @@ package com.example.data.ai
 
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.example.data.model.AiChatGroundingPayload
 import com.example.data.model.AiChatMessage
 import com.example.data.model.AiChatSource
+import com.example.data.model.AiGroundingSupport
 import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.PendingAiAttachment
 import com.example.data.network.AcademicSearchRepository
@@ -12,10 +14,12 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.GroundingMetadata
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.UnknownException
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -39,6 +43,8 @@ import java.util.concurrent.TimeUnit
 private const val AI_CHAT_TAG = "SkripsiAiAssistant"
 private const val CHAT_PRIMARY_TIMEOUT_MS = 35_000L
 private const val CHAT_FALLBACK_TIMEOUT_MS = 45_000L
+const val WEB_SEARCH_FALLBACK_NOTICE =
+    "Pencarian web sedang tidak tersedia, menampilkan jawaban tanpa verifikasi web langsung."
 
 private val CHAT_TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
 private val CHAT_NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -50,10 +56,13 @@ private val CHAT_TRANSIENT_PHRASES = listOf(
 
 data class AiStreamEvent(
     val accumulatedText: String = "",
-    val sources: List<AiChatSource> = emptyList(),
+    val grounding: AiChatGroundingPayload = AiChatGroundingPayload(),
     val statusLabel: String = "",
     val done: Boolean = false
-)
+) {
+    val sources: List<AiChatSource>
+        get() = grounding.sources
+}
 
 class SkripsiAiAssistantRepository(
     private val academicSearchRepo: AcademicSearchRepository = AcademicSearchRepository()
@@ -70,14 +79,21 @@ class SkripsiAiAssistantRepository(
         2. Gunakan bahasa Indonesia yang natural, ramah, rapi, bertahap, mudah dipahami mahasiswa, dan sesuaikan panjang jawaban dengan kebutuhan.
         3. Gunakan tabel Markdown, poin terstruktur, atau langkah perhitungan rumus bila mempermudah pemahaman.
         4. Jika pengguna mengunggah dokumen (PDF/DOCX/TXT) atau gambar/foto soal, jawab secara ketat berdasarkan isi file/gambar tersebut.
-        5. Jika diberikan blok [SUMBER INTERNET/AKADEMIK TERVERIFIKASI], pisahkan secara jelas antara informasi dari sumber tersebut dan analisis/penjelasanmu sendiri.
-        6. DILARANG mengarang sumber, jurnal, penulis, DOI, atau tautan palsu. Jika tidak yakin atau informasi belum tersedia, katakan secara jujur.
+        5. Jika fitur pencarian web / Google Search aktif, gunakan hasil pencarian web sebagai acuan utama untuk fakta terkini, regulasi, statistik, atau data yang bisa berubah.
+        6. DILARANG mengarang URL, judul sumber, jurnal, penulis, atau DOI yang tidak ada di metadata grounding/hasil pencarian.
+        7. Jika hasil pencarian web tidak cukup, terbatas, atau kosong, katakan secara jujur keterbatasan datanya.
+        8. Bedakan secara jelas mana informasi yang bersumber dari hasil web/dokumen dan mana yang merupakan analisis atau opini umum.
     """.trimIndent()
 
-    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createModel(
+        modelName: String,
+        level: ThinkingLevel,
+        useGoogleSearch: Boolean
+    ): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             systemInstruction = content { text(systemPrompt) },
+            tools = if (useGoogleSearch) listOf(Tool.googleSearch()) else null,
             generationConfig = generationConfig {
                 maxOutputTokens = 4096
                 thinkingConfig = thinkingConfig {
@@ -87,11 +103,19 @@ class SkripsiAiAssistantRepository(
         )
 
     private val primaryModel by lazy {
-        createModel("gemini-4-hydrogen", ThinkingLevel.LOW)
+        createModel("gemini-4-hydrogen", ThinkingLevel.LOW, useGoogleSearch = false)
     }
 
     private val fallbackModel by lazy {
-        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL)
+        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, useGoogleSearch = false)
+    }
+
+    private val primaryGroundedModel by lazy {
+        createModel("gemini-4-hydrogen", ThinkingLevel.LOW, useGoogleSearch = true)
+    }
+
+    private val fallbackGroundedModel by lazy {
+        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, useGoogleSearch = true)
     }
 
     private fun isAppCheckFailure(e: Exception): Boolean {
@@ -125,15 +149,99 @@ class SkripsiAiAssistantRepository(
         }
     }
 
+    private fun extractGroundingPayload(
+        metadata: GroundingMetadata?,
+        previous: AiChatGroundingPayload
+    ): AiChatGroundingPayload {
+        if (metadata == null) return previous
+
+        val mergedQueries = buildList {
+            addAll(previous.webSearchQueries)
+            runCatching { metadata.webSearchQueries }.getOrDefault(emptyList()).forEach { rawQ ->
+                val q = rawQ.trim()
+                if (q.isNotBlank() && q !in this) add(q)
+            }
+        }
+
+        val mergedSources = previous.sources.toMutableList()
+        val keyToIndex = mutableMapOf<String, Int>()
+        mergedSources.forEachIndexed { idx, s ->
+            val key = s.url.trim().ifBlank { s.title.trim() }.lowercase()
+            if (key.isNotBlank()) keyToIndex[key] = idx
+        }
+
+        val rawChunks = runCatching { metadata.groundingChunks }.getOrDefault(emptyList())
+        val rawIndexToCleanIndex = mutableMapOf<Int, Int>()
+        rawChunks.forEachIndexed { rawIdx, chunk ->
+            val web = runCatching { chunk.web }.getOrNull() ?: return@forEachIndexed
+            val rawUri = runCatching { web.uri }.getOrNull().orEmpty().trim()
+            val safeUri = if (rawUri.startsWith("https://", true) || rawUri.startsWith("http://", true)) {
+                rawUri
+            } else {
+                ""
+            }
+            val rawDomain = runCatching { web.domain }.getOrNull().orEmpty().trim().removePrefix("www.")
+            val rawTitle = runCatching { web.title }.getOrNull().orEmpty().trim()
+            val cleanTitle = rawTitle.ifBlank { rawDomain.ifBlank { safeUri } }
+            if (safeUri.isBlank() && cleanTitle.isBlank()) return@forEachIndexed
+
+            val candidate = AiChatSource(
+                title = cleanTitle.take(200),
+                url = safeUri.take(600),
+                domain = rawDomain.take(120)
+            )
+            val resolvedDomain = candidate.resolvedDomain()
+            val normalizedCandidate = if (candidate.domain.isBlank() && resolvedDomain.isNotBlank()) {
+                candidate.copy(domain = resolvedDomain)
+            } else {
+                candidate
+            }
+
+            val dedupKey = normalizedCandidate.url.ifBlank { normalizedCandidate.title }.lowercase()
+            val existingIdx = keyToIndex[dedupKey]
+            if (existingIdx != null) {
+                rawIndexToCleanIndex[rawIdx] = existingIdx
+            } else {
+                val newIdx = mergedSources.size
+                mergedSources.add(normalizedCandidate)
+                keyToIndex[dedupKey] = newIdx
+                rawIndexToCleanIndex[rawIdx] = newIdx
+            }
+        }
+
+        val mergedSupports = previous.supports.toMutableList()
+        val seenSupportKeys = mergedSupports.map { "${it.text.trim().lowercase()}|${it.sourceIndices.joinToString(",")}" }.toMutableSet()
+        val rawSupports = runCatching { metadata.groundingSupports }.getOrDefault(emptyList())
+        rawSupports.forEach { sup ->
+            val segText = runCatching { sup.segment.text }.getOrDefault("").trim()
+            if (segText.length < 3) return@forEach
+            val rawIndices = runCatching { sup.groundingChunkIndices }.getOrDefault(emptyList())
+            val mappedIndices = rawIndices.mapNotNull { rawIdx -> rawIndexToCleanIndex[rawIdx] }.distinct().sorted()
+            if (mappedIndices.isEmpty()) return@forEach
+            val key = "${segText.lowercase()}|${mappedIndices.joinToString(",")}"
+            if (seenSupportKeys.add(key)) {
+                mergedSupports.add(AiGroundingSupport(text = segText.take(220), sourceIndices = mappedIndices))
+            }
+        }
+
+        val grounded = mergedSources.isNotEmpty() || mergedQueries.isNotEmpty()
+        return AiChatGroundingPayload(
+            sources = mergedSources.take(12),
+            webSearchQueries = mergedQueries.take(6),
+            supports = mergedSupports.take(16),
+            fallbackNotice = previous.fallbackNotice,
+            isGrounded = grounded || previous.isGrounded
+        )
+    }
+
     /**
-     * Pencarian sumber nyata (Wikipedia ID OpenSearch + CrossRef/OpenAlex) — tanpa tautan/DOI fiktif.
+     * Pencarian sumber akademik/ensiklopedia tambahan (bila dibutuhkan secara terpisah).
      */
     suspend fun searchRealSources(query: String): List<AiChatSource> = withContext(Dispatchers.IO) {
         val trimmed = query.trim().take(120)
         if (trimmed.length < 3) return@withContext emptyList()
         val found = mutableListOf<AiChatSource>()
 
-        // 1. Academic verified papers (OpenAlex / CrossRef / Semantic Scholar)
         runCatching {
             val res = academicSearchRepo.search(trimmed, AcademicSourceFilter.ALL)
             res.take(3).forEach { paper ->
@@ -155,7 +263,6 @@ class SkripsiAiAssistantRepository(
             }
         }
 
-        // 2. Wikipedia Indonesia OpenSearch (API publik nyata untuk pengetahuan umum)
         if (found.size < 4) {
             runCatching {
                 val enc = URLEncoder.encode(trimmed, "UTF-8")
@@ -193,6 +300,11 @@ class SkripsiAiAssistantRepository(
         found.distinctBy { it.url.ifBlank { it.title } }.take(5)
     }
 
+    private data class StreamRunResult(
+        val text: String,
+        val grounding: AiChatGroundingPayload
+    )
+
     fun streamReply(
         historyMessages: List<AiChatMessage>,
         userPrompt: String,
@@ -200,14 +312,15 @@ class SkripsiAiAssistantRepository(
         useWebSearch: Boolean,
         pinnedContextText: String = ""
     ): Flow<AiStreamEvent> = flow {
-        val sources = if (useWebSearch) {
-            emit(AiStreamEvent(statusLabel = "Mencari sumber internet & jurnal terverifikasi..."))
-            searchRealSources(userPrompt)
-        } else {
-            emptyList()
-        }
-
-        emit(AiStreamEvent(sources = sources, statusLabel = "SkripsiKu AI sedang berpikir..."))
+        emit(
+            AiStreamEvent(
+                statusLabel = if (useWebSearch) {
+                    "Mencari informasi di Google Search..."
+                } else {
+                    "SkripsiKu AI sedang berpikir..."
+                }
+            )
+        )
 
         val historyContent: List<Content> = historyMessages.takeLast(14).map { msg ->
             val role = if (msg.role == "model") "model" else "user"
@@ -221,17 +334,6 @@ class SkripsiAiAssistantRepository(
                 append("[KONTEKS TEMPLATE AKTIF]\n")
                 append(pinnedContextText.take(2500))
                 append("\n[/KONTEKS TEMPLATE AKTIF]\n\n")
-            }
-            if (sources.isNotEmpty()) {
-                append("[SUMBER INTERNET/AKADEMIK TERVERIFIKASI]\n")
-                sources.forEachIndexed { i, src ->
-                    append("${i + 1}. ${src.title}\n   URL: ${src.url}\n")
-                    if (src.snippet.isNotBlank()) append("   Ringkasan: ${src.snippet}\n")
-                }
-                append("[/SUMBER INTERNET/AKADEMIK TERVERIFIKASI]\n")
-                append("Instruksi: Gunakan sumber di atas jika relevan, bedakan dengan jelas fakta sumber dari analisismu, dan jangan membuat tautan/DOI baru.\n\n")
-            } else if (useWebSearch) {
-                append("Catatan: Pencarian sumber eksternal tidak mengembalikan hasil relevan untuk kueri ini. Jangan mengarang URL, DOI, atau jurnal palsu.\n\n")
             }
 
             val docTexts = attachments.filter { !it.isImage && it.extractedText.isNotBlank() }
@@ -262,57 +364,166 @@ class SkripsiAiAssistantRepository(
             text(enrichedPrompt)
         }
 
-        suspend fun runStream(model: GenerativeModel): String {
+        suspend fun runStream(
+            model: GenerativeModel,
+            fallbackNotice: String = "",
+            isGroundedAttempt: Boolean = false
+        ): StreamRunResult {
             val chat = model.startChat(history = historyContent)
             val sb = StringBuilder()
+            var grounding = AiChatGroundingPayload(fallbackNotice = fallbackNotice)
             chat.sendMessageStream(userTurnContent).collect { chunk ->
+                val meta = runCatching { chunk.candidates.firstOrNull()?.groundingMetadata }.getOrNull()
+                if (meta != null) {
+                    grounding = extractGroundingPayload(meta, grounding)
+                }
                 val delta = chunk.text
                 if (!delta.isNullOrEmpty()) {
                     sb.append(delta)
+                }
+                if (!delta.isNullOrEmpty() || meta != null) {
+                    val label = when {
+                        sb.isNotEmpty() -> "Menulis jawaban..."
+                        isGroundedAttempt && grounding.webSearchQueries.isNotEmpty() -> "Membaca hasil pencarian web..."
+                        isGroundedAttempt -> "Mencari informasi di Google Search..."
+                        else -> "SkripsiKu AI sedang berpikir..."
+                    }
                     emit(
                         AiStreamEvent(
                             accumulatedText = sb.toString(),
-                            sources = sources,
-                            statusLabel = "Menulis jawaban...",
+                            grounding = grounding,
+                            statusLabel = label,
                             done = false
                         )
                     )
                 }
             }
-            return sb.toString()
+            return StreamRunResult(text = sb.toString(), grounding = grounding)
         }
 
-        val finalText = try {
-            withTimeout(CHAT_PRIMARY_TIMEOUT_MS) { runStream(primaryModel) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(AI_CHAT_TAG, "Primary chat timed out; falling back", e)
-            withTimeout(CHAT_FALLBACK_TIMEOUT_MS) { runStream(fallbackModel) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientFailure(e)) {
-                Log.e(AI_CHAT_TAG, "Primary chat non-transient failure", e)
-                throw mapException(e)
-            }
-            Log.w(AI_CHAT_TAG, "Primary chat transient error; falling back", e)
+        suspend fun runStandardPair(fallbackNotice: String): StreamRunResult =
             try {
-                withTimeout(CHAT_FALLBACK_TIMEOUT_MS) { runStream(fallbackModel) }
-            } catch (e2: CancellationException) {
-                throw e2
-            } catch (e2: Exception) {
-                Log.e(AI_CHAT_TAG, "Fallback chat failed", e2)
-                throw mapException(e2)
+                withTimeout(CHAT_PRIMARY_TIMEOUT_MS) {
+                    runStream(primaryModel, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
+                }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(AI_CHAT_TAG, "Primary chat timed out; falling back", e)
+                withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
+                    runStream(fallbackModel, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientFailure(e)) {
+                    Log.e(AI_CHAT_TAG, "Primary chat non-transient failure", e)
+                    throw mapException(e)
+                }
+                Log.w(AI_CHAT_TAG, "Primary chat transient error; falling back", e)
+                try {
+                    withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
+                        runStream(fallbackModel, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
+                    }
+                } catch (e2: CancellationException) {
+                    throw e2
+                } catch (e2: Exception) {
+                    Log.e(AI_CHAT_TAG, "Fallback chat failed", e2)
+                    throw mapException(e2)
+                }
             }
+
+        val finalResult = if (useWebSearch) {
+            try {
+                withTimeout(CHAT_PRIMARY_TIMEOUT_MS) {
+                    runStream(primaryGroundedModel, isGroundedAttempt = true)
+                }
+            } catch (e: CancellationException) {
+                if (e is TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w(AI_CHAT_TAG, "Primary grounded search timed out; trying fallback grounded model", e)
+                    try {
+                        withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
+                            runStream(fallbackGroundedModel, isGroundedAttempt = true)
+                        }
+                    } catch (e2: CancellationException) {
+                        if (e2 is TimeoutCancellationException) {
+                            currentCoroutineContext().ensureActive()
+                            Log.w(AI_CHAT_TAG, "Grounded search timed out on both models; falling back to non-grounded", e2)
+                            emit(
+                                AiStreamEvent(
+                                    accumulatedText = "",
+                                    grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
+                                    statusLabel = "Melanjutkan tanpa pencarian web..."
+                                )
+                            )
+                            runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
+                        } else {
+                            throw e2
+                        }
+                    } catch (e2: Exception) {
+                        if (isAppCheckFailure(e2)) throw mapException(e2)
+                        Log.w(AI_CHAT_TAG, "Fallback grounded model failed; falling back to non-grounded", e2)
+                        emit(
+                            AiStreamEvent(
+                                accumulatedText = "",
+                                grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
+                                statusLabel = "Melanjutkan tanpa pencarian web..."
+                            )
+                        )
+                        runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
+                    }
+                } else {
+                    throw e
+                }
+            } catch (e: Exception) {
+                if (isAppCheckFailure(e)) {
+                    Log.e(AI_CHAT_TAG, "App Check error on grounded request", e)
+                    throw mapException(e)
+                }
+                Log.w(AI_CHAT_TAG, "Primary grounded search error; trying fallback grounded model", e)
+                try {
+                    withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
+                        runStream(fallbackGroundedModel, isGroundedAttempt = true)
+                    }
+                } catch (e2: CancellationException) {
+                    if (e2 is TimeoutCancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        Log.w(AI_CHAT_TAG, "Fallback grounded search timed out; falling back to non-grounded", e2)
+                        emit(
+                            AiStreamEvent(
+                                accumulatedText = "",
+                                grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
+                                statusLabel = "Melanjutkan tanpa pencarian web..."
+                            )
+                        )
+                        runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
+                    } else {
+                        throw e2
+                    }
+                } catch (e2: Exception) {
+                    if (isAppCheckFailure(e2)) throw mapException(e2)
+                    Log.w(AI_CHAT_TAG, "Google Search grounding unavailable; falling back to non-grounded model", e2)
+                    emit(
+                        AiStreamEvent(
+                            accumulatedText = "",
+                            grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
+                            statusLabel = "Melanjutkan tanpa pencarian web..."
+                        )
+                    )
+                    runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
+                }
+            }
+        } else {
+            runStandardPair(fallbackNotice = "")
         }
 
-        if (finalText.isBlank()) {
+        if (finalResult.text.isBlank()) {
             throw IllegalStateException("AI tidak mengembalikan jawaban. Silakan coba ulangi pertanyaanmu.")
         }
         emit(
             AiStreamEvent(
-                accumulatedText = finalText,
-                sources = sources,
+                accumulatedText = finalResult.text,
+                grounding = finalResult.grounding,
                 statusLabel = "",
                 done = true
             )

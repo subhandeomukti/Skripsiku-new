@@ -476,45 +476,173 @@ data class AiChatConversation(
 data class AiChatSource(
     val title: String = "",
     val url: String = "",
-    val snippet: String = ""
+    val snippet: String = "",
+    val domain: String = ""
 ) {
+    fun resolvedDomain(): String {
+        val explicit = domain.trim().removePrefix("www.")
+        if (explicit.isNotBlank()) return explicit
+        if (url.isBlank()) return ""
+        return runCatching {
+            val host = java.net.URI(url.trim()).host.orEmpty()
+            host.removePrefix("www.")
+        }.getOrDefault("")
+    }
+
+    fun isClickableWebUrl(): Boolean =
+        url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+
     companion object {
         fun encodeList(list: List<AiChatSource>): String {
             if (list.isEmpty()) return ""
             val arr = JSONArray()
-            list.take(10).forEach { s ->
+            list.take(12).forEach { s ->
                 arr.put(
                     JSONObject().apply {
                         put("title", s.title.take(200))
-                        put("url", s.url.take(500))
+                        put("url", s.url.take(600))
                         put("snippet", s.snippet.take(400))
+                        put("domain", s.resolvedDomain().take(120))
                     }
                 )
             }
             return arr.toString().take(8000)
         }
 
-        fun decodeList(raw: String): List<AiChatSource> {
-            if (raw.isBlank()) return emptyList()
-            return runCatching {
-                val arr = JSONArray(raw)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val url = obj.optString("url")
-                        val title = obj.optString("title")
-                        if (url.isNotBlank() || title.isNotBlank()) {
-                            add(
-                                AiChatSource(
-                                    title = title.ifBlank { url },
-                                    url = url,
-                                    snippet = obj.optString("snippet")
-                                )
-                            )
-                        }
-                    }
+        fun decodeList(raw: String): List<AiChatSource> =
+            AiChatGroundingPayload.decode(raw).sources
+    }
+}
+
+data class AiGroundingSupport(
+    val text: String = "",
+    val sourceIndices: List<Int> = emptyList()
+)
+
+data class AiChatGroundingPayload(
+    val sources: List<AiChatSource> = emptyList(),
+    val webSearchQueries: List<String> = emptyList(),
+    val supports: List<AiGroundingSupport> = emptyList(),
+    val fallbackNotice: String = "",
+    val isGrounded: Boolean = false
+) {
+    val hasAnyMetadata: Boolean
+        get() = sources.isNotEmpty() || webSearchQueries.isNotEmpty() || fallbackNotice.isNotBlank()
+
+    fun encode(): String {
+        if (!hasAnyMetadata && supports.isEmpty() && !isGrounded) return ""
+        val obj = JSONObject()
+        obj.put("grounded", isGrounded)
+        if (fallbackNotice.isNotBlank()) {
+            obj.put("fallbackNotice", fallbackNotice.take(300))
+        }
+        val srcArr = JSONArray()
+        sources.take(12).forEach { s ->
+            srcArr.put(
+                JSONObject().apply {
+                    put("title", s.title.take(200))
+                    put("url", s.url.take(600))
+                    put("snippet", s.snippet.take(300))
+                    put("domain", s.resolvedDomain().take(120))
                 }
-            }.getOrDefault(emptyList())
+            )
+        }
+        obj.put("sources", srcArr)
+        if (webSearchQueries.isNotEmpty()) {
+            val qArr = JSONArray()
+            webSearchQueries.distinct().take(6).forEach { qArr.put(it.take(160)) }
+            obj.put("queries", qArr)
+        }
+        if (supports.isNotEmpty()) {
+            val supArr = JSONArray()
+            supports.take(16).forEach { sup ->
+                if (sup.text.isNotBlank() && sup.sourceIndices.isNotEmpty()) {
+                    val idxArr = JSONArray()
+                    sup.sourceIndices.distinct().take(5).forEach { idxArr.put(it) }
+                    supArr.put(
+                        JSONObject().apply {
+                            put("text", sup.text.take(220))
+                            put("indices", idxArr)
+                        }
+                    )
+                }
+            }
+            obj.put("supports", supArr)
+        }
+        val serialized = obj.toString()
+        return if (serialized.length <= 8900) serialized else {
+            // Trim supports first if payload approaches Firestore field limit
+            obj.remove("supports")
+            obj.toString().take(8900)
+        }
+    }
+
+    companion object {
+        fun decode(raw: String): AiChatGroundingPayload {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return AiChatGroundingPayload()
+            return runCatching {
+                if (trimmed.startsWith("[")) {
+                    AiChatGroundingPayload(sources = parseSourceArray(JSONArray(trimmed)))
+                } else {
+                    val obj = JSONObject(trimmed)
+                    val sources = obj.optJSONArray("sources")?.let { parseSourceArray(it) }.orEmpty()
+                    val queries = obj.optJSONArray("queries")?.let { arr ->
+                        buildList {
+                            for (i in 0 until arr.length()) {
+                                val q = arr.optString(i).trim()
+                                if (q.isNotBlank()) add(q)
+                            }
+                        }
+                    }.orEmpty()
+                    val supports = obj.optJSONArray("supports")?.let { arr ->
+                        buildList {
+                            for (i in 0 until arr.length()) {
+                                val item = arr.optJSONObject(i) ?: continue
+                                val txt = item.optString("text").trim()
+                                val idxArr = item.optJSONArray("indices")
+                                val idxs = buildList {
+                                    if (idxArr != null) {
+                                        for (j in 0 until idxArr.length()) {
+                                            val idx = idxArr.optInt(j, -1)
+                                            if (idx >= 0) add(idx)
+                                        }
+                                    }
+                                }
+                                if (txt.isNotBlank() && idxs.isNotEmpty()) {
+                                    add(AiGroundingSupport(text = txt, sourceIndices = idxs))
+                                }
+                            }
+                        }
+                    }.orEmpty()
+                    AiChatGroundingPayload(
+                        sources = sources,
+                        webSearchQueries = queries,
+                        supports = supports,
+                        fallbackNotice = obj.optString("fallbackNotice").trim(),
+                        isGrounded = obj.optBoolean("grounded", sources.isNotEmpty())
+                    )
+                }
+            }.getOrDefault(AiChatGroundingPayload())
+        }
+
+        private fun parseSourceArray(arr: JSONArray): List<AiChatSource> = buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val url = obj.optString("url").trim()
+                val title = obj.optString("title").trim()
+                val domain = obj.optString("domain").trim()
+                if (url.isNotBlank() || title.isNotBlank()) {
+                    add(
+                        AiChatSource(
+                            title = title.ifBlank { domain.ifBlank { url } },
+                            url = url,
+                            snippet = obj.optString("snippet").trim(),
+                            domain = domain
+                        )
+                    )
+                }
+            }
         }
     }
 }
@@ -533,8 +661,11 @@ data class AiChatMessage(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    val parsedGrounding: AiChatGroundingPayload
+        get() = AiChatGroundingPayload.decode(sourcesJson)
+
     val parsedSources: List<AiChatSource>
-        get() = AiChatSource.decodeList(sourcesJson)
+        get() = parsedGrounding.sources
 }
 
 data class PendingAiAttachment(

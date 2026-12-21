@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -123,7 +124,8 @@ fun ElicitAutoWriterScreen(
     onReset: () -> Unit,
     onOpenCreatedDoc: (String) -> Unit,
     onNotify: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    embeddedInSkripsiAi: Boolean = false
 ) {
     if (state.showReportViewer) {
         ElicitReportViewer(
@@ -152,7 +154,9 @@ fun ElicitAutoWriterScreen(
         return
     }
 
-    BackHandler { onBack() }
+    if (!embeddedInSkripsiAi) {
+        BackHandler { onBack() }
+    }
 
     var promptInput by remember { mutableStateOf("") }
     var docType by remember(defaultIazJournalMode, defaultIazMakalahMode) {
@@ -221,39 +225,73 @@ fun ElicitAutoWriterScreen(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
+        modifier = if (embeddedInSkripsiAi) {
+            Modifier.fillMaxSize()
+        } else {
+            Modifier.fillMaxSize().imePadding()
+        }
     ) {
-        // Header bar matching Elicit "Agen penelitian"
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("elicit_back_button")) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = TextOnDark)
+        if (embeddedInSkripsiAi) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (state.cleanTitle.isNotBlank()) {
+                        Text(
+                            text = state.cleanTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = TextOnDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    WordUsageCompactPill(
+                        snapshot = wordUsage,
+                        isUnlimited = isUnlimitedWordQuota
+                    )
+                }
+                if (state.stage != ElicitStage.IDLE) {
+                    IconButton(onClick = onReset, modifier = Modifier.testTag("elicit_new_chat_button")) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Sesi riset baru", tint = MintGlow)
+                    }
+                }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Subhan Deo Mukti AI",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = TextOnDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                WordUsageCompactPill(
-                    snapshot = wordUsage,
-                    isUnlimited = isUnlimitedWordQuota,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            if (state.stage != ElicitStage.IDLE) {
-                IconButton(onClick = onReset, modifier = Modifier.testTag("elicit_new_chat_button")) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Percakapan baru", tint = MintGlow)
+        } else {
+            // Standalone header bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("elicit_back_button")) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = TextOnDark)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Riset Otomatis · SkripsiKu AI",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextOnDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    WordUsageCompactPill(
+                        snapshot = wordUsage,
+                        isUnlimited = isUnlimitedWordQuota,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (state.stage != ElicitStage.IDLE) {
+                    IconButton(onClick = onReset, modifier = Modifier.testTag("elicit_new_chat_button")) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Percakapan baru", tint = MintGlow)
+                    }
                 }
             }
         }
@@ -995,13 +1033,15 @@ fun ElicitAutoWriterScreen(
         // Fixed bottom chat composer matching Elicit AI prompt / follow-up bar
         Surface(
             color = Color(0xE60F172A),
+            shape = if (embeddedInSkripsiAi) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp),
+            border = if (embeddedInSkripsiAi) BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)) else null,
             shadowElevation = 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {

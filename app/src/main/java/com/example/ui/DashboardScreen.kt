@@ -118,7 +118,6 @@ fun DashboardScreen(
     onStopAdzan: () -> Unit = {},
     onOpenPrayer: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
-    onOpenElicit: () -> Unit = {},
     onOpenIazJournal: () -> Unit = {},
     onOpenIazMakalah: () -> Unit = {},
     onOpenAiAssistant: () -> Unit = {},
@@ -575,7 +574,7 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Chat serbaguna, baca PDF/DOCX/gambar, & cari sumber asli",
+                            text = "Chat, Google Search & Riset Otomatis bersitasi",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMutedOnDark,
                             maxLines = 1,
@@ -623,55 +622,6 @@ fun DashboardScreen(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = "Buka Perpustakaan Template",
                         tint = MintGlow
-                    )
-                }
-            }
-        }
-
-        // Subhan Deo Mukti AI Translucent Glass Card
-        item {
-            LiquidGlassCard(
-                shape = RoundedCornerShape(26.dp),
-                padding = 14.dp,
-                onClick = onOpenElicit,
-                modifier = Modifier.testTag("open_elicit_writer_button")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(38.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Subhan Deo Mukti AI",
-                            tint = LuminousBlueLight,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Subhan Deo Mukti AI",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Tulis perintah > 5 pencarian jurnal asli > laporan bersitasi!",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMutedOnDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
@@ -730,7 +680,7 @@ fun DashboardScreen(
             }
         }
 
-        // Khusus Mahasiswa Institut KH Abu Zairi — Makalah Wajib (Terhubung Subhan Deo Mukti AI)
+        // Khusus Mahasiswa Institut KH Abu Zairi — Makalah Wajib (Terhubung SkripsiKu AI)
         item {
             LiquidGlassCard(
                 shape = RoundedCornerShape(26.dp),
@@ -771,7 +721,7 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Terhubung Subhan Deo Mukti AI > Cover, Daftar Isi & BAB I-III",
+                            text = "Terhubung SkripsiKu AI > Cover, Daftar Isi & BAB I-III",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMutedOnDark,
                             maxLines = 1,

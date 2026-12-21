@@ -411,19 +411,21 @@ class PlatformRepository(private val db: FirebaseFirestore) {
         text: String,
         attachmentSummary: String = "",
         sources: List<AiChatSource> = emptyList(),
+        sourcesJsonOverride: String = "",
         orderIndex: Long
     ): Result<String> {
         val safeRole = if (role == "model") "model" else "user"
         val msgId = "msg_${System.currentTimeMillis()}_${orderIndex}"
         val path = "users/$uid/ai_chats/$chatId/messages/$msgId"
         return try {
+            val encodedSources = sourcesJsonOverride.ifBlank { AiChatSource.encodeList(sources) }.take(9000)
             val payload = hashMapOf<String, Any>(
                 "userId" to uid,
                 "conversationId" to chatId,
                 "role" to safeRole,
                 "text" to text.take(100000),
                 "attachmentSummary" to attachmentSummary.take(500),
-                "sourcesJson" to AiChatSource.encodeList(sources).take(9000),
+                "sourcesJson" to encodedSources,
                 "orderIndex" to orderIndex.coerceIn(0L, 10000L),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()

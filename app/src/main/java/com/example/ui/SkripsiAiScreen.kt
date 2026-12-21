@@ -68,6 +68,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,14 +84,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AcademicDocument
 import com.example.data.model.AiChatConversation
+import com.example.data.model.AiChatGroundingPayload
 import com.example.data.model.AiChatMessage
 import com.example.data.model.AiChatSource
+import com.example.data.model.AiGroundingSupport
 import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.PendingAiAttachment
 import com.example.ui.theme.DockActivePill
@@ -105,6 +119,11 @@ import com.example.ui.theme.StatusPill
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
 
+enum class SkripsiAiMode(val label: String) {
+    CHAT("Chat AI"),
+    AUTO_WRITER("Riset Otomatis")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SkripsiAiScreen(
@@ -116,6 +135,10 @@ fun SkripsiAiScreen(
     useWebSearch: Boolean,
     pinnedTemplate: LibraryTemplateItem?,
     activeDoc: AcademicDocument?,
+    aiMode: SkripsiAiMode = SkripsiAiMode.CHAT,
+    onSelectAiMode: (SkripsiAiMode) -> Unit = {},
+    isAutoWriterReportOpen: Boolean = false,
+    autoWriterContent: @Composable () -> Unit = {},
     onSelectConversation: (String) -> Unit,
     onNewConversation: () -> Unit,
     onRenameConversation: (String, String) -> Unit,
@@ -131,7 +154,6 @@ fun SkripsiAiScreen(
     onRegenerateAnswer: (AiChatMessage) -> Unit,
     onAppendToEditor: (String) -> Unit,
     onCreateNewDocFromAi: (String) -> Unit,
-    onOpenAutoWriter: () -> Unit,
     onNotify: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -279,11 +301,18 @@ fun SkripsiAiScreen(
         )
     }
 
+    if (aiMode == SkripsiAiMode.AUTO_WRITER && isAutoWriterReportOpen) {
+        Box(modifier = Modifier.fillMaxSize().imePadding()) {
+            autoWriterContent()
+        }
+        return
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize().imePadding()) {
         val wideLayout = maxWidth >= 760.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
-            if (wideLayout) {
+            if (wideLayout && aiMode == SkripsiAiMode.CHAT) {
                 Surface(
                     color = GlassDarkPanel.copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
@@ -311,13 +340,13 @@ fun SkripsiAiScreen(
                     .padding(horizontal = 12.dp)
                     .padding(top = 8.dp, bottom = 92.dp)
             ) {
-                // Header
+                // Unified Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (!wideLayout) {
+                    if (!wideLayout && aiMode == SkripsiAiMode.CHAT) {
                         IconButton(
                             onClick = { showHistorySheet = true },
                             modifier = Modifier.testTag("ai_open_history_button")
@@ -344,27 +373,92 @@ fun SkripsiAiScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Asisten umum & akademik · Streaming",
+                            text = "Chat, Google Search & Riset Otomatis",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMutedOnDark,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(
-                        onClick = onNewConversation,
-                        modifier = Modifier.testTag("ai_new_chat_button")
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Percakapan Baru", tint = MintGlow)
+                    if (aiMode == SkripsiAiMode.CHAT) {
+                        IconButton(
+                            onClick = onNewConversation,
+                            modifier = Modifier.testTag("ai_new_chat_button")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Percakapan Baru", tint = MintGlow)
+                        }
                     }
                 }
 
-                // Quick mode row (Auto-Writer shortcut + Web Search toggle)
+                Spacer(Modifier.height(6.dp))
+
+                // Unified Mode Switcher (Chat AI vs Riset Otomatis)
+                Surface(
+                    color = GlassDarkPanel.copy(alpha = 0.65f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        SkripsiAiMode.entries.forEach { mode ->
+                            val selected = aiMode == mode
+                            Surface(
+                                color = if (selected) DockActivePill else Color.Transparent,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(
+                                        if (mode == SkripsiAiMode.CHAT) "ai_mode_chat_tab"
+                                        else "ai_mode_autowriter_tab"
+                                    )
+                                    .clickable { onSelectAiMode(mode) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp, horizontal = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        if (mode == SkripsiAiMode.CHAT) Icons.Rounded.Search else Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = if (selected) MintGlow else TextMutedOnDark,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color.White else TextMutedOnDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                if (aiMode == SkripsiAiMode.AUTO_WRITER) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        autoWriterContent()
+                    }
+                    return@Column
+                }
+
+                // Quick toggle row (Web Search grounding)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -372,7 +466,7 @@ fun SkripsiAiScreen(
                         selected = useWebSearch,
                         onClick = { onToggleWebSearch(!useWebSearch) },
                         leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text(if (useWebSearch) "Cari Internet: ON" else "Cari Internet") },
+                        label = { Text(if (useWebSearch) "Google Search: ON" else "Google Search: OFF") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = DockActivePill,
                             selectedLabelColor = Color.White,
@@ -382,18 +476,6 @@ fun SkripsiAiScreen(
                             iconColor = MintGlow
                         ),
                         modifier = Modifier.testTag("ai_toggle_web_search")
-                    )
-                    FilterChip(
-                        selected = false,
-                        onClick = onOpenAutoWriter,
-                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Subhan Deo Mukti AI (Auto-Writer)") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            labelColor = MintGlow,
-                            iconColor = MintGlow
-                        ),
-                        modifier = Modifier.testTag("ai_open_autowriter_chip")
                     )
                 }
 
@@ -449,7 +531,7 @@ fun SkripsiAiScreen(
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "Tanyakan apa saja — pengetahuan umum, ekonomi, agama, teknologi, perhitungan, soal kuliah, atau unggah PDF/DOCX/foto materi untuk dianalisis.",
+                                        "Tanyakan apa saja — pengetahuan umum, berita terkini, regulasi, ekonomi, agama, teknologi, atau unggah PDF/DOCX/foto. Google Search aktif otomatis untuk menampilkan sumber & sitasi terverifikasi.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextMutedOnDark
                                     )
@@ -491,7 +573,7 @@ fun SkripsiAiScreen(
                             } else {
                                 AiMessageBubble(
                                     text = msg.text,
-                                    sources = msg.parsedSources,
+                                    grounding = msg.parsedGrounding,
                                     isStreaming = false,
                                     onCopy = { copyText(context, msg.text, onNotify) },
                                     onRegenerate = { onRegenerateAnswer(msg) },
@@ -507,7 +589,7 @@ fun SkripsiAiScreen(
                         item(key = "streaming_bubble") {
                             AiMessageBubble(
                                 text = streamState.streamingText,
-                                sources = streamState.streamingSources,
+                                grounding = streamState.streamingGrounding,
                                 isStreaming = streamState.isGenerating,
                                 statusLabel = streamState.statusLabel,
                                 onCopy = { copyText(context, streamState.streamingText, onNotify) },
@@ -774,7 +856,7 @@ private fun UserMessageBubble(
 @Composable
 private fun AiMessageBubble(
     text: String,
-    sources: List<AiChatSource>,
+    grounding: AiChatGroundingPayload,
     isStreaming: Boolean,
     statusLabel: String = "",
     onCopy: () -> Unit,
@@ -783,11 +865,60 @@ private fun AiMessageBubble(
     onUseInEditor: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
+    var sourcesExpanded by remember { mutableStateOf(false) }
+    val renderedText = remember(text, grounding.supports, grounding.sources.size, isStreaming) {
+        if (isStreaming) {
+            buildGroundedMarkdownText(raw = text, supports = emptyList(), maxSourceCount = 0)
+        } else {
+            buildGroundedMarkdownText(
+                raw = text,
+                supports = grounding.supports,
+                maxSourceCount = grounding.sources.size
+            )
+        }
+    }
+    val domainPills = remember(grounding.sources) {
+        grounding.sources
+            .mapNotNull { src ->
+                val d = src.resolvedDomain()
+                if (d.isBlank()) null else d to src.url.takeIf { src.isClickableWebUrl() }
+            }
+            .distinctBy { it.first.lowercase() }
+            .take(5)
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         FrostedLightCard(padding = 14.dp) {
+            if (grounding.fallbackNotice.isNotBlank()) {
+                Surface(
+                    color = Color(0xFFFEF3C7),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = Color(0xFFB45309),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = grounding.fallbackNotice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF92400E)
+                        )
+                    }
+                }
+            }
+
             if (isStreaming && text.isBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = DockActivePill)
@@ -799,7 +930,7 @@ private fun AiMessageBubble(
                 }
             } else {
                 Text(
-                    text = text,
+                    text = renderedText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkDarkTeal,
                     lineHeight = 21.sp
@@ -807,43 +938,235 @@ private fun AiMessageBubble(
                 if (isStreaming) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Sedang menulis...",
+                        text = statusLabel.ifBlank { "Sedang menulis..." },
                         style = MaterialTheme.typography.labelSmall,
                         color = DockActivePill
                     )
                 }
             }
 
-            if (sources.isNotEmpty()) {
+            if (grounding.sources.isNotEmpty() || grounding.webSearchQueries.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider(color = Color(0xFFCBD5E1))
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Sumber Internet / Akademik Terverifikasi:",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = DockActivePill
-                )
-                Spacer(Modifier.height(4.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    sources.forEach { src ->
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = DockActivePill,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (grounding.sources.isNotEmpty()) {
+                            "Sumber (${grounding.sources.size})"
+                        } else {
+                            "Pencarian Web"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = DockActivePill,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("ai_sources_toggle")
+                            .clickable { sourcesExpanded = !sourcesExpanded }
+                    ) {
                         Surface(
-                            color = Color(0xFFEFF6FF),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = src.url.startsWith("http")) { onOpenUrl(src.url) }
+                            color = Color(0xFFE0F2FE),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, DockActivePill.copy(alpha = 0.25f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (sourcesExpanded) "Tutup" else "Lihat detail",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DockActivePill
+                                )
+                                Icon(
+                                    if (sourcesExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (sourcesExpanded) "Tutup sumber" else "Tampilkan sumber",
+                                    tint = DockActivePill,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (domainPills.isNotEmpty() && !sourcesExpanded) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        domainPills.forEach { (domain, url) ->
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(enabled = !url.isNullOrBlank()) {
+                                        if (!url.isNullOrBlank()) onOpenUrl(url)
+                                    }
+                            ) {
+                                Surface(
+                                    color = Color(0xFFEFF6FF),
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.OpenInNew,
+                                            contentDescription = null,
+                                            tint = DockActivePill,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = domain,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkDarkTeal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = sourcesExpanded) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (grounding.webSearchQueries.isNotEmpty()) {
+                            Text(
+                                text = "Kueri pencarian Google:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF475569)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, tint = DockActivePill, modifier = Modifier.size(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(src.title, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = InkDarkTeal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (src.snippet.isNotBlank()) {
-                                        Text(src.snippet, style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                grounding.webSearchQueries.forEach { q ->
+                                    Surface(
+                                        color = Color(0xFFF1F5F9),
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Search,
+                                                contentDescription = null,
+                                                tint = Color(0xFF475569),
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = q,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF334155),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        grounding.sources.forEachIndexed { idx, src ->
+                            val clickable = src.isClickableWebUrl()
+                            val domainLabel = src.resolvedDomain()
+                            Surface(
+                                color = Color(0xFFEFF6FF),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("ai_source_card_${idx + 1}")
+                                    .clickable(enabled = clickable) { onOpenUrl(src.url) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(DockActivePill),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = src.title.ifBlank { domainLabel.ifBlank { src.url } },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkDarkTeal,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (domainLabel.isNotBlank()) {
+                                            Text(
+                                                text = domainLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DockActivePill,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (src.snippet.isNotBlank()) {
+                                            Text(
+                                                text = src.snippet,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF475569),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (clickable) {
+                                        Icon(
+                                            Icons.Rounded.OpenInNew,
+                                            contentDescription = "Buka sumber ${idx + 1}",
+                                            tint = DockActivePill,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
@@ -877,6 +1200,185 @@ private fun AiMessageBubble(
                 ) {
                     Text("Gunakan di Editor", style = MaterialTheme.typography.labelSmall, color = MintGlow)
                 }
+            }
+        }
+    }
+}
+
+private val INLINE_MD_TOKEN = Regex("(\\*\\*[^*]+\\*\\*|`[^`]+`|\\*[^*\\n]+\\*)")
+
+private fun buildGroundedMarkdownText(
+    raw: String,
+    supports: List<AiGroundingSupport>,
+    maxSourceCount: Int
+): AnnotatedString {
+    if (raw.isEmpty()) return AnnotatedString("")
+
+    // 1. Build clean plain line-parsed string with Markdown styling spans
+    data class StyleSpan(val start: Int, val end: Int, val style: SpanStyle)
+    val plainBuilder = StringBuilder()
+    val spans = mutableListOf<StyleSpan>()
+
+    val lines = raw.split('\n')
+    lines.forEachIndexed { lineIdx, rawLine ->
+        var lineText = rawLine
+        var isHeading = false
+        val trimmed = lineText.trimStart()
+        when {
+            trimmed.startsWith("### ") -> {
+                lineText = trimmed.removePrefix("### ")
+                isHeading = true
+            }
+            trimmed.startsWith("## ") -> {
+                lineText = trimmed.removePrefix("## ")
+                isHeading = true
+            }
+            trimmed.startsWith("# ") -> {
+                lineText = trimmed.removePrefix("# ")
+                isHeading = true
+            }
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                val indent = rawLine.substring(0, rawLine.length - trimmed.length)
+                lineText = "$indent• ${trimmed.drop(2)}"
+            }
+        }
+
+        val lineStart = plainBuilder.length
+        var cursor = 0
+        for (match in INLINE_MD_TOKEN.findAll(lineText)) {
+            if (match.range.first > cursor) {
+                plainBuilder.append(lineText.substring(cursor, match.range.first))
+            }
+            val token = match.value
+            val spanStart = plainBuilder.length
+            when {
+                token.startsWith("**") && token.endsWith("**") && token.length > 4 -> {
+                    plainBuilder.append(token.substring(2, token.length - 2))
+                    spans += StyleSpan(spanStart, plainBuilder.length, SpanStyle(fontWeight = FontWeight.Bold))
+                }
+                token.startsWith("`") && token.endsWith("`") && token.length > 2 -> {
+                    plainBuilder.append(token.substring(1, token.length - 1))
+                    spans += StyleSpan(
+                        spanStart,
+                        plainBuilder.length,
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            background = Color(0xFFE2E8F0),
+                            fontSize = 13.sp
+                        )
+                    )
+                }
+                token.startsWith("*") && token.endsWith("*") && token.length > 2 -> {
+                    plainBuilder.append(token.substring(1, token.length - 1))
+                    spans += StyleSpan(spanStart, plainBuilder.length, SpanStyle(fontStyle = FontStyle.Italic))
+                }
+                else -> plainBuilder.append(token)
+            }
+            cursor = match.range.last + 1
+        }
+        if (cursor < lineText.length) {
+            plainBuilder.append(lineText.substring(cursor))
+        }
+        val lineEnd = plainBuilder.length
+        if (isHeading && lineEnd > lineStart) {
+            spans += StyleSpan(
+                lineStart,
+                lineEnd,
+                SpanStyle(fontWeight = FontWeight.Bold, color = InkDarkTeal, fontSize = 15.sp)
+            )
+        }
+        if (lineIdx < lines.lastIndex) {
+            plainBuilder.append('\n')
+        }
+    }
+
+    val plain = plainBuilder.toString()
+    if (supports.isEmpty() || maxSourceCount <= 0) {
+        return buildAnnotatedString {
+            append(plain)
+            spans.forEach { s ->
+                if (s.start in 0..plain.length && s.end in s.start..plain.length) {
+                    addStyle(s.style, s.start, s.end)
+                }
+            }
+        }
+    }
+
+    // 2. Collect safe inline citation insertion points from grounding supports
+    val insertions = mutableMapOf<Int, MutableSet<Int>>()
+    val baseCitationStyle = SpanStyle(
+        color = DockActivePill,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        baselineShift = BaselineShift.Superscript
+    )
+    supports.forEach { sup ->
+        val validIndices = sup.sourceIndices.filter { it in 0 until maxSourceCount }.distinct()
+        if (validIndices.isEmpty()) return@forEach
+        val needle = sup.text.replace("**", "").replace("`", "").trim()
+        if (needle.length < 4) return@forEach
+        val foundAt = plain.indexOf(needle, ignoreCase = false)
+            .takeIf { it >= 0 }
+            ?: plain.indexOf(needle.take(48), ignoreCase = true)
+        if (foundAt >= 0) {
+            val endPos = (foundAt + if (plain.startsWith(needle, foundAt)) needle.length else needle.take(48).length)
+                .coerceAtMost(plain.length)
+            insertions.getOrPut(endPos) { linkedSetOf() }.addAll(validIndices)
+        }
+    }
+
+    if (insertions.isEmpty()) {
+        return buildAnnotatedString {
+            append(plain)
+            spans.forEach { s ->
+                if (s.start in 0..plain.length && s.end in s.start..plain.length) {
+                    addStyle(s.style, s.start, s.end)
+                }
+            }
+        }
+    }
+
+    // 3. Reconstruct AnnotatedString with shifted style spans and neat inline [1] markers
+    val sortedPositions = insertions.keys.sorted()
+    val shiftMap = IntArray(plain.length + 1)
+    var totalShift = 0
+    var posIdx = 0
+    for (i in 0..plain.length) {
+        shiftMap[i] = totalShift
+        if (posIdx < sortedPositions.size && sortedPositions[posIdx] == i) {
+            val badge = insertions[i].orEmpty().sorted().joinToString("") { "[${it + 1}]" }
+            if (badge.isNotEmpty()) {
+                totalShift += badge.length + 1 // leading thin space
+            }
+            posIdx++
+        }
+    }
+
+    return buildAnnotatedString {
+        var last = 0
+        sortedPositions.forEach { pos ->
+            if (pos > last && pos <= plain.length) {
+                append(plain.substring(last, pos))
+            }
+            val badge = insertions[pos].orEmpty().sorted().joinToString("") { "[${it + 1}]" }
+            if (badge.isNotEmpty()) {
+                append(" ")
+                val badgeStart = length
+                append(badge)
+                addStyle(baseCitationStyle, badgeStart, length)
+            }
+            last = pos
+        }
+        if (last < plain.length) {
+            append(plain.substring(last))
+        }
+        spans.forEach { s ->
+            val safeStart = s.start.coerceIn(0, plain.length)
+            val safeEnd = s.end.coerceIn(safeStart, plain.length)
+            val newStart = (safeStart + shiftMap[safeStart]).coerceIn(0, length)
+            val newEnd = (safeEnd + shiftMap[safeEnd]).coerceIn(newStart, length)
+            if (newEnd > newStart) {
+                addStyle(s.style, newStart, newEnd)
             }
         }
     }
