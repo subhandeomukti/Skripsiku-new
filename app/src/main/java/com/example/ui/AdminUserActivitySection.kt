@@ -88,6 +88,7 @@ fun AdminUserActivitySection(
     userLogs: List<UserActivityLog>,
     resettingQuotaUserId: String? = null,
     onResetUserQuota: (UserActivityLog) -> Unit = {},
+    onOpenUserDocuments: (UserActivityLog) -> Unit = {},
     onDeleteUserLog: (String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -509,6 +510,21 @@ fun AdminUserActivitySection(
                                         .clip(CircleShape)
                                 )
                             }
+                        }
+
+                        Button(
+                            onClick = { onOpenUserDocuments(log) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("open_user_docs_${log.userId}")
+                        ) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Rounded.ManageAccounts,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text("Kelola Naskah & Judul Pengguna", fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                 }

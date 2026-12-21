@@ -135,7 +135,7 @@ fun WordUsageCard(
             ) {
             Icon(
                 imageVector = if (snapshot.justReset || used == 0L) Icons.Rounded.Refresh else Icons.Rounded.Schedule,
-                contentDescription = "Kuota Kata 3 Jam",
+                contentDescription = "Kuota Kata 24 Jam",
                 tint = if (isFull) Color(0xFFD97706) else com.example.ui.theme.InkPrimary,
                 modifier = Modifier.size(26.dp)
             )
@@ -158,7 +158,7 @@ fun WordUsageCard(
                 )
             }
             GlowingActionPill(
-                text = if (isFull) "Tunggu" else "3 Jam",
+                text = if (isFull) "Tunggu" else "24 Jam",
                 active = !isFull
             )
         }

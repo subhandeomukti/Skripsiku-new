@@ -162,8 +162,8 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /documents/{docId} {
-        allow get: if isOwner(userId) && isValidId(docId);
-        allow list: if isOwner(userId);
+        allow get: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
+        allow list: if isOwner(userId) || isCloudAdmin();
 
         allow create: if isOwner(userId) && isValidId(docId) &&
           incoming().keys().hasAll([
@@ -187,30 +187,36 @@ service cloud.firestore {
           isValidTimestamp(incoming().updatedAt) &&
           isValidAcademicDocument(incoming());
 
-        allow update: if isOwner(userId) && isValidId(docId) &&
-          isValidAcademicDocument(incoming()) &&
-          incoming().userId == existing().userId &&
-          incoming().docType == existing().docType &&
-          incoming().createdAt == existing().createdAt &&
-          isValidTimestamp(incoming().updatedAt) && (
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'subtitle', 'courseName', 'authorName', 'nim', 'lecturerName',
-              'studyProgram', 'faculty', 'campusName', 'year', 'campusTemplate',
-              'citationStyle', 'citationMode', 'logoPosition', 'logoSizeCm', 'journalColumns',
-              'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
-              'marginRightCm', 'marginBottomCm', 'customTemplateAttached', 'customTemplateName',
-              'logoLocalPath', 'includeKataPengantar', 'status', 'updatedAt'
-            ]) ||
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'wordCount', 'targetWords', 'sectionCount', 'completedSections', 'status', 'updatedAt'
-            ])
-          );
+        allow update: if isValidId(docId) && isValidAcademicDocument(incoming()) && (
+          (isOwner(userId) &&
+            incoming().userId == existing().userId &&
+            incoming().docType == existing().docType &&
+            incoming().createdAt == existing().createdAt &&
+            isValidTimestamp(incoming().updatedAt) && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'subtitle', 'courseName', 'authorName', 'nim', 'lecturerName',
+                'studyProgram', 'faculty', 'campusName', 'year', 'campusTemplate',
+                'citationStyle', 'citationMode', 'logoPosition', 'logoSizeCm', 'journalColumns',
+                'fontName', 'fontSizePt', 'lineSpacing', 'marginTopCm', 'marginLeftCm',
+                'marginRightCm', 'marginBottomCm', 'customTemplateAttached', 'customTemplateName',
+                'logoLocalPath', 'includeKataPengantar', 'status', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'wordCount', 'targetWords', 'sectionCount', 'completedSections', 'status', 'updatedAt'
+              ])
+            )) ||
+          (isCloudAdmin() &&
+            incoming().userId == existing().userId &&
+            incoming().docType == existing().docType &&
+            incoming().createdAt == existing().createdAt &&
+            isValidTimestamp(incoming().updatedAt))
+        );
 
-        allow delete: if isOwner(userId) && isValidId(docId);
+        allow delete: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
 
         match /sections/{sectionId} {
-          allow get: if isOwner(userId) && isValidId(docId) && isValidId(sectionId);
-          allow list: if isOwner(userId) && isValidId(docId);
+          allow get: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isCloudAdmin());
+          allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
 
           allow create: if isOwner(userId) && isValidId(docId) && isValidId(sectionId) &&
             incoming().keys().hasAll(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
@@ -220,15 +226,21 @@ service cloud.firestore {
             isValidDocumentSection(incoming(), docId) &&
             existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
 
-          allow update: if isOwner(userId) && isValidId(docId) && isValidId(sectionId) &&
-            isValidDocumentSection(incoming(), docId) &&
-            incoming().userId == existing().userId &&
-            incoming().docId == existing().docId &&
-            incoming().createdAt == existing().createdAt &&
-            isValidTimestamp(incoming().updatedAt) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'updatedAt']);
+          allow update: if isValidId(docId) && isValidId(sectionId) && isValidDocumentSection(incoming(), docId) && (
+            (isOwner(userId) &&
+              incoming().userId == existing().userId &&
+              incoming().docId == existing().docId &&
+              incoming().createdAt == existing().createdAt &&
+              isValidTimestamp(incoming().updatedAt) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'updatedAt'])) ||
+            (isCloudAdmin() &&
+              incoming().userId == existing().userId &&
+              incoming().docId == existing().docId &&
+              incoming().createdAt == existing().createdAt &&
+              isValidTimestamp(incoming().updatedAt))
+          );
 
-          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(sectionId);
+          allow delete: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isCloudAdmin());
         }
 
         match /references/{refId} {

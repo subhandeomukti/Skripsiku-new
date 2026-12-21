@@ -139,6 +139,7 @@ fun AdminScreen(
     userLogs: List<UserActivityLog> = emptyList(),
     resettingQuotaUserId: String? = null,
     onResetUserQuota: (UserActivityLog) -> Unit = {},
+    onOpenUserDocuments: (UserActivityLog) -> Unit = {},
     onDeleteUserLog: (String) -> Unit = {},
     updateCheckState: UpdateCheckUiState,
     updateDownloadState: UpdateDownloadUiState,
@@ -260,6 +261,7 @@ fun AdminScreen(
                     userLogs = userLogs,
                     resettingQuotaUserId = resettingQuotaUserId,
                     onResetUserQuota = onResetUserQuota,
+                    onOpenUserDocuments = onOpenUserDocuments,
                     onDeleteUserLog = onDeleteUserLog
                 )
             }

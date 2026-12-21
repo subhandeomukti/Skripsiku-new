@@ -40,7 +40,7 @@ data class WordUsageSnapshot(
     fun formatCountdown(nowMillis: Long = System.currentTimeMillis()): String {
         val ms = remainingResetMillis(nowMillis)
         if (windowStartMillis <= 0L || effectiveUsedWords(nowMillis) == 0L) {
-            return "Siap dipakai · reset tiap 3 jam"
+            return "Siap dipakai · reset tiap 24 jam"
         }
         if (ms <= 0L) return "Direset otomatis sekarang"
         val totalMinutes = (ms / 60_000L).coerceAtLeast(0L)
@@ -58,8 +58,8 @@ data class WordUsageSnapshot(
 class WordUsageManager(private val context: Context) {
 
     companion object {
-        const val WINDOW_DURATION_MS: Long = 3L * 60L * 60L * 1000L // 3 jam
-        const val DEFAULT_WINDOW_WORD_LIMIT: Long = 15_000L
+        const val WINDOW_DURATION_MS: Long = 24L * 60L * 60L * 1000L // 24 jam
+        const val DEFAULT_WINDOW_WORD_LIMIT: Long = 10_000L
 
         fun countWords(text: String): Long =
             text.trim()
