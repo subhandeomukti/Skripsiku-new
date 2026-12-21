@@ -414,7 +414,7 @@ object PdfExporter {
                     y += 24f
                     lastChapter = sec.chapterGroup
                 }
-                val titleClean = sec.sectionTitle.trimEnd('.')
+                val titleClean = MakalahStructureHelper.cleanSubheadingForDisplay(sec.sectionTitle)
                 if (isMakalah) {
                     drawSubheading(titleClean)
                 } else {

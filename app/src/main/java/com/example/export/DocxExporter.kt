@@ -555,12 +555,7 @@ object DocxExporter {
                     sb.appendLine(centeredPara(IazMakalahHelper.normalizeChapterGroupTitle(sec.chapterGroup), true, halfPt + 2, font, 160))
                     lastChapter = sec.chapterGroup
                 }
-                var titleClean = sec.sectionTitle.trimEnd('.')
-                if (titleClean.endsWith(" perguruan ti", ignoreCase = true)) {
-                    titleClean += "nggi"
-                } else if (titleClean.endsWith(" pergese", ignoreCase = true)) {
-                    titleClean += "ran"
-                }
+                val titleClean = MakalahStructureHelper.cleanSubheadingForDisplay(sec.sectionTitle)
                 sb.appendLine(
                     if (isMakalah) makalahSubheadingPara(titleClean, halfPt, font)
                     else leftBoldHeadingPara(titleClean, halfPt, font)

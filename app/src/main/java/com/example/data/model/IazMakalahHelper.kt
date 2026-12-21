@@ -188,36 +188,77 @@ object IazMakalahHelper {
             .lowercase()
     }
 
+    private val standaloneChapterHeaderRegex = Regex(
+        """^(?:bab\s+(?:i|ii|iii|iv|v|1|2|3|4|5)(?:\s+(?:pendahuluan|pembahasan|penutup|teks\s+utama|tinjauan\s+pustaka|metodologi(?:\s+penelitian)?|hasil\s+dan\s+pembahasan))?|pendahuluan|pembahasan|penutup|kata\s+pengantar|daftar\s+pustaka|daftar\s+isi|lampiran)$""",
+        RegexOption.IGNORE_CASE
+    )
+
     /**
-     * Menghapus duplikasi judul/nomor subbab (seperti "1.1 Latar Belakang") yang tidak sengaja
-     * terulang di baris pertama isi paragraf sebelum isi naskah dirender atau disimpan.
+     * Menghapus duplikasi header bab (misalnya "BAB II PEMBAHASAN") serta duplikasi judul/nomor
+     * subbab (baik lengkap, tanpa nomor, maupun versi lebih panjang dari judul yang terpotong)
+     * yang tidak sengaja terulang di beberapa baris pertama isi paragraf.
      */
     fun stripLeadingDuplicateTitle(sectionTitle: String, rawContent: String): String {
         if (rawContent.isBlank()) return ""
         val lines = rawContent.lines()
-        val firstNonBlankIdx = lines.indexOfFirst { it.trim().isNotBlank() }
-        if (firstNonBlankIdx == -1) return rawContent
-        val firstLine = lines[firstNonBlankIdx].trim()
 
-        val normLine = normalizeForTitleMatching(firstLine)
         val normTitle = normalizeForTitleMatching(sectionTitle)
         val titleWithoutNum = sectionTitle.replace(Regex("^\\d+\\.\\d+(?:\\.\\d+)?\\s*"), "").trim()
         val normTitleNoNumber = normalizeForTitleMatching(titleWithoutNum)
+        val cleanedTitle = MakalahStructureHelper.cleanSubheadingForDisplay(sectionTitle)
+        val normCleanedNoNumber = normalizeForTitleMatching(
+            cleanedTitle.replace(Regex("^\\d+\\.\\d+(?:\\.\\d+)?\\s*"), "").trim()
+        )
 
-        val isHeadingSyntax = firstLine.startsWith("#") ||
-            (firstLine.startsWith("**") && firstLine.endsWith("**")) ||
-            Regex("^\\d+\\.\\d+").containsMatchIn(firstLine) ||
-            firstLine.length <= 80
+        var idx = 0
+        var strippedCount = 0
+        val maxLinesToInspect = 5
 
-        val isDuplicate = when {
-            normTitle.isNotBlank() && normLine == normTitle -> true
-            normTitle.isNotBlank() && firstLine.length <= sectionTitle.length + 12 && normLine.startsWith(normTitle) -> true
-            isHeadingSyntax && normTitleNoNumber.isNotBlank() && normLine == normTitleNoNumber -> true
-            else -> false
+        while (idx < lines.size && strippedCount < maxLinesToInspect) {
+            val rawLine = lines[idx].trim()
+            if (rawLine.isBlank()) {
+                idx++
+                continue
+            }
+
+            val normLine = normalizeForTitleMatching(rawLine)
+            val lineNoNum = rawLine.replace(Regex("^#{1,6}\\s*"), "")
+                .replace("**", "")
+                .replace("__", "")
+                .replace(Regex("^\\d+\\.\\d+(?:\\.\\d+)?\\s*"), "")
+                .trim()
+            val normLineNoNum = normalizeForTitleMatching(lineNoNum)
+            val looksLikeSentenceEnding = rawLine.endsWith(".") && rawLine.length > sectionTitle.length + 35
+
+            val isChapterHeader = standaloneChapterHeaderRegex.matches(normLine)
+            val isHeadingSyntax = rawLine.startsWith("#") ||
+                (rawLine.startsWith("**") && rawLine.endsWith("**")) ||
+                Regex("^\\d+\\.\\d+").containsMatchIn(rawLine) ||
+                (!looksLikeSentenceEnding && rawLine.length <= 210)
+
+            val isExactMatch = (normTitle.isNotBlank() && normLine == normTitle) ||
+                (isHeadingSyntax && normTitleNoNumber.isNotBlank() && normLine == normTitleNoNumber) ||
+                (isHeadingSyntax && normTitleNoNumber.isNotBlank() && normLineNoNum == normTitleNoNumber) ||
+                (isHeadingSyntax && normCleanedNoNumber.isNotBlank() && normLineNoNum == normCleanedNoNumber)
+
+            val isPrefixMatch = isHeadingSyntax && !looksLikeSentenceEnding && (
+                (normTitle.length >= 16 && (normLine.startsWith(normTitle) || (normLine.length >= 20 && normTitle.startsWith(normLine)))) ||
+                (normTitleNoNumber.length >= 16 && (normLineNoNum.startsWith(normTitleNoNumber) || (normLineNoNum.length >= 20 && normTitleNoNumber.startsWith(normLineNoNum)))) ||
+                (normCleanedNoNumber.length >= 16 && (normLineNoNum.startsWith(normCleanedNoNumber) || (normLineNoNum.length >= 20 && normCleanedNoNumber.startsWith(normLineNoNum))))
+                )
+
+            val isSubheadingDuplicate = isExactMatch || isPrefixMatch
+
+            if (isChapterHeader || isSubheadingDuplicate) {
+                idx++
+                strippedCount++
+            } else {
+                break
+            }
         }
 
-        return if (isDuplicate) {
-            lines.drop(firstNonBlankIdx + 1).joinToString("\n").trimStart('\n')
+        return if (strippedCount > 0) {
+            lines.drop(idx).joinToString("\n").trimStart('\n')
         } else {
             rawContent
         }

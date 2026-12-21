@@ -201,7 +201,7 @@ class AcademicSearchRepository {
 
     private fun fetchSemanticScholar(encodedQuery: String): List<AcademicSearchResult> {
         val url = "https://api.semanticscholar.org/graph/v1/paper/search?query=$encodedQuery&limit=10" +
-            "&fields=title,authors,year,venue,abstract,citationCount,externalIds,openAccessPdf,url"
+            "&fields=title,authors,year,venue,journal,abstract,citationCount,externalIds,openAccessPdf,url"
         return runCatching {
             val req = Request.Builder()
                 .url(url)
@@ -231,22 +231,38 @@ class AcademicSearchRepository {
                             if (name.isNotBlank()) authors += name
                         }
                     }
+                    val journalObj = obj.optJSONObject("journal")
+                    val pages = journalObj?.optString("pages").orEmpty().trim()
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        .orEmpty()
+                    val volume = journalObj?.optString("volume").orEmpty().trim()
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        .orEmpty()
+                    val journalName = venue.ifBlank {
+                        journalObj?.optString("name").orEmpty().trim()
+                            .takeIf { it != "null" }.orEmpty()
+                    }
+                    val quoteNote = if (pages.isNotBlank()) {
+                        "Halaman sumber: $pages"
+                    } else {
+                        "Halaman belum tersedia pada metadata sumber"
+                    }
                     val fullAbstract = obj.optString("abstract").replace(Regex("\\s+"), " ").trim().take(1500)
                     val directQuote = extractDirectQuote(fullAbstract)
                     out += AcademicSearchResult(
                         title = title,
                         authors = authors.joinToString(", ").ifBlank { "Anonim" },
                         year = year,
-                        journalName = venue,
+                        journalName = journalName,
                         publisherCity = "",
-                        volume = "",
+                        volume = volume,
                         issue = "",
-                        pages = "",
+                        pages = pages,
                         doi = doi,
                         doiVerified = doi.startsWith("10."),
                         sourceDb = "Semantic Scholar",
                         abstractSnippet = directQuote.ifBlank { "Kutipan langsung belum tersedia pada metadata sumber." },
-                        quotePageNote = "Halaman belum tersedia pada metadata sumber",
+                        quotePageNote = quoteNote,
                         citationCount = citationCount,
                         openAccessPdfUrl = oaPdf,
                         fullAbstract = fullAbstract

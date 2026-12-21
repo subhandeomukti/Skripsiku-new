@@ -499,8 +499,11 @@ fun ElicitReportViewer(
                                     color = Color.Black
                                 )
                             }
+                            val displaySectionTitle = remember(section.sectionTitle) {
+                                MakalahStructureHelper.cleanSubheadingForDisplay(section.sectionTitle)
+                            }
                             Text(
-                                text = section.sectionTitle,
+                                text = displaySectionTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Black
@@ -599,7 +602,7 @@ fun ElicitReportViewer(
                                 }
                                 val blocks = remember(section.sectionTitle, strippedContent) {
                                     AcademicTextFormatter.filterOutDuplicateHeading(
-                                        section.sectionTitle.trimEnd('.'),
+                                        MakalahStructureHelper.cleanSubheadingForDisplay(section.sectionTitle),
                                         AcademicTextFormatter.parseBlocks(strippedContent)
                                     )
                                 }

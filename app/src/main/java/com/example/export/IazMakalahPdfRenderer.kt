@@ -14,6 +14,7 @@ import com.example.data.model.DocumentSection
 import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IazMakalahLogoProvider
+import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
 import java.io.File
@@ -539,12 +540,7 @@ object IazMakalahPdfRenderer {
             chapterSecs.forEach { sec ->
                 if (y + 32f > PAGE_H - marginB) newPage()
                 computedPages["SEC_${sec.id}"] = pageNum
-                var titleClean = sec.sectionTitle.trimEnd('.')
-                if (titleClean.endsWith(" perguruan ti", ignoreCase = true)) {
-                    titleClean += "nggi"
-                } else if (titleClean.endsWith(" pergese", ignoreCase = true)) {
-                    titleClean += "ran"
-                }
+                val titleClean = MakalahStructureHelper.cleanSubheadingForDisplay(sec.sectionTitle)
                 drawSubheading(titleClean)
                 val strippedContent = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
                 val rawBlocks = AcademicTextFormatter.parseBlocks(strippedContent)

@@ -186,6 +186,20 @@ object CitationFormatter {
         }
     }
 
+    fun extractPageLabel(ref: ReferenceItem): String {
+        val rawPages = ref.pages.trim()
+            .replace(Regex("(?i)^(?:hlm|hal|pp?|pages?)\\.?\\s*"), "")
+            .replace("–", "-")
+            .trim()
+        if (rawPages.isNotBlank() && Regex("""^\d+(?:\s*-\s*\d+)?$""").matches(rawPages)) {
+            return rawPages.replace(Regex("\\s*-\\s*"), "-")
+        }
+        val note = ref.quotePageNote.trim()
+        val noteMatch = Regex("""(?:halaman|hlm\.?|hal\.?|pp?\.?)\s*(?:sumber\s*:?\s*)?(\d+(?:\s*[-–]\s*\d+)?)""", RegexOption.IGNORE_CASE)
+            .find(note)
+        return noteMatch?.groupValues?.get(1)?.replace("–", "-")?.replace(Regex("\\s*-\\s*"), "-").orEmpty()
+    }
+
     fun formatInTextOrFootnote(
         ref: ReferenceItem,
         style: CitationStyle,
@@ -195,8 +209,17 @@ object CitationFormatter {
         val authorList = splitAuthorNames(ref.authors)
         val firstSurname = extractFirstAuthorSurname(ref.authors)
         val year = ref.year.ifBlank { "t.t." }
+        val pageLabel = extractPageLabel(ref)
+        val pageSuffix = if (pageLabel.isNotBlank()) ", hlm. $pageLabel" else ""
+
         if (mode == CitationMode.FOOTNOTE) {
-            return "[$index] ${formatBibliography(ref, style, index)}"
+            val bib = formatBibliography(ref, style, index)
+            val footnotePage = if (pageLabel.isNotBlank() && !bib.contains(pageLabel)) {
+                " hlm. $pageLabel."
+            } else {
+                ""
+            }
+            return "[$index] $bib$footnotePage"
         }
         val authorPhrase = when {
             authorList.size >= 3 -> "$firstSurname dkk."
@@ -207,10 +230,10 @@ object CitationFormatter {
             else -> firstSurname
         }
         return when (style) {
-            CitationStyle.APA7 -> "($authorPhrase, $year)"
-            CitationStyle.IEEE -> "[$index]"
-            CitationStyle.CHICAGO -> "($authorPhrase $year)"
-            CitationStyle.HARVARD -> "($authorPhrase, $year)"
+            CitationStyle.APA7 -> "($authorPhrase, $year$pageSuffix)"
+            CitationStyle.IEEE -> if (pageLabel.isNotBlank()) "[$index, hlm. $pageLabel]" else "[$index]"
+            CitationStyle.CHICAGO -> "($authorPhrase $year$pageSuffix)"
+            CitationStyle.HARVARD -> "($authorPhrase, $year$pageSuffix)"
         }
     }
 

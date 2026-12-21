@@ -828,7 +828,7 @@ fun AdminScreen(
                 Button(
                     onClick = { onSaveMaintenanceMode(maintenanceActiveDraft, maintenanceMsgDraft) },
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = TextOnDark),
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_maintenance_button")
                 ) {
                     Text("Terapkan ke Semua Perangkat", fontWeight = FontWeight.Bold)

@@ -397,7 +397,9 @@ class GeminiAcademicRepository {
                     " | Metode: ${row.method} | Konteks: ${row.sampleOrContext} | Temuan inti: ${row.keyFinding}"
                 } else ""
                 val formattedTag = if (tag.startsWith("(") || tag.startsWith("[")) tag else "[$tag]"
-                "- $formattedTag $entry$matrixNote | Abstrak/Kutipan: \"${ref.directQuote.take(700)}\" (${ref.quotePageNote})"
+                val pageLabel = CitationFormatter.extractPageLabel(ref)
+                val pageNote = if (pageLabel.isNotBlank()) "hlm. $pageLabel" else "nomor halaman tidak tersedia"
+                "- $formattedTag $entry$matrixNote | Halaman: $pageNote | Abstrak/Kutipan: \"${ref.directQuote.take(700)}\" (${ref.quotePageNote})"
             }.joinToString("\n")
         }
 
@@ -432,13 +434,13 @@ class GeminiAcademicRepository {
                 """.trimIndent()
                 lowerTitle.contains("latar belakang") -> {
                     val citNote = if (doc.parsedCitationMode == com.example.data.model.CitationMode.FOOTNOTE) {
-                        "Gunakan penomoran catatan kaki [1], [2] pada kalimat rujukan, dan di akhir subbab cantumkan pemisah '---' diikuti rincian catatan kaki [1] Penulis, Judul, dst."
+                        "Gunakan penomoran catatan kaki [1], [2] pada kalimat rujukan, dan di akhir subbab cantumkan pemisah '---' diikuti rincian catatan kaki [1] Penulis, Judul, dst. beserta nomor halaman asli (hlm. X-Y) bila tersedia di daftar referensi."
                     } else {
-                        "Gunakan kutipan langsung atau tidak langsung dengan sitasi APA 7 dalam teks (Penulis, Tahun)."
+                        "Gunakan kutipan langsung atau tidak langsung dengan sitasi APA 7 persis sesuai tag daftar referensi di atas: sertakan nomor halaman (Penulis, Tahun, hlm. X-Y) apabila tersedia di daftar referensi; bila tidak tersedia, gunakan (Penulis, Tahun) tanpa mengarang nomor halaman."
                     }
                     """
                     - Tulis isi **1.1 Latar Belakang** sesuai pedoman Makalah Institut KH. Abu Zairi (3–5 paragraf sistematis dari konteks umum ke masalah khusus):
-                      * DILARANG KERAS menuliskan atau mengulang judul atau nomor subbab ("${section.sectionTitle}") sebagai baris pertama. Langsung mulai dari kalimat pertama paragraf!
+                      * DILARANG KERAS menuliskan atau mengulang judul bab ("BAB I PENDAHULUAN") maupun judul/nomor subbab ("${section.sectionTitle}") sebagai baris pertama. Langsung mulai dari kalimat pertama paragraf!
                       * Jelaskan alasan topik "${doc.title}" dipilih, konteks faktual, serta urgensinya untuk dikaji.
                       * Setiap kali memuat teori, konsep ilmiah, data, atau fakta, WAJIB didukung sumber ilmiah terverifikasi dari daftar referensi di atas. $citNote
                       * **LARANGAN KERAS**: Jangan pernah mengarang penulis, judul jurnal, tahun, nomor halaman, DOI, atau URL di luar daftar referensi terverifikasi.
@@ -470,13 +472,13 @@ class GeminiAcademicRepository {
                 """.trimIndent()
                 section.chapterGroup.contains("PEMBAHASAN", ignoreCase = true) || lowerTitle.contains("pembahasan") -> {
                     val citNote = if (doc.parsedCitationMode == com.example.data.model.CitationMode.FOOTNOTE) {
-                        "Gunakan penomoran catatan kaki [1], [2] pada kalimat rujukan, dan di akhir subbab berikan pemisah '---' diikuti rincian lengkap catatan kaki [1] Penulis, Judul, dst."
+                        "Gunakan penomoran catatan kaki [1], [2] pada kalimat rujukan, dan di akhir subbab berikan pemisah '---' diikuti rincian lengkap catatan kaki [1] Penulis, Judul, dst. beserta nomor halaman asli (hlm. X-Y) bila tersedia."
                     } else {
-                        "Gunakan sitasi APA 7 dalam teks (Penulis, Tahun) HANYA dari daftar referensi terverifikasi di atas."
+                        "Gunakan sitasi APA 7 persis sesuai tag daftar referensi terverifikasi di atas: sertakan nomor halaman (Penulis, Tahun, hlm. X-Y) apabila tersedia di daftar referensi; bila tidak tersedia, gunakan (Penulis, Tahun) tanpa mengarang nomor halaman."
                     }
                     """
                     - Tulis subjudul "${section.sectionTitle}" dalam **BAB II PEMBAHASAN** secara sistematis, logis, dan mendalam (3–5 paragraf substansial, bukan ringkasan singkat atau pengulangan):
-                      * DILARANG KERAS menuliskan atau mengulang judul atau nomor subbab ("${section.sectionTitle}") sebagai baris pertama teks. Langsung mulai dari kalimat pertama paragraf!
+                      * DILARANG KERAS menuliskan atau mengulang judul bab ("BAB II PEMBAHASAN") maupun judul/nomor subbab ("${section.sectionTitle}") sebagai baris pertama teks. Langsung mulai dari kalimat pertama paragraf!
                       * Jawab langsung poin rumusan masalah yang relevan berdasarkan kajian pustaka, teori, dan data/fakta yang dapat dipertanggungjawabkan.
                       * $citNote
                       * **LARANGAN KERAS**: Jangan pernah mengarang penulis, judul jurnal, tahun, nomor halaman, DOI, atau URL fiktif.
@@ -827,12 +829,13 @@ class GeminiAcademicRepository {
             $refContext
             $sectionSpecificGuidance
             $journalBibliographyNote
-            - Jika menggunakan kutipan langsung, sertakan nomor halaman asli hanya jika tersedia di metadata; bila tidak tersedia, gunakan kutipan tidak langsung (parafrase akurat) tanpa mengarang nomor halaman.
+            - Gunakan tag sitasi persis seperti tertera di daftar referensi (termasuk nomor halaman ", hlm. X" atau ", hlm. X-Y" jika tersedia pada metadata). Jika nomor halaman tidak tersedia pada metadata sumber, JANGAN mengarang nomor halaman.
             - Arahan tambahan pengguna: ${extraInstruction.ifBlank { "Susun paragraf akademik yang mendalam, seimbang, dan terstruktur." }}
             """.trimIndent()
         }
 
         var emittedAny = false
+        var bestPartial = ""
         var lastError: Exception? = null
 
         // Attempt 1: Primary model streaming
@@ -843,28 +846,34 @@ class GeminiAcademicRepository {
                     val part = chunk.text.orEmpty()
                     if (part.isNotBlank()) {
                         acc.append(part)
+                        val cleaned = cleanMarkdown(acc.toString())
                         emittedAny = true
-                        emit(cleanMarkdown(acc.toString()))
+                        if (cleaned.length > bestPartial.length) bestPartial = cleaned
+                        emit(cleaned)
                     }
                 }
             }
-            if (emittedAny && acc.isNotBlank()) return@flow
+            val finalPrimary = cleanMarkdown(acc.toString())
+            if (isLikelyCompleteProse(finalPrimary)) return@flow
+            if (finalPrimary.isNotBlank()) {
+                Log.w(TAG, "Primary stream ended mid-sentence/incomplete; falling back to flash-lite")
+            }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            if (emittedAny) {
-                Log.w(TAG, "Primary stream timed out but already emitted content; finalizing draft")
+            if (isLikelyCompleteProse(bestPartial)) {
+                Log.w(TAG, "Primary stream timed out after complete sentence; finalizing draft")
                 return@flow
             }
             lastError = e
-            Log.w(TAG, "Primary stream timed out; falling back to flash-lite", e)
+            Log.w(TAG, "Primary stream timed out mid-sentence; falling back to flash-lite", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (emittedAny) {
-                Log.w(TAG, "Primary stream threw ${e.message} but already emitted content; finalizing draft")
+            if (isLikelyCompleteProse(bestPartial)) {
+                Log.w(TAG, "Primary stream threw ${e.message} after complete sentence; finalizing draft")
                 return@flow
             }
-            if (!isTransientAiFailure(e)) {
+            if (!isTransientAiFailure(e) && bestPartial.isBlank()) {
                 Log.e(TAG, "Primary stream non-transient failure", e)
                 throw mapAiException(e)
             }
@@ -880,28 +889,34 @@ class GeminiAcademicRepository {
                     val part = chunk.text.orEmpty()
                     if (part.isNotBlank()) {
                         acc.append(part)
+                        val cleaned = cleanMarkdown(acc.toString())
                         emittedAny = true
-                        emit(cleanMarkdown(acc.toString()))
+                        if (cleaned.length > bestPartial.length) bestPartial = cleaned
+                        emit(cleaned)
                     }
                 }
             }
-            if (emittedAny && acc.isNotBlank()) return@flow
+            val finalFallback = cleanMarkdown(acc.toString())
+            if (isLikelyCompleteProse(finalFallback)) return@flow
+            if (finalFallback.isNotBlank()) {
+                Log.w(TAG, "Fallback stream ended mid-sentence/incomplete; trying unary generateContent")
+            }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            if (emittedAny) {
-                Log.w(TAG, "Fallback stream timed out but already emitted content; finalizing draft")
+            if (isLikelyCompleteProse(bestPartial)) {
+                Log.w(TAG, "Fallback stream timed out after complete sentence; finalizing draft")
                 return@flow
             }
             lastError = e
-            Log.w(TAG, "Fallback stream timed out; trying unary generateContent", e)
+            Log.w(TAG, "Fallback stream timed out mid-sentence; trying unary generateContent", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (emittedAny) {
-                Log.w(TAG, "Fallback stream threw ${e.message} but already emitted content; finalizing draft")
+            if (isLikelyCompleteProse(bestPartial)) {
+                Log.w(TAG, "Fallback stream threw ${e.message} after complete sentence; finalizing draft")
                 return@flow
             }
-            if (!isTransientAiFailure(e)) {
+            if (!isTransientAiFailure(e) && bestPartial.isBlank()) {
                 Log.e(TAG, "Fallback stream non-transient failure", e)
                 throw mapAiException(e)
             }
@@ -909,19 +924,29 @@ class GeminiAcademicRepository {
             Log.w(TAG, "Fallback stream failed (${e.javaClass.simpleName}: ${e.message}); trying unary generateContent", e)
         }
 
-        // Attempt 3: Fallback model unary (bypasses SSE streaming parse glitches)
+        // Attempt 3: Fallback model unary (bypasses SSE streaming parse glitches & mid-word cutoffs)
         try {
             val text = withTimeout(FALLBACK_TIMEOUT_MS) {
                 cleanMarkdown(fallbackModel.generateContent(prompt).text.orEmpty())
             }
             if (text.isNotBlank()) {
-                emit(text)
+                emit(if (isLikelyCompleteProse(text)) text else trimToLastCompleteSentence(text).ifBlank { text })
+            } else if (emittedAny && bestPartial.isNotBlank()) {
+                emit(trimToLastCompleteSentence(bestPartial).ifBlank { bestPartial })
             } else {
                 throw mapAiException(lastError ?: IllegalStateException("Respons AI kosong. Silakan coba lagi."))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (emittedAny && bestPartial.isNotBlank()) {
+                val safePartial = trimToLastCompleteSentence(bestPartial)
+                if (safePartial.isNotBlank()) {
+                    Log.w(TAG, "Unary fallback failed; emitting trimmed complete-sentence partial", e)
+                    emit(safePartial)
+                    return@flow
+                }
+            }
             Log.e(TAG, "Unary fallback failed (${e.javaClass.simpleName}: ${e.message})", e)
             throw mapAiException(e)
         }
@@ -1073,4 +1098,45 @@ class GeminiAcademicRepository {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+
+    companion object {
+        /**
+         * Memeriksa apakah teks draf AI berakhir wajar pada tanda baca kalimat/blok catatan kaki,
+         * bukan terpotong di tengah kata seperti "Bahan pust".
+         */
+        fun isLikelyCompleteProse(text: String): Boolean {
+            val trimmed = text.trim()
+            if (trimmed.length < 40) return false
+            val lastChar = trimmed.last()
+            if (lastChar in charArrayOf('.', '!', '?', ')', ']', '"', '”', '’', ':')) {
+                return true
+            }
+            // Allow Kata Pengantar closing signature lines (e.g., "NIM 20230101045" or author name after Bondowoso date)
+            val tailLines = trimmed.lines().map { it.trim() }.filter { it.isNotBlank() }.takeLast(4)
+            if (tailLines.any { it.startsWith("NIM", ignoreCase = true) || it.contains("Bondowoso,", ignoreCase = true) }) {
+                return true
+            }
+            return false
+        }
+
+        /**
+         * Memangkas potongan teks yang berakhir di tengah kata/kalimat kembali ke batas kalimat
+         * lengkap terakhir (., !, ?) agar naskah tidak pernah berakhir menggantung.
+         */
+        fun trimToLastCompleteSentence(text: String): String {
+            val trimmed = text.trim()
+            if (trimmed.isBlank()) return ""
+            if (isLikelyCompleteProse(trimmed)) return trimmed
+            val lastBoundary = maxOf(
+                trimmed.lastIndexOf('.'),
+                trimmed.lastIndexOf('!'),
+                trimmed.lastIndexOf('?')
+            )
+            return if (lastBoundary >= 25) {
+                trimmed.substring(0, lastBoundary + 1).trim()
+            } else {
+                ""
+            }
+        }
+    }
 }

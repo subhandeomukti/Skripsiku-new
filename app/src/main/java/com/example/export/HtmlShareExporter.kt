@@ -306,7 +306,7 @@ object HtmlShareExporter {
                 if (list.isEmpty()) return
                 appendLine("""<h2 class="chap">$title</h2>""")
                 list.forEach { sec ->
-                    val titleClean = sec.sectionTitle.trimEnd('.')
+                    val titleClean = MakalahStructureHelper.cleanSubheadingForDisplay(sec.sectionTitle)
                     appendLine(renderSubheadingHtml(titleClean))
                     val stripped = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
                     val rawBlocks = AcademicTextFormatter.parseBlocks(stripped)

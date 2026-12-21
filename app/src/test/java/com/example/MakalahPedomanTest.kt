@@ -490,4 +490,116 @@ class MakalahPedomanTest {
         // When maintenance is inactive:
         assertFalse("Nobody blocked when maintenance is false", isBlockedByMaintenance(false, studentEmail))
     }
+
+    @Test
+    fun testMultiLineChapterAndTruncatedSubheadingStripping() {
+        val sec21Title = "2.1 Bagaimana implementasi prinsip-prinsip ekonomi syariah dalam memberikan akses pembiayaan yang inklusif guna mengatasi kendala permodalan"
+        val sec21Raw = """
+            BAB II PEMBAHASAN
+
+            2.1 Bagaimana implementasi prinsip-prinsip ekonomi syariah dalam memberikan akses pembiayaan yang inklusif guna mengatasi kendala permodalan
+
+            Usaha Mikro, Kecil, dan Menengah (UMKM) memegang posisi yang sangat strategis.
+        """.trimIndent()
+        assertEquals(
+            "Usaha Mikro, Kecil, dan Menengah (UMKM) memegang posisi yang sangat strategis.",
+            IazMakalahHelper.stripLeadingDuplicateTitle(sec21Title, sec21Raw)
+        )
+
+        // Truncated heading in doc vs longer repeated heading inside body (Screenshot 2.2)
+        val sec22Title = "2.2 Sejauh mana peran lembaga keuangan syariah dalam mengintegrasikan instrumen keuangan sosial Islam untuk memperkuat kapasitas usaha dan daya"
+        val sec22Raw = """
+            BAB II PEMBAHASAN
+
+            Sejauh mana peran lembaga keuangan syariah dalam mengintegrasikan instrumen keuangan sosial Islam untuk memperkuat kapasitas usaha dan daya saing UMKM lokal
+
+            Keberadaan lembaga keuangan syariah memiliki orientasi sosial.
+        """.trimIndent()
+        assertEquals(
+            "Keberadaan lembaga keuangan syariah memiliki orientasi sosial.",
+            IazMakalahHelper.stripLeadingDuplicateTitle(sec22Title, sec22Raw)
+        )
+    }
+
+    @Test
+    fun testCleanSubheadingRemovesQuestionWordsAndDanglingConnectors() {
+        val cleaned21 = MakalahStructureHelper.cleanSubheadingForDisplay(
+            "2.1 Bagaimana implementasi prinsip-prinsip ekonomi syariah dalam memberikan akses pembiayaan"
+        )
+        assertTrue(cleaned21.startsWith("2.1 Implementasi"))
+        assertFalse(cleaned21.contains("Bagaimana", ignoreCase = true))
+
+        val cleaned22 = MakalahStructureHelper.cleanSubheadingForDisplay(
+            "2.2 Sejauh mana peran lembaga keuangan syariah dalam memperkuat kapasitas usaha dan"
+        )
+        assertTrue(cleaned22.startsWith("2.2 Peran"))
+        assertFalse(cleaned22.contains("Sejauh mana", ignoreCase = true))
+        assertFalse(cleaned22.endsWith(" dan"))
+
+        val cleaned23 = MakalahStructureHelper.cleanSubheadingForDisplay(
+            "2.3 Apa saja hambatan utama yang dihadapi dalam penerapan sistem ekonomi syariah serta bagaimana strategi solutif"
+        )
+        assertTrue(cleaned23.startsWith("2.3 Hambatan"))
+        assertFalse(cleaned23.contains("Apa saja", ignoreCase = true))
+        assertFalse(cleaned23.contains("bagaimana", ignoreCase = true))
+    }
+
+    @Test
+    fun testCitationIncludesVerifiedPageNumbersOnly() {
+        val refWithPages = ReferenceItem(
+            id = "p1",
+            title = "Penguatan UMKM Syariah",
+            authors = "Anwar, Budi & Siti Rahma",
+            year = "2023",
+            journalName = "Jurnal Keuangan Syariah",
+            pages = "12-25"
+        )
+        assertEquals(
+            "(Anwar & Rahma, 2023, hlm. 12-25)",
+            CitationFormatter.formatInTextOrFootnote(refWithPages, CitationStyle.APA7, CitationMode.IN_TEXT, 1)
+        )
+        assertEquals(
+            "[1, hlm. 12-25]",
+            CitationFormatter.formatInTextOrFootnote(refWithPages, CitationStyle.IEEE, CitationMode.IN_TEXT, 1)
+        )
+
+        val refFromNote = ReferenceItem(
+            id = "p2",
+            title = "Literasi Keuangan",
+            authors = "Zakaria, Ahmad",
+            year = "2024",
+            journalName = "Jurnal Ekonomi",
+            quotePageNote = "Halaman sumber: 45-58"
+        )
+        assertEquals(
+            "(Zakaria, 2024, hlm. 45-58)",
+            CitationFormatter.formatInTextOrFootnote(refFromNote, CitationStyle.APA7, CitationMode.IN_TEXT, 2)
+        )
+
+        val refNoPages = ReferenceItem(
+            id = "p3",
+            title = "Tanpa Metadata Halaman",
+            authors = "Hartono, Dwi",
+            year = "2022",
+            journalName = "Jurnal Umum",
+            quotePageNote = "Halaman belum tersedia pada metadata sumber"
+        )
+        assertEquals(
+            "(Hartono, 2022)",
+            CitationFormatter.formatInTextOrFootnote(refNoPages, CitationStyle.APA7, CitationMode.IN_TEXT, 3)
+        )
+    }
+
+    @Test
+    fun testCompletenessGuardRejectsMidWordCutoff() {
+        val truncated = "Analisis data dilaksanakan secara sistematis untuk memahami kontribusi ekonomi syariah pada sektor UMKM.\nBahan pust"
+        assertFalse(com.example.data.ai.GeminiAcademicRepository.isLikelyCompleteProse(truncated))
+        assertEquals(
+            "Analisis data dilaksanakan secara sistematis untuk memahami kontribusi ekonomi syariah pada sektor UMKM.",
+            com.example.data.ai.GeminiAcademicRepository.trimToLastCompleteSentence(truncated)
+        )
+
+        val complete = "Penelitian ini menggunakan pendekatan kualitatif dengan metode studi kepustakaan berdasarkan literatur terverifikasi (Anwar, 2023, hlm. 12-25)."
+        assertTrue(com.example.data.ai.GeminiAcademicRepository.isLikelyCompleteProse(complete))
+    }
 }
