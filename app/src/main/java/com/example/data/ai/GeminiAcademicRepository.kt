@@ -12,6 +12,7 @@ import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseStoppedException
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
@@ -150,6 +151,11 @@ class GeminiAcademicRepository {
         }
         if (e is RequestTimeoutException || e is TimeoutCancellationException) {
             return IllegalStateException("Waktu permintaan AI habis karena server sedang padat. Silakan coba lagi.")
+        }
+        if (e is ResponseStoppedException || "max_tokens" in lower || "max tokens" in lower) {
+            return IllegalStateException(
+                "Hasil teks AI melebihi batas panjang satu respons. Coba ringkas instruksi atau proses bagian yang lebih kecil."
+            )
         }
         if ("overload" in lower || "high demand" in lower || "unavailable" in lower || "503" in lower || "504" in lower) {
             return IllegalStateException("Server AI sedang padat/overload setelah beberapa kali percobaan otomatis. Tunggu beberapa detik lalu coba lagi.")

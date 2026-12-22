@@ -18,6 +18,7 @@ import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.GroundingMetadata
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseStoppedException
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.Tool
@@ -239,7 +240,7 @@ class SkripsiAiAssistantRepository(
                 )
             },
             generationConfig = generationConfig {
-                maxOutputTokens = 8192
+                maxOutputTokens = 16384
                 temperature = 0.2f
                 responseMimeType = "application/json"
                 thinkingConfig = thinkingConfig {
@@ -260,13 +261,22 @@ class SkripsiAiAssistantRepository(
         createTemplateCopyModel("gemini-3.8-flash", ThinkingLevel.LOW)
     }
 
+    private fun isMaxTokensFailure(e: Exception): Boolean {
+        if (e is ResponseStoppedException) {
+            val combined = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}".lowercase()
+            return "max_tokens" in combined || "max tokens" in combined || "length" in combined || combined.isBlank()
+        }
+        val msg = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}".lowercase()
+        return "max_tokens" in msg || "max tokens" in msg || ("content generation stopped" in msg && "max" in msg)
+    }
+
     private fun isAppCheckFailure(e: Exception): Boolean {
         val combined = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}"
         return combined.contains("app check", ignoreCase = true)
     }
 
     private fun isTransientFailure(e: Exception): Boolean {
-        if (isAppCheckFailure(e)) return false
+        if (isAppCheckFailure(e) || isMaxTokensFailure(e)) return false
         if (e is RequestTimeoutException || e is QuotaExceededException || e is UnknownException || e is IOException) {
             return true
         }
@@ -284,6 +294,11 @@ class SkripsiAiAssistantRepository(
                 "Token App Check perangkat belum terdaftar. Buka Menu Admin > Diagnostik Sistem untuk menyalin Debug Token."
             )
         }
+        if (isMaxTokensFailure(e)) {
+            return IllegalStateException(
+                "Hasil pemetaan artikel terlalu panjang untuk satu respons AI (batas token tercapai). Sistem sudah mencoba membagi proses otomatis; coba unggah dokumen yang lebih ringkas atau tempelkan teks per bagian."
+            )
+        }
         val msg = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}".lowercase()
         return when {
             e is QuotaExceededException || "rate limit" in msg || "429" in msg || "quota" in msg ->
@@ -296,16 +311,31 @@ class SkripsiAiAssistantRepository(
         }
     }
 
-    private suspend fun runTemplateStreamWithFailover(requestContent: Content): String {
-        val attempts = listOf(
-            Triple(templateCopyPrimaryModel, 32_000L, 0L),
-            Triple(templateCopyFallbackModel, 36_000L, 1_100L),
-            Triple(templateCopyTertiaryModel, 36_000L, 2_000L),
-            Triple(templateCopyFallbackModel, 40_000L, 2_800L)
-        )
+    private suspend fun runTemplateStreamWithFailover(
+        requestContent: Content,
+        preferMinimalThinking: Boolean = false
+    ): String {
+        val attempts = if (preferMinimalThinking) {
+            listOf(
+                Triple(templateCopyFallbackModel, 60_000L, 0L),
+                Triple(templateCopyTertiaryModel, 60_000L, 1_200L),
+                Triple(templateCopyFallbackModel, 60_000L, 2_200L)
+            )
+        } else {
+            listOf(
+                Triple(templateCopyPrimaryModel, 55_000L, 0L),
+                Triple(templateCopyFallbackModel, 60_000L, 1_000L),
+                Triple(templateCopyTertiaryModel, 60_000L, 1_800L),
+                Triple(templateCopyFallbackModel, 60_000L, 2_500L)
+            )
+        }
         var lastError: Exception? = null
+        var sawMaxTokens = false
         for ((idx, attempt) in attempts.withIndex()) {
             val (model, timeoutMs, backoffMs) = attempt
+            if (sawMaxTokens && model !== templateCopyFallbackModel) {
+                continue
+            }
             if (backoffMs > 0L) {
                 currentCoroutineContext().ensureActive()
                 delay(backoffMs)
@@ -328,6 +358,17 @@ class SkripsiAiAssistantRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (isMaxTokensFailure(e)) {
+                    Log.w(AI_CHAT_TAG, "Template copy attempt ${idx + 1} hit MAX_TOKENS (${e.message})", e)
+                    lastError = e
+                    // If primary/tertiary spent thinking tokens, retry once on flash-lite (MINIMAL thinking)
+                    if (!sawMaxTokens && model !== templateCopyFallbackModel) {
+                        sawMaxTokens = true
+                        continue
+                    }
+                    // Fallback itself hit MAX_TOKENS -> propagate raw so caller can split/compact
+                    throw e
+                }
                 if (!isTransientFailure(e)) {
                     throw mapException(e)
                 }
@@ -335,7 +376,7 @@ class SkripsiAiAssistantRepository(
                 lastError = e
             }
         }
-        throw mapException(lastError ?: IllegalStateException("Layanan AI sedang sibuk."))
+        throw lastError ?: IllegalStateException("Layanan AI sedang sibuk.")
     }
 
     private fun extractGroundingPayload(
@@ -881,9 +922,19 @@ class SkripsiAiAssistantRepository(
             }
         }.trim()
 
-        val promptText = buildString {
-            appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur template target.")
-            appendLine()
+        fun buildRequestContent(promptText: String): Content = content("user") {
+            val tplBytes = templateBundle?.rawBytes
+            if (templateBundle?.mimeType == "application/pdf" && tplBytes != null && tplBytes.isNotEmpty()) {
+                inlineData(tplBytes, "application/pdf")
+            }
+            val artBytes = articleBundle?.rawBytes
+            if (articleBundle?.mimeType == "application/pdf" && artBytes != null && artBytes.isNotEmpty()) {
+                inlineData(artBytes, "application/pdf")
+            }
+            text(promptText)
+        }
+
+        fun buildBaseContextHeader(): String = buildString {
             appendLine("[TEMPLATE TARGET]")
             if (templateBundle != null) {
                 appendLine("Nama file template: ${templateBundle.displayName}")
@@ -920,25 +971,161 @@ class SkripsiAiAssistantRepository(
                 appendLine("Pastikan gaya bahasa, nada penulisan (mis. bahasa pelaporan/laporan resmi/EYD V), serta penataan bab benar-benar mengikuti perintah di atas tanpa mengarang data baru.")
                 appendLine("[/PERINTAH PENGGUNA YANG HARUS DIIKUTI]")
             }
-            if (isLaporanTarget) {
+        }
+
+        val baseContext = buildBaseContextHeader()
+
+        fun buildLaporanPart1Prompt(compact: Boolean): String = buildString {
+            appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur Template Laporan Penelitian (Tahap 1 dari 2).")
+            appendLine()
+            appendLine(baseContext)
+            appendLine()
+            appendLine("[ATURAN TAHAP 1 — METADATA, AWAL, BAB I, BAB II, BAB III]")
+            appendLine("1. JANGAN membuat bagian/section berjudul 'COVER', 'COVER TIM PENELITI', 'HALAMAN PENGESAHAN', 'DAFTAR ISI', atau 'DAFTAR PUSTAKA'.")
+            appendLine("2. JANGAN sertakan BAB IV, BAB V, BAB VI, LAMPIRAN, atau array 'references' pada tahap ini (akan diambil pada Tahap 2).")
+            appendLine("3. Ekstrak metadata asli artikel: authorName (hanya nama Ketua Peneliti + gelar tanpa nama kampus), authorIdNumber (NIDN/NIM jika ada), coAuthors (format 'Nama Anggota (Kampus jika ada) | NIDN/NIM atau - | Anggota', dipisah titik koma jika >1), campusName, studyProgram, year, lecturerName (jika ada Ketua LP2M), researchDuration, researchCost. Jika tidak ada, isi \"\".")
+            appendLine("4. Gunakan HANYA 'chapterGroup' persis berikut (urutan harus rapi):")
+            appendLine("   - \"AWAL\":")
+            appendLine("     * \"Kata Pengantar\" (formal & menyebut judul penelitian; JANGAN tulis tanggal/tanda tangan di akhir)")
+            appendLine("     * \"Abstrak & Abstract\" (Abstrak Bahasa Indonesia + Kata Kunci, lalu Abstract Bahasa Inggris + Keywords)")
+            appendLine("   - \"BAB I PENDAHULUAN\": \"A. Latar Belakang\", \"B. Rumusan Masalah\", \"C. Tujuan Penelitian\", \"D. Kajian Terdahulu\" (jika ada penelitian terdahulu, sajikan pengantar + tabel Markdown 'Tabel 1.1 Kajian Terdahulu' | No | Penulis, Tahun, Judul | Hasil Penelitian | Persamaan | Perbedaan | + 'Sumber: data diolah oleh peneliti, <tahun>.')")
+            appendLine("   - \"BAB II KAJIAN PUSTAKA\": \"A. Konsep <Topik Utama 1>\", \"B. Konsep <Topik Utama 2>\", \"C. <Topik> dalam Perspektif <Teori/Hukum A>\", \"D. <Topik> dalam Perspektif <Teori/Hukum B>\", \"E. Kerangka Berfikir Penelitian\"")
+            appendLine("   - \"BAB III METODOLOGI PENELITIAN\": \"A. Pendekatan dan Jenis Penelitian\", \"B. Kehadiran Peneliti\", \"C. Jenis dan Sumber Data\", \"D. Teknik Pengumpulan Data\", \"E. Teknik Analisis Data\", \"F. Rencana Pembahasan\", \"G. Pengecekan Keabsahan Data\"")
+            appendLine("5. Gunakan bahasa pelaporan penelitian baku sesuai EYD V tanpa mengarang fakta, angka, atau sitasi.")
+            if (compact) {
+                appendLine("6. MODE RINGKAS: tulis setiap subbab secara padat dan efektif (1–2 paragraf inti per subbab, maks ~120 kata per paragraf) sambil tetap menjaga seluruh fakta, angka, dan sitasi utama dari sumber.")
+            }
+            appendLine("[/ATURAN TAHAP 1]")
+            appendLine()
+            appendLine("Kembalikan HANYA objek JSON valid dengan skema berikut:")
+            appendLine(
+                """
+                {
+                  "docTitle": "Judul artikel sesuai sumber tanpa kata LAPORAN PENELITIAN",
+                  "docType": "SKRIPSI",
+                  "authorName": "",
+                  "authorIdNumber": "",
+                  "coAuthors": "",
+                  "authorEmail": "",
+                  "lecturerName": "",
+                  "faculty": "",
+                  "studyProgram": "",
+                  "campusName": "",
+                  "year": "",
+                  "researchDuration": "",
+                  "researchCost": "",
+                  "templateSummary": "Ringkasan singkat struktur template yang diikuti (1 kalimat)",
+                  "notes": "Catatan singkat bagian yang perlu dilengkapi pengguna (bila ada)",
+                  "sections": [
+                    {
+                      "chapterGroup": "AWAL atau BAB I PENDAHULUAN atau BAB II KAJIAN PUSTAKA atau BAB III METODOLOGI PENELITIAN",
+                      "sectionTitle": "Nama subbab sesuai template",
+                      "content": "Isi subbab yang sudah dirapikan"
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+
+        fun buildLaporanPart2Prompt(includeReferences: Boolean, compact: Boolean): String = buildString {
+            appendLine(
+                if (includeReferences) {
+                    "Lanjutkan pemetaan artikel pengguna ke Template Laporan Penelitian (Tahap 2 dari 2: BAB IV–VI, LAMPIRAN, dan Daftar Pustaka)."
+                } else {
+                    "Lanjutkan pemetaan artikel pengguna ke Template Laporan Penelitian (Bagian BAB IV–VI dan LAMPIRAN saja, tanpa references)."
+                }
+            )
+            appendLine()
+            appendLine(baseContext)
+            appendLine()
+            appendLine("[ATURAN TAHAP 2 — BAB IV, BAB V, BAB VI, LAMPIRAN]")
+            appendLine("1. JANGAN sertakan metadata cover, AWAL, BAB I, BAB II, BAB III, atau section berjudul 'DAFTAR PUSTAKA'.")
+            appendLine("2. Gunakan HANYA 'chapterGroup' persis berikut (urutan harus rapi):")
+            appendLine("   - \"BAB IV HASIL DAN PEMBAHASAN\": \"A. Dampak dan Kondisi Aktual Masalah Penelitian\", \"B. Hasil Penelitian\" (temuan empiris/data artikel dipetakan rapi dengan penomoran 1., 2., 3., ... atau tabel Markdown)")
+            appendLine("   - \"BAB V PEMBAHASAN\": \"A. Pengertian <Topik Utama>\", \"B. Dampak <Topik> terhadap <Objek Penelitian>\", \"C. Perspektif <Teori/Hukum A>\", \"D. Perspektif <Teori/Hukum B>\", \"E. Problematika dan Tantangan\", \"F. Upaya Solusi dan Perlindungan\"")
+            appendLine("   - \"BAB VI PENUTUP\": \"A. Kesimpulan\", \"B. Saran\"")
+            appendLine("   - \"LAMPIRAN\": \"Lampiran 1 Dokumentasi Penelitian\" (isi \"\" jika artikel tidak punya foto/lampiran)")
+            appendLine("3. Gunakan bahasa pelaporan penelitian baku sesuai EYD V tanpa mengarang fakta, angka, atau sitasi.")
+            if (includeReferences) {
+                appendLine("4. Ekstrak seluruh pustaka/daftar referensi dari artikel sumber ke array 'references'. Jangan duplikasi Daftar Pustaka ke dalam BAB VI.")
+            } else {
+                appendLine("4. Kembalikan \"references\": [] pada panggilan ini.")
+            }
+            if (compact) {
+                appendLine("5. MODE RINGKAS: tulis setiap subbab secara padat dan efektif (1–2 paragraf inti per subbab, maks ~120 kata per paragraf) sambil menjaga seluruh fakta, angka, dan sitasi utama.")
+            }
+            appendLine("[/ATURAN TAHAP 2]")
+            appendLine()
+            appendLine("Kembalikan HANYA objek JSON valid dengan skema berikut:")
+            appendLine(
+                """
+                {
+                  "sections": [
+                    {
+                      "chapterGroup": "BAB IV HASIL DAN PEMBAHASAN atau BAB V PEMBAHASAN atau BAB VI PENUTUP atau LAMPIRAN",
+                      "sectionTitle": "Nama subbab sesuai template",
+                      "content": "Isi subbab yang sudah dirapikan"
+                    }
+                  ],
+                  "references": [
+                    {
+                      "authors": "Nama penulis",
+                      "year": "Tahun",
+                      "title": "Judul buku/artikel",
+                      "journalName": "Nama jurnal / penerbit",
+                      "volume": "",
+                      "issue": "",
+                      "pages": "",
+                      "publisherCity": "",
+                      "doi": "",
+                      "rawCitation": "Sitasi lengkap APA 7"
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+
+        fun buildLaporanReferencesOnlyPrompt(): String = buildString {
+            appendLine("Ekstrak seluruh daftar pustaka / referensi dari artikel sumber berikut ke format JSON.")
+            appendLine()
+            appendLine(baseContext)
+            appendLine()
+            appendLine("ATURAN:")
+            appendLine("1. Ekstrak hanya referensi yang benar-benar ada di artikel sumber (jangan mengarang referensi/DOI baru).")
+            appendLine("2. Kembalikan HANYA objek JSON valid berisi array 'references'.")
+            appendLine(
+                """
+                {
+                  "references": [
+                    {
+                      "authors": "Nama penulis",
+                      "year": "Tahun",
+                      "title": "Judul",
+                      "journalName": "Jurnal / penerbit",
+                      "volume": "",
+                      "issue": "",
+                      "pages": "",
+                      "publisherCity": "",
+                      "doi": "",
+                      "rawCitation": "Sitasi lengkap APA 7"
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        }
+
+        fun buildGenericPrompt(compact: Boolean): String = buildString {
+            appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur template target.")
+            appendLine()
+            appendLine(baseContext)
+            if (compact) {
                 appendLine()
-                appendLine("[ATURAN KHUSUS TEMPLATE LAPORAN PENELITIAN (WAJIB DIPATUHI)]")
-                appendLine("1. JANGAN membuat bagian/section berjudul 'COVER', 'COVER TIM PENELITI', 'HALAMAN PENGESAHAN', 'DAFTAR ISI', atau 'DAFTAR PUSTAKA' di dalam array 'sections'! Sampul Tim Peneliti, Halaman Pengesahan (13 baris + tanda tangan), Daftar Isi (Romawi & Arab), dan Daftar Pustaka APA 7 dirender OTOMATIS oleh sistem aplikasi dari field metadata JSON dan array 'references'.")
-                appendLine("2. Ekstrak metadata asli artikel ke field JSON: authorName (hanya nama Ketua Peneliti + gelar tanpa nama kampus), authorIdNumber (NIDN/NIM jika ada), coAuthors (format 'Nama Anggota (Kampus jika ada) | NIDN/NIM atau - | Anggota', dipisah titik koma jika >1), campusName (nama institusi ketua peneliti), studyProgram, year, lecturerName (jika ada Ketua LP2M), researchDuration, researchCost. Jika tidak ada di artikel, isi string kosong \"\".")
-                appendLine("3. Gunakan HANYA 'chapterGroup' persis berikut pada 'sections' (urutan harus rapi):")
-                appendLine("   - \"AWAL\":")
-                appendLine("     * \"Kata Pengantar\" (isi kalimat kata pengantar laporan penelitian yang formal & menyebut judul penelitian; JANGAN tulis tanggal/tanda tangan di akhir)")
-                appendLine("     * \"Abstrak & Abstract\" (format persis:\n       Abstrak:\n       [Nama Belakang, Nama Depan], [Tahun], [Judul Penelitian]\n       <1 paragraf ringkasan 150-250 kata>\n       Kata Kunci: k1, k2, k3, k4\n\n       Abstract:\n       [Last Name, First Name], [Year], [English Title]\n       <1 paragraf terjemahan bahasa Inggris>\n       Keywords: k1, k2, k3, k4)")
-                appendLine("   - \"BAB I PENDAHULUAN\": \"A. Latar Belakang\", \"B. Rumusan Masalah\", \"C. Tujuan Penelitian\", \"D. Kajian Terdahulu\" (jika artikel memuat kajian/penelitian terdahulu, sajikan pengantar + tabel Markdown 'Tabel 1.1 Kajian Terdahulu' dengan kolom | No | Penulis, Tahun, Judul | Hasil Penelitian | Persamaan | Perbedaan | + baris 'Sumber: data diolah oleh peneliti, <tahun>.')")
-                appendLine("   - \"BAB II KAJIAN PUSTAKA\": \"A. Konsep <Topik Utama 1>\", \"B. Konsep <Topik Utama 2>\", \"C. <Topik> dalam Perspektif <Teori/Hukum A>\", \"D. <Topik> dalam Perspektif <Teori/Hukum B>\", \"E. Kerangka Berfikir Penelitian\" (jika cocok sertakan 'Gambar 1. Bagan Kerangka Berfikir Penelitian' + '(Ilustrasi Konseptual: ... -> ... -> ...)' + 'Sumber: data diolah oleh peneliti, <tahun>.')")
-                appendLine("   - \"BAB III METODOLOGI PENELITIAN\": \"A. Pendekatan dan Jenis Penelitian\", \"B. Kehadiran Peneliti\", \"C. Jenis dan Sumber Data\", \"D. Teknik Pengumpulan Data\", \"E. Teknik Analisis Data\", \"F. Rencana Pembahasan\", \"G. Pengecekan Keabsahan Data\"")
-                appendLine("   - \"BAB IV HASIL DAN PEMBAHASAN\": \"A. Dampak dan Kondisi Aktual Masalah Penelitian\", \"B. Hasil Penelitian\" (seluruh temuan empiris/data artikel dipetakan rapi dengan penomoran 1., 2., 3., ... atau tabel Markdown)")
-                appendLine("   - \"BAB V PEMBAHASAN\": \"A. Pengertian <Topik Utama>\", \"B. Dampak <Topik> terhadap <Objek Penelitian>\", \"C. Perspektif <Teori/Hukum A>\", \"D. Perspektif <Teori/Hukum B>\", \"E. Problematika dan Tantangan\", \"F. Upaya Solusi dan Perlindungan\"")
-                appendLine("   - \"BAB VI PENUTUP\": \"A. Kesimpulan\", \"B. Saran\"")
-                appendLine("   - \"LAMPIRAN\": \"Lampiran 1 Dokumentasi Penelitian\" (isi \"\" jika artikel tidak punya foto/lampiran)")
-                appendLine("4. Gunakan gaya bahasa PELAPORAN PENELITIAN yang baku, objektif, dan sistematis sesuai EYD V tanpa mengarang angka/temuan/sitasi yang tidak ada pada artikel asli.")
-                appendLine("5. Ekstrak seluruh pustaka/daftar referensi dari artikel sumber ke array 'references'. Jangan buang atau duplikasi Daftar Pustaka ke dalam BAB VI.")
-                appendLine("[/ATURAN KHUSUS TEMPLATE LAPORAN PENELITIAN]")
+                appendLine("[MODE RINGKAS]")
+                appendLine("Tulis setiap bagian template secara padat dan efektif (1–2 paragraf inti per bagian, maks ~120 kata per paragraf) sambil tetap mempertahankan semua judul bagian, fakta utama, angka, dan daftar pustaka dari artikel sumber.")
+                appendLine("[/MODE RINGKAS]")
             }
             appendLine()
             appendLine("Kembalikan JSON dengan skema persis berikut:")
@@ -946,7 +1133,7 @@ class SkripsiAiAssistantRepository(
                 """
                 {
                   "docTitle": "Judul artikel sesuai sumber pengguna tanpa kata LAPORAN PENELITIAN",
-                  "docType": "${if (isLaporanTarget) "SKRIPSI" else "MAKALAH atau JURNAL atau SKRIPSI"}",
+                  "docType": "MAKALAH atau JURNAL atau SKRIPSI",
                   "authorName": "Nama Ketua Peneliti / Penulis pertama + gelar (jika tercantum)",
                   "authorIdNumber": "NIDN/NIM/NPM ketua peneliti (jika tercantum, jika tidak kosongkan)",
                   "coAuthors": "Daftar anggota peneliti format: Nama Anggota (Institusi jika ada) | NIDN/NIM atau - | Anggota",
@@ -962,7 +1149,7 @@ class SkripsiAiAssistantRepository(
                   "notes": "Catatan singkat bagian yang perlu dilengkapi pengguna (bila ada)",
                   "sections": [
                     {
-                      "chapterGroup": "AWAL atau BAB I PENDAHULUAN .. BAB VI PENUTUP atau LAMPIRAN",
+                      "chapterGroup": "Nama bab/kelompok bagian sesuai template",
                       "sectionTitle": "Nama subbab sesuai template",
                       "content": "Teks artikel yang sudah dirapikan ke bagian ini (gunakan baris kosong antar paragraf, jaga semua fakta & sitasi asli)."
                     }
@@ -986,28 +1173,28 @@ class SkripsiAiAssistantRepository(
             )
         }
 
-        val requestContent = content("user") {
-            val tplBytes = templateBundle?.rawBytes
-            if (templateBundle?.mimeType == "application/pdf" && tplBytes != null && tplBytes.isNotEmpty()) {
-                inlineData(tplBytes, "application/pdf")
-            }
-            val artBytes = articleBundle?.rawBytes
-            if (articleBundle?.mimeType == "application/pdf" && artBytes != null && artBytes.isNotEmpty()) {
-                inlineData(artBytes, "application/pdf")
-            }
-            text(promptText)
-        }
-
-        return try {
-            val rawText = runTemplateStreamWithFailover(requestContent)
-            val cleanedJson = rawText
+        fun extractJsonObject(raw: String): JSONObject {
+            val cleaned = raw.trim()
                 .removePrefix("```json")
                 .removePrefix("```")
                 .removeSuffix("```")
                 .trim()
-            val obj = JSONObject(cleanedJson)
+            return try {
+                JSONObject(cleaned)
+            } catch (e: Exception) {
+                val start = cleaned.indexOf('{')
+                val end = cleaned.lastIndexOf('}')
+                if (start >= 0 && end > start) {
+                    JSONObject(cleaned.substring(start, end + 1))
+                } else {
+                    throw e
+                }
+            }
+        }
+
+        fun parseSections(obj: JSONObject): List<TemplateMappedSection> {
             val arr = obj.optJSONArray("sections") ?: JSONArray()
-            val rawSections = buildList {
+            return buildList {
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
                     val title = item.optString("sectionTitle").trim()
@@ -1024,12 +1211,11 @@ class SkripsiAiAssistantRepository(
                     }
                 }
             }
-            if (rawSections.isEmpty()) {
-                throw IllegalStateException("AI tidak menghasilkan bagian terstruktur. Coba periksa isi file template/artikel dan ulangi.")
-            }
+        }
 
+        fun parseReferences(obj: JSONObject): List<TemplateExtractedReference> {
             val refsArr = obj.optJSONArray("references") ?: JSONArray()
-            val rawRefs = buildList {
+            return buildList {
                 for (i in 0 until refsArr.length()) {
                     val r = refsArr.optJSONObject(i) ?: continue
                     val title = r.optString("title").trim()
@@ -1055,6 +1241,128 @@ class SkripsiAiAssistantRepository(
                         )
                     }
                 }
+            }
+        }
+
+        fun mergeSections(
+            part1: List<TemplateMappedSection>,
+            part2: List<TemplateMappedSection>
+        ): List<TemplateMappedSection> {
+            val merged = LinkedHashMap<String, TemplateMappedSection>()
+            (part1 + part2).forEach { sec ->
+                val key = "${sec.chapterGroup.trim().lowercase()}|${sec.sectionTitle.trim().lowercase()}"
+                val existing = merged[key]
+                if (existing == null || (existing.content.isBlank() && sec.content.isNotBlank())) {
+                    merged[key] = sec
+                }
+            }
+            return merged.values.toList()
+        }
+
+        return try {
+            val obj: JSONObject
+            val rawSections: List<TemplateMappedSection>
+            val rawRefs: List<TemplateExtractedReference>
+
+            if (isLaporanTarget) {
+                val part1Json = try {
+                    extractJsonObject(runTemplateStreamWithFailover(buildRequestContent(buildLaporanPart1Prompt(compact = false))))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isMaxTokensFailure(e)) {
+                        Log.w(AI_CHAT_TAG, "Laporan part 1 hit MAX_TOKENS; retrying compact with minimal thinking")
+                        extractJsonObject(
+                            runTemplateStreamWithFailover(
+                                buildRequestContent(buildLaporanPart1Prompt(compact = true)),
+                                preferMinimalThinking = true
+                            )
+                        )
+                    } else {
+                        throw e
+                    }
+                }
+
+                val part2Pair: Pair<List<TemplateMappedSection>, List<TemplateExtractedReference>> = try {
+                    val part2Json = extractJsonObject(
+                        runTemplateStreamWithFailover(
+                            buildRequestContent(buildLaporanPart2Prompt(includeReferences = true, compact = false))
+                        )
+                    )
+                    parseSections(part2Json) to parseReferences(part2Json)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isMaxTokensFailure(e)) {
+                        Log.w(AI_CHAT_TAG, "Laporan part 2 hit MAX_TOKENS; splitting BAB IV-VI and references separately")
+                        val bodyJson = try {
+                            extractJsonObject(
+                                runTemplateStreamWithFailover(
+                                    buildRequestContent(buildLaporanPart2Prompt(includeReferences = false, compact = false)),
+                                    preferMinimalThinking = true
+                                )
+                            )
+                        } catch (inner: CancellationException) {
+                            throw inner
+                        } catch (inner: Exception) {
+                            if (isMaxTokensFailure(inner)) {
+                                extractJsonObject(
+                                    runTemplateStreamWithFailover(
+                                        buildRequestContent(buildLaporanPart2Prompt(includeReferences = false, compact = true)),
+                                        preferMinimalThinking = true
+                                    )
+                                )
+                            } else {
+                                throw inner
+                            }
+                        }
+                        val refs = try {
+                            val refsJson = extractJsonObject(
+                                runTemplateStreamWithFailover(
+                                    buildRequestContent(buildLaporanReferencesOnlyPrompt()),
+                                    preferMinimalThinking = true
+                                )
+                            )
+                            parseReferences(refsJson)
+                        } catch (refsErr: CancellationException) {
+                            throw refsErr
+                        } catch (refsErr: Exception) {
+                            Log.w(AI_CHAT_TAG, "Separate references pass failed; falling back to empty list", refsErr)
+                            emptyList()
+                        }
+                        parseSections(bodyJson) to refs
+                    } else {
+                        throw e
+                    }
+                }
+
+                obj = part1Json
+                rawSections = mergeSections(parseSections(part1Json), part2Pair.first)
+                rawRefs = part2Pair.second.ifEmpty { parseReferences(part1Json) }
+            } else {
+                obj = try {
+                    extractJsonObject(runTemplateStreamWithFailover(buildRequestContent(buildGenericPrompt(compact = false))))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isMaxTokensFailure(e)) {
+                        Log.w(AI_CHAT_TAG, "Generic template mapping hit MAX_TOKENS; retrying compact with minimal thinking")
+                        extractJsonObject(
+                            runTemplateStreamWithFailover(
+                                buildRequestContent(buildGenericPrompt(compact = true)),
+                                preferMinimalThinking = true
+                            )
+                        )
+                    } else {
+                        throw e
+                    }
+                }
+                rawSections = parseSections(obj)
+                rawRefs = parseReferences(obj)
+            }
+
+            if (rawSections.isEmpty()) {
+                throw IllegalStateException("AI tidak menghasilkan bagian terstruktur. Coba periksa isi file template/artikel dan ulangi.")
             }
 
             val rawTitle = obj.optString("docTitle").trim().ifBlank {
