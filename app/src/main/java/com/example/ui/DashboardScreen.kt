@@ -949,35 +949,67 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Secondary row for Dosen: SkripsiKu AI + Template & Report
+                    // Secondary row for Dosen: SkripsiKu AI (Tanya Jawab) + Salin Artikel ke Template
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CompactQuickTile(
                             title = "SkripsiKu AI",
-                            subtitle = "Chat & Riset",
+                            subtitle = if (isAdmin) "Chat & Riset" else "Tanya Jawab",
                             icon = Icons.Rounded.AutoAwesome,
                             onClick = onOpenAiAssistant,
                             modifier = Modifier.weight(1f).testTag("dashboard_skripsiku_ai_card")
                         )
                         CompactQuickTile(
-                            title = "Template & Report",
-                            subtitle = "Perpustakaan",
-                            icon = Icons.Rounded.LibraryBooks,
-                            onClick = onOpenTemplateLibrary,
-                            modifier = Modifier.weight(1f).testTag("dashboard_latest_features_card")
+                            title = if (isAdmin) "Template & Report" else "Salin ke Template",
+                            subtitle = if (isAdmin) "Perpustakaan" else "Artikel ke Format",
+                            icon = if (isAdmin) Icons.Rounded.LibraryBooks else Icons.Rounded.ContentCopy,
+                            onClick = if (isAdmin) onOpenTemplateLibrary else onOpenTemplateCopy,
+                            modifier = Modifier.weight(1f).testTag(if (isAdmin) "dashboard_latest_features_card" else "dashboard_template_copy_card")
                         )
                     }
+                    if (!isAdmin) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = SurfacePureWhite,
+                            border = BorderStroke(1.dp, HairlineBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenTemplateLibrary)
+                                .testTag("dashboard_latest_features_card")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(PillSurfaceNeutral),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Rounded.LibraryBooks, contentDescription = "Template & Report", tint = InkPrimary, modifier = Modifier.size(18.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Template & Report", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                    Text("Perpustakaan format kampus & laporan", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                                }
+                                Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                 } else {
-                    // Versi Mahasiswa (sesuai contoh UI kiri): SkripsiKu AI + Template & Report | Gabung Kelas + PPT Otomatis
+                    // Versi Mahasiswa: Tanya Jawab SkripsiKu AI + Salin Artikel ke Template | Gabung Kelas + PPT dari Salinan
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         BentoActionCard(
                             title = "SkripsiKu\nAI",
-                            subtitle = "Asisten & Riset",
+                            subtitle = if (isAdmin) "Asisten & Riset" else "Tanya Jawab",
                             featuredDark = true,
                             onClick = onOpenAiAssistant,
                             leadingBadge = {
@@ -1002,10 +1034,10 @@ fun DashboardScreen(
                         )
 
                         BentoActionCard(
-                            title = "Template\n& Report",
-                            subtitle = "Format Kampus",
+                            title = "Salin Artikel\nke Template",
+                            subtitle = "Rapikan Naskah",
                             featuredDark = false,
-                            onClick = onOpenTemplateLibrary,
+                            onClick = onOpenTemplateCopy,
                             leadingBadge = {
                                 Box(
                                     modifier = Modifier
@@ -1015,8 +1047,8 @@ fun DashboardScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.LibraryBooks,
-                                        contentDescription = "Perpustakaan Template",
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = "Salin Artikel ke Template",
                                         tint = InkPrimary,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -1024,7 +1056,7 @@ fun DashboardScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("dashboard_latest_features_card")
+                                .testTag("dashboard_template_copy_card")
                         )
                     }
 
@@ -1060,7 +1092,7 @@ fun DashboardScreen(
 
                         BentoActionCard(
                             title = "PPT\nOtomatis",
-                            subtitle = "Slide & Template PPT",
+                            subtitle = "Dari Salinan Anda",
                             featuredDark = false,
                             onClick = onOpenStudentPpt,
                             leadingBadge = {
@@ -1126,7 +1158,7 @@ fun DashboardScreen(
 
                     BentoActionCard(
                         title = "Jurnal\nBaitul Hikmah",
-                        subtitle = "Template IAZ",
+                        subtitle = if (isAdmin) "Template IAZ" else "Salin ke Format",
                         featuredDark = false,
                         onClick = onOpenIazJournal,
                         leadingBadge = {
@@ -1153,58 +1185,64 @@ fun DashboardScreen(
                     )
                 }
 
-                // Compact AI Salin Template Banner Pill
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = SurfacePureWhite,
-                    border = BorderStroke(1.dp, HairlineBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenTemplateCopy)
-                        .testTag("dashboard_template_copy_card")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                // Compact Template & Report Banner Pill (di bawah Fitur Utama untuk Mahasiswa)
+                if (!userRole.isDosenOrAdmin || isAdmin) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfacePureWhite,
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = if (isAdmin) onOpenTemplateCopy else onOpenTemplateLibrary)
+                            .testTag(if (isAdmin) "dashboard_template_copy_card" else "dashboard_latest_features_card")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(PillSurfaceNeutral),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PillSurfaceNeutral),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isAdmin) Icons.Rounded.ContentCopy else Icons.Rounded.LibraryBooks,
+                                    contentDescription = if (isAdmin) "Salin Artikel ke Template" else "Template & Report",
+                                    tint = InkPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isAdmin) "Salin Artikel ke Template AI" else "Template & Report",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isAdmin) {
+                                        "Unggah template & artikel mentah, langsung rapi"
+                                    } else {
+                                        "Perpustakaan format kampus & laporan template"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = "Salin Artikel ke Template",
+                                imageVector = Icons.Rounded.NorthEast,
+                                contentDescription = null,
                                 tint = InkPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Salin Artikel ke Template AI",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Unggah template & artikel mentah, langsung rapi",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Rounded.NorthEast,
-                            contentDescription = null,
-                            tint = InkPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
 

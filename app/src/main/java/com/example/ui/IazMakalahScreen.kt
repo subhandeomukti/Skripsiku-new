@@ -83,6 +83,7 @@ import com.example.ui.theme.TextOnDark
 @Composable
 fun IazMakalahScreen(
     profile: UserProfile?,
+    canUseAiWriter: Boolean = false,
     onGenerateWithAi: (
         metadataDoc: AcademicDocument,
         prompt: String,
@@ -91,6 +92,7 @@ fun IazMakalahScreen(
         reviewFirst: Boolean
     ) -> Unit,
     onCreateManualDraft: (AcademicDocument) -> Unit,
+    onOpenTemplateCopy: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -171,7 +173,11 @@ fun IazMakalahScreen(
                     color = TextOnDark
                 )
                 Text(
-                    text = "Institut KH. Abu Zairi · Terhubung SkripsiKu AI",
+                    text = if (canUseAiWriter) {
+                        "Institut KH. Abu Zairi · Terhubung SkripsiKu AI"
+                    } else {
+                        "Institut KH. Abu Zairi · Template Resmi"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MintGlow
                 )
@@ -341,7 +347,7 @@ fun IazMakalahScreen(
                 }
             }
 
-            // SkripsiKu AI research options
+            // Template & (khusus Founder/Admin) pengaturan SkripsiKu AI
             item {
                 GlassDarkCard {
                     Row(
@@ -352,60 +358,71 @@ fun IazMakalahScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.size(34.dp).clip(CircleShape).background(ObsidianBlack)
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = if (canUseAiWriter) Icons.Rounded.AutoAwesome else Icons.Rounded.EditNote,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Pengaturan SkripsiKu AI",
+                                text = if (canUseAiWriter) "Pengaturan SkripsiKu AI" else "Pengaturan Template Makalah",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = TextOnDark
                             )
                             Text(
-                                text = "Riset jurnal asli > susun otomatis sesuai template wajib IAZ",
+                                text = if (canUseAiWriter) {
+                                    "Riset jurnal asli > susun otomatis sesuai template wajib IAZ"
+                                } else {
+                                    "Pilih gaya sitasi lalu buat draf manual atau salin artikelmu ke template"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMutedOnDark
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AcademicSourceFilter.entries.forEach { src ->
+                    if (canUseAiWriter) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AcademicSourceFilter.entries.forEach { src ->
+                                FilterChip(
+                                    selected = sourceFilter == src,
+                                    onClick = { sourceFilter = src },
+                                    colors = chipColors,
+                                    label = { Text(src.label, maxLines = 1) },
+                                    modifier = Modifier.height(48.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(5, 8, 10, 12).forEach { cnt ->
+                                FilterChip(
+                                    selected = refCount == cnt,
+                                    onClick = { refCount = cnt },
+                                    colors = chipColors,
+                                    label = { Text("$cnt sumber", maxLines = 1) },
+                                    modifier = Modifier.height(48.dp)
+                                )
+                            }
                             FilterChip(
-                                selected = sourceFilter == src,
-                                onClick = { sourceFilter = src },
+                                selected = reviewFirst,
+                                onClick = { reviewFirst = !reviewFirst },
                                 colors = chipColors,
-                                label = { Text(src.label, maxLines = 1) },
+                                label = { Text("Pilih Sumber Dulu", maxLines = 1) },
                                 modifier = Modifier.height(48.dp)
                             )
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(5, 8, 10, 12).forEach { cnt ->
-                            FilterChip(
-                                selected = refCount == cnt,
-                                onClick = { refCount = cnt },
-                                colors = chipColors,
-                                label = { Text("$cnt sumber", maxLines = 1) },
-                                modifier = Modifier.height(48.dp)
-                            )
-                        }
-                        FilterChip(
-                            selected = reviewFirst,
-                            onClick = { reviewFirst = !reviewFirst },
-                            colors = chipColors,
-                            label = { Text("Pilih Sumber Dulu", maxLines = 1) },
-                            modifier = Modifier.height(48.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -434,41 +451,79 @@ fun IazMakalahScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     val isTitleValid = title.trim().length >= 4
-                    Button(
-                        onClick = {
-                            val doc = buildMetadataDoc()
-                            val prompt = "Buatkan makalah berjudul ${doc.title}"
-                            onGenerateWithAi(doc, prompt, sourceFilter, refCount, reviewFirst)
-                        },
-                        enabled = isTitleValid,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF0B6B2E),
-                            contentColor = Color.White,
-                            disabledContainerColor = HairlineBorder,
-                            disabledContentColor = InkSecondary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("iaz_makalah_generate_ai_button")
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text("Buat dengan SkripsiKu AI", fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { onCreateManualDraft(buildMetadataDoc()) },
-                        enabled = isTitleValid,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("iaz_makalah_manual_draft_button")
-                    ) {
-                        Icon(Icons.Rounded.EditNote, contentDescription = null, tint = ObsidianBlack, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text("Buat Draf Kosong di Editor", color = InkPrimary, fontWeight = FontWeight.SemiBold)
+                    if (canUseAiWriter) {
+                        Button(
+                            onClick = {
+                                val doc = buildMetadataDoc()
+                                val prompt = "Buatkan makalah berjudul ${doc.title}"
+                                onGenerateWithAi(doc, prompt, sourceFilter, refCount, reviewFirst)
+                            },
+                            enabled = isTitleValid,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF0B6B2E),
+                                contentColor = Color.White,
+                                disabledContainerColor = HairlineBorder,
+                                disabledContentColor = InkSecondary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("iaz_makalah_generate_ai_button")
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text("Buat dengan SkripsiKu AI", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onCreateManualDraft(buildMetadataDoc()) },
+                            enabled = isTitleValid,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("iaz_makalah_manual_draft_button")
+                        ) {
+                            Icon(Icons.Rounded.EditNote, contentDescription = null, tint = ObsidianBlack, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text("Buat Draf Kosong di Editor", color = InkPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                    } else {
+                        Button(
+                            onClick = { onCreateManualDraft(buildMetadataDoc()) },
+                            enabled = isTitleValid,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ObsidianBlack,
+                                contentColor = Color.White,
+                                disabledContainerColor = HairlineBorder,
+                                disabledContentColor = InkSecondary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("iaz_makalah_manual_draft_button")
+                        ) {
+                            Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text("Buat Draf Kosong di Editor", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onOpenTemplateCopy,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("iaz_makalah_open_template_copy_button")
+                        ) {
+                            Text("Salin Artikel ke Template", color = InkPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Fitur penulisan otomatis dengan SkripsiKu AI dibatasi hanya untuk Founder & Admin. Gunakan Salin Artikel ke Template untuk merapikan naskah milikmu sendiri.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMutedOnDark
+                        )
                     }
                     if (!isTitleValid) {
                         Spacer(Modifier.height(6.dp))

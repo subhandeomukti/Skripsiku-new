@@ -156,6 +156,7 @@ fun SkripsiAiScreen(
     pinnedTemplate: LibraryTemplateItem?,
     activeDoc: AcademicDocument?,
     aiMode: SkripsiAiMode = SkripsiAiMode.CHAT,
+    canUseAutoWriter: Boolean = false,
     onSelectAiMode: (SkripsiAiMode) -> Unit = {},
     isAutoWriterReportOpen: Boolean = false,
     autoWriterContent: @Composable () -> Unit = {},
@@ -459,8 +460,12 @@ fun SkripsiAiScreen(
                             modifier = Modifier.fillMaxWidth().padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            SkripsiAiMode.entries.forEach { mode ->
-                                val selected = aiMode == mode
+                            val availableModes = remember(canUseAutoWriter) {
+                                if (canUseAutoWriter) SkripsiAiMode.entries
+                                else listOf(SkripsiAiMode.CHAT, SkripsiAiMode.TEMPLATE_COPY)
+                            }
+                            availableModes.forEach { mode ->
+                                val selected = aiMode == mode || (!canUseAutoWriter && aiMode == SkripsiAiMode.AUTO_WRITER && mode == SkripsiAiMode.CHAT)
                                 Surface(
                                     color = if (selected) GeminiCanvasWhite else Color.Transparent,
                                     shape = CircleShape,
@@ -510,7 +515,7 @@ fun SkripsiAiScreen(
                     }
                 }
 
-                if (aiMode == SkripsiAiMode.AUTO_WRITER) {
+                if (canUseAutoWriter && aiMode == SkripsiAiMode.AUTO_WRITER) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         autoWriterContent()
                     }

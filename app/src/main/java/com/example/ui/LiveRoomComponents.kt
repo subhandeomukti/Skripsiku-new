@@ -2,10 +2,13 @@ package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1404,16 +1407,36 @@ internal fun LiveDiscussionMessageRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                val roleSuffix = if (isHostOrDosen) " (Dosen)" else if (senderRole.equals("ADMIN", true)) " (Admin)" else ""
-                Text(
-                    text = "$senderName$roleSuffix",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                val isFounderSender = senderName.contains("subhandeomukti@gmail.com", ignoreCase = true) || senderRole.equals("FOUNDER", true)
+                val isAdminSender = !isFounderSender && (senderRole.equals("ADMIN", true) || senderRole.equals("Admin", true))
+                val roleLabel = when {
+                    isFounderSender -> " (Founder)"
+                    isAdminSender -> " (Admin)"
+                    isHostOrDosen -> " (Dosen)"
+                    else -> ""
+                }
+                val textColor = if (isFounderSender) AmberGold else InkPrimary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1f, fill = false)
-                )
+                ) {
+                    if (isFounderSender) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_founder_crown),
+                            contentDescription = "Mahkota Founder",
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = "$senderName$roleLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (timestampLabel.isNotBlank()) {
                     Text(
                         text = "· $timestampLabel",

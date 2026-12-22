@@ -1696,11 +1696,17 @@ private fun AuthenticatedSkripsiApp(
                                     showGuideScreen = false
                                     when (target) {
                                         GuideActionTarget.JOURNAL_IAZ -> {
-                                            openElicitInIazMode = true
-                                            openElicitInIazMakalahMode = false
-                                            viewModel.resetElicitState()
-                                            aiMode = SkripsiAiMode.AUTO_WRITER
-                                            currentTab = TAB_AI
+                                            if (isAdmin) {
+                                                openElicitInIazMode = true
+                                                openElicitInIazMakalahMode = false
+                                                viewModel.resetElicitState()
+                                                aiMode = SkripsiAiMode.AUTO_WRITER
+                                                currentTab = TAB_AI
+                                            } else {
+                                                aiMode = SkripsiAiMode.TEMPLATE_COPY
+                                                currentTab = TAB_AI
+                                                localSnackTrigger = "Gunakan Salin Artikel ke Template untuk menyusun naskah ke format Jurnal."
+                                            }
                                         }
                                         GuideActionTarget.NEW_MAKALAH -> {
                                             setupModeDocType = DocumentType.MAKALAH
@@ -1720,7 +1726,12 @@ private fun AuthenticatedSkripsiApp(
                             val profile = (profileState as? UiState.Success)?.data
                             IazMakalahScreen(
                                 profile = profile,
+                                canUseAiWriter = isAdmin,
                                 onGenerateWithAi = { metaDoc, prompt, filter, count, reviewFirst ->
+                                    if (!isAdmin) {
+                                        localSnackTrigger = "Fitur penulisan otomatis SkripsiKu AI khusus Founder & Admin."
+                                        return@IazMakalahScreen
+                                    }
                                     showIazMakalahScreen = false
                                     openElicitInIazMode = false
                                     openElicitInIazMakalahMode = true
@@ -1744,6 +1755,11 @@ private fun AuthenticatedSkripsiApp(
                                         showIazMakalahScreen = false
                                         currentTab = TAB_EDITOR
                                     }
+                                },
+                                onOpenTemplateCopy = {
+                                    showIazMakalahScreen = false
+                                    aiMode = SkripsiAiMode.TEMPLATE_COPY
+                                    currentTab = TAB_AI
                                 },
                                 onBack = { showIazMakalahScreen = false }
                             )
@@ -2169,11 +2185,23 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenPrayer = { showPrayerScreen = true },
                                     onOpenGuide = { showGuideScreen = true },
                                     onOpenIazJournal = {
-                                        openElicitInIazMode = true
-                                        openElicitInIazMakalahMode = false
-                                        viewModel.resetElicitState()
-                                        aiMode = SkripsiAiMode.AUTO_WRITER
-                                        currentTab = TAB_AI
+                                        if (isAdmin) {
+                                            openElicitInIazMode = true
+                                            openElicitInIazMakalahMode = false
+                                            viewModel.resetElicitState()
+                                            aiMode = SkripsiAiMode.AUTO_WRITER
+                                            currentTab = TAB_AI
+                                        } else {
+                                            val bhTpl = libraryTemplates.firstOrNull {
+                                                it.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID
+                                            }
+                                            if (bhTpl != null) {
+                                                aiViewModel.selectLibraryTemplateForCopy(bhTpl)
+                                            }
+                                            aiMode = SkripsiAiMode.TEMPLATE_COPY
+                                            currentTab = TAB_AI
+                                            localSnackTrigger = "Salin artikelmu sendiri ke format Jurnal Baitul Hikmah di menu ini."
+                                        }
                                     },
                                     onOpenIazMakalah = {
                                         showIazMakalahScreen = true
@@ -2241,16 +2269,32 @@ private fun AuthenticatedSkripsiApp(
                                     draftAiState = draftAiState,
                                     onSelectSection = { viewModel.selectSection(it) },
                                     onSaveSection = { dId, sId, txt, done -> viewModel.saveSection(dId, sId, txt, done) },
-                                    onAssistSection = { d, s, instr -> viewModel.assistActiveSection(d, s, instr) },
-                                    onAutoDraftAll = { d, secs -> viewModel.autoDraftWholeDocument(d, secs) },
+                                    onAssistSection = { d, s, instr ->
+                                        if (isAdmin) {
+                                            viewModel.assistActiveSection(d, s, instr)
+                                        } else {
+                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Founder & Admin."
+                                        }
+                                    },
+                                    onAutoDraftAll = { d, secs ->
+                                        if (isAdmin) {
+                                            viewModel.autoDraftWholeDocument(d, secs)
+                                        } else {
+                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Founder & Admin."
+                                        }
+                                    },
                                     onOpenSettings = { editingSetupDoc = activeDoc },
                                     onOpenExportPreview = { currentTab = TAB_EXPORT },
                                     onGoDashboard = { currentTab = TAB_HOME },
                                     wordUsage = wordUsage,
-                                    isUnlimitedWordQuota = isAdmin
+                                    isUnlimitedWordQuota = isAdmin,
+                                    canUseAiWriter = isAdmin
                                 )
                                 TAB_AI -> {
                                     val profile = (profileState as? UiState.Success)?.data
+                                    val effectiveAiMode = if (!isAdmin && aiMode == SkripsiAiMode.AUTO_WRITER) {
+                                        SkripsiAiMode.CHAT
+                                    } else aiMode
                                     SkripsiAiScreen(
                                         conversations = aiConversations,
                                         activeChatId = aiActiveChatId,
@@ -2260,15 +2304,21 @@ private fun AuthenticatedSkripsiApp(
                                         useWebSearch = aiUseWebSearch,
                                         pinnedTemplate = aiPinnedTemplate,
                                         activeDoc = activeDoc,
-                                        aiMode = aiMode,
+                                        aiMode = effectiveAiMode,
+                                        canUseAutoWriter = isAdmin,
                                         onSelectAiMode = { mode ->
-                                            aiMode = mode
-                                            if (mode == SkripsiAiMode.CHAT) {
-                                                openElicitInIazMode = false
-                                                openElicitInIazMakalahMode = false
+                                            if (!isAdmin && mode == SkripsiAiMode.AUTO_WRITER) {
+                                                aiMode = SkripsiAiMode.CHAT
+                                                localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Founder & Admin."
+                                            } else {
+                                                aiMode = mode
+                                                if (mode == SkripsiAiMode.CHAT) {
+                                                    openElicitInIazMode = false
+                                                    openElicitInIazMakalahMode = false
+                                                }
                                             }
                                         },
-                                        isAutoWriterReportOpen = elicitState.showReportViewer,
+                                        isAutoWriterReportOpen = isAdmin && elicitState.showReportViewer,
                                         autoWriterContent = {
                                             ElicitAutoWriterScreen(
                                                 state = elicitState,
@@ -2282,6 +2332,10 @@ private fun AuthenticatedSkripsiApp(
                                                     else -> profile?.university.orEmpty()
                                                 },
                                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
+                                                    if (!isAdmin) {
+                                                        localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Founder & Admin."
+                                                        return@ElicitAutoWriterScreen
+                                                    }
                                                     viewModel.handleElicitPrompt(
                                                         rawPrompt = prompt,
                                                         fallbackDocType = type,
@@ -2451,11 +2505,18 @@ private fun AuthenticatedSkripsiApp(
                                                 setupModeDocType = DocumentType.SKRIPSI
                                             }
                                             tpl.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID -> {
-                                                openElicitInIazMode = true
-                                                openElicitInIazMakalahMode = false
-                                                viewModel.resetElicitState()
-                                                aiMode = SkripsiAiMode.AUTO_WRITER
-                                                currentTab = TAB_AI
+                                                if (isAdmin) {
+                                                    openElicitInIazMode = true
+                                                    openElicitInIazMakalahMode = false
+                                                    viewModel.resetElicitState()
+                                                    aiMode = SkripsiAiMode.AUTO_WRITER
+                                                    currentTab = TAB_AI
+                                                } else {
+                                                    aiViewModel.selectLibraryTemplateForCopy(tpl)
+                                                    aiMode = SkripsiAiMode.TEMPLATE_COPY
+                                                    currentTab = TAB_AI
+                                                    localSnackTrigger = "Salin artikelmu sendiri ke format Jurnal Baitul Hikmah di menu ini."
+                                                }
                                             }
                                             else -> {
                                                 editingSetupDoc = tpl.toPrefilledDocument()

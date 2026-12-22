@@ -70,7 +70,8 @@ fun EditorScreen(
     onOpenExportPreview: () -> Unit,
     onGoDashboard: () -> Unit,
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
-    isUnlimitedWordQuota: Boolean = false
+    isUnlimitedWordQuota: Boolean = false,
+    canUseAiWriter: Boolean = false
 ) {
     if (activeDoc == null) {
         Column(
@@ -167,7 +168,12 @@ fun EditorScreen(
                     OutlinedTextField(
                         value = bodyText,
                         onValueChange = { bodyText = it },
-                        placeholder = { Text("Tulis atau gunakan Asisten AI EYD V di bawah...") },
+                        placeholder = {
+                            Text(
+                                if (canUseAiWriter) "Tulis atau gunakan Asisten AI EYD V di bawah..."
+                                else "Tulis isi bab di sini..."
+                            )
+                        },
                         minLines = 10,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().testTag("editor_body_input")
@@ -193,33 +199,35 @@ fun EditorScreen(
                 }
             }
 
-            item {
-                GlassDarkCard {
-                    Text("Asisten Penulisan AI (EYD V)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = aiInstruction,
-                        onValueChange = { aiInstruction = it },
-                        placeholder = { Text("Arahan khusus (opsional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { onAssistSection(activeDoc, currentSec, aiInstruction) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.ObsidianBlack, contentColor = Color.White),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("assist_section_button")
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                            Text(" Tulis Bab")
-                        }
-                        OutlinedButton(
-                            onClick = { onAutoDraftAll(activeDoc, sections) },
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("auto_draft_all_button")
-                        ) {
-                            Text("Susun Semua", color = TextOnDark)
+            if (canUseAiWriter) {
+                item {
+                    GlassDarkCard {
+                        Text("Asisten Penulisan AI (EYD V)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = aiInstruction,
+                            onValueChange = { aiInstruction = it },
+                            placeholder = { Text("Arahan khusus (opsional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { onAssistSection(activeDoc, currentSec, aiInstruction) },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.ObsidianBlack, contentColor = Color.White),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("assist_section_button")
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                                Text(" Tulis Bab")
+                            }
+                            OutlinedButton(
+                                onClick = { onAutoDraftAll(activeDoc, sections) },
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("auto_draft_all_button")
+                            ) {
+                                Text("Susun Semua", color = TextOnDark)
+                            }
                         }
                     }
                 }
