@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -51,9 +52,10 @@ const val WEB_SEARCH_FALLBACK_NOTICE =
 private val CHAT_TRANSIENT_HTTP_REGEX = Regex("\\b(?:429|500|502|503|504)\\b")
 private val CHAT_NON_TRANSIENT_HTTP_REGEX = Regex("\\b(?:400|401|403)\\b")
 private val CHAT_TRANSIENT_PHRASES = listOf(
-    "unavailable", "overloaded", "high demand", "resource exhausted",
+    "unavailable", "overloaded", "overload", "high demand", "resource exhausted",
     "resource_exhausted", "quota", "rate limit", "too many requests",
-    "deadline exceeded", "unexpected", "internal error", "connection", "timeout"
+    "deadline exceeded", "unexpected", "internal error", "connection", "timeout",
+    "busy", "try again", "gateway"
 )
 
 data class AiStreamEvent(
@@ -202,12 +204,20 @@ class SkripsiAiAssistantRepository(
         createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, useGoogleSearch = false)
     }
 
+    private val secondaryModel by lazy {
+        createModel("gemini-3.8-flash", ThinkingLevel.LOW, useGoogleSearch = false)
+    }
+
     private val primaryGroundedModel by lazy {
         createModel("gemini-4-hydrogen", ThinkingLevel.LOW, useGoogleSearch = true)
     }
 
     private val fallbackGroundedModel by lazy {
         createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, useGoogleSearch = true)
+    }
+
+    private val secondaryGroundedModel by lazy {
+        createModel("gemini-3.8-flash", ThinkingLevel.LOW, useGoogleSearch = true)
     }
 
     private fun createTemplateCopyModel(modelName: String, level: ThinkingLevel): GenerativeModel =
@@ -246,6 +256,10 @@ class SkripsiAiAssistantRepository(
         createTemplateCopyModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL)
     }
 
+    private val templateCopyTertiaryModel by lazy {
+        createTemplateCopyModel("gemini-3.8-flash", ThinkingLevel.LOW)
+    }
+
     private fun isAppCheckFailure(e: Exception): Boolean {
         val combined = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}"
         return combined.contains("app check", ignoreCase = true)
@@ -261,7 +275,7 @@ class SkripsiAiAssistantRepository(
         if (e is ServerException) {
             return CHAT_TRANSIENT_HTTP_REGEX.containsMatchIn(msg) || CHAT_TRANSIENT_PHRASES.any { it in msg }
         }
-        return CHAT_TRANSIENT_PHRASES.any { it in msg }
+        return CHAT_TRANSIENT_HTTP_REGEX.containsMatchIn(msg) || CHAT_TRANSIENT_PHRASES.any { it in msg }
     }
 
     private fun mapException(e: Exception): Exception {
@@ -270,11 +284,58 @@ class SkripsiAiAssistantRepository(
                 "Token App Check perangkat belum terdaftar. Buka Menu Admin > Diagnostik Sistem untuk menyalin Debug Token."
             )
         }
-        return when (e) {
-            is QuotaExceededException -> IllegalStateException("Batas permintaan AI sementara tercapai. Tunggu beberapa detik lalu coba lagi.")
-            is TimeoutCancellationException, is RequestTimeoutException -> IllegalStateException("Waktu permintaan AI habis. Periksa koneksi internet dan coba lagi.")
+        val msg = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}".lowercase()
+        return when {
+            e is QuotaExceededException || "rate limit" in msg || "429" in msg || "quota" in msg ->
+                IllegalStateException("Batas permintaan AI sementara tercapai. Tunggu beberapa detik lalu ketuk Coba Lagi.")
+            e is TimeoutCancellationException || e is RequestTimeoutException ->
+                IllegalStateException("Waktu permintaan AI habis karena server sedang padat. Silakan ketuk Coba Lagi.")
+            "overload" in msg || "high demand" in msg || "unavailable" in msg || "503" in msg || "504" in msg ->
+                IllegalStateException("Server AI sedang padat/overload setelah beberapa kali percobaan otomatis. Tunggu beberapa detik lalu ketuk Coba Lagi.")
             else -> e
         }
+    }
+
+    private suspend fun runTemplateStreamWithFailover(requestContent: Content): String {
+        val attempts = listOf(
+            Triple(templateCopyPrimaryModel, 32_000L, 0L),
+            Triple(templateCopyFallbackModel, 36_000L, 1_100L),
+            Triple(templateCopyTertiaryModel, 36_000L, 2_000L),
+            Triple(templateCopyFallbackModel, 40_000L, 2_800L)
+        )
+        var lastError: Exception? = null
+        for ((idx, attempt) in attempts.withIndex()) {
+            val (model, timeoutMs, backoffMs) = attempt
+            if (backoffMs > 0L) {
+                currentCoroutineContext().ensureActive()
+                delay(backoffMs)
+            }
+            try {
+                val streamed = withTimeout(timeoutMs) {
+                    val buf = StringBuilder()
+                    model.generateContentStream(requestContent).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) buf.append(delta)
+                    }
+                    buf.toString().trim()
+                }
+                if (streamed.isNotBlank()) return streamed
+                lastError = IOException("Respons AI kosong.")
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(AI_CHAT_TAG, "Template copy attempt ${idx + 1} timed out after ${timeoutMs}ms", e)
+                lastError = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientFailure(e)) {
+                    throw mapException(e)
+                }
+                Log.w(AI_CHAT_TAG, "Template copy attempt ${idx + 1} hit transient error (${e.message})", e)
+                lastError = e
+            }
+        }
+        throw mapException(lastError ?: IllegalStateException("Layanan AI sedang sibuk."))
     }
 
     private fun extractGroundingPayload(
@@ -529,117 +590,101 @@ class SkripsiAiAssistantRepository(
             return StreamRunResult(text = sb.toString(), grounding = grounding)
         }
 
-        suspend fun runStandardPair(fallbackNotice: String): StreamRunResult =
-            try {
-                withTimeout(CHAT_PRIMARY_TIMEOUT_MS) {
-                    runStream(primaryModel, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
-                }
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                Log.w(AI_CHAT_TAG, "Primary chat timed out; falling back", e)
-                withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
-                    runStream(fallbackModel, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!isTransientFailure(e)) {
-                    Log.e(AI_CHAT_TAG, "Primary chat non-transient failure", e)
-                    throw mapException(e)
-                }
-                Log.w(AI_CHAT_TAG, "Primary chat transient error; falling back", e)
-                try {
-                    withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
-                        runStream(fallbackModel, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
-                    }
-                } catch (e2: CancellationException) {
-                    throw e2
-                } catch (e2: Exception) {
-                    Log.e(AI_CHAT_TAG, "Fallback chat failed", e2)
-                    throw mapException(e2)
-                }
-            }
-
-        val finalResult = if (useWebSearch) {
-            try {
-                withTimeout(CHAT_PRIMARY_TIMEOUT_MS) {
-                    runStream(primaryGroundedModel, isGroundedAttempt = true)
-                }
-            } catch (e: CancellationException) {
-                if (e is TimeoutCancellationException) {
+        suspend fun runStandardPair(fallbackNotice: String): StreamRunResult {
+            val attempts = listOf(
+                Triple(primaryModel, CHAT_PRIMARY_TIMEOUT_MS, 0L),
+                Triple(fallbackModel, CHAT_FALLBACK_TIMEOUT_MS, 900L),
+                Triple(secondaryModel, CHAT_FALLBACK_TIMEOUT_MS, 1_600L),
+                Triple(fallbackModel, CHAT_FALLBACK_TIMEOUT_MS, 2_400L)
+            )
+            var lastError: Exception? = null
+            for ((idx, attempt) in attempts.withIndex()) {
+                val (model, timeoutMs, backoffMs) = attempt
+                if (backoffMs > 0L) {
                     currentCoroutineContext().ensureActive()
-                    Log.w(AI_CHAT_TAG, "Primary grounded search timed out; trying fallback grounded model", e)
-                    try {
-                        withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
-                            runStream(fallbackGroundedModel, isGroundedAttempt = true)
-                        }
-                    } catch (e2: CancellationException) {
-                        if (e2 is TimeoutCancellationException) {
-                            currentCoroutineContext().ensureActive()
-                            Log.w(AI_CHAT_TAG, "Grounded search timed out on both models; falling back to non-grounded", e2)
-                            emit(
-                                AiStreamEvent(
-                                    accumulatedText = "",
-                                    grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
-                                    statusLabel = "Melanjutkan tanpa pencarian web..."
-                                )
-                            )
-                            runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
-                        } else {
-                            throw e2
-                        }
-                    } catch (e2: Exception) {
-                        if (isAppCheckFailure(e2)) throw mapException(e2)
-                        Log.w(AI_CHAT_TAG, "Fallback grounded model failed; falling back to non-grounded", e2)
-                        emit(
-                            AiStreamEvent(
-                                accumulatedText = "",
-                                grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
-                                statusLabel = "Melanjutkan tanpa pencarian web..."
-                            )
-                        )
-                        runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
-                    }
-                } else {
-                    throw e
-                }
-            } catch (e: Exception) {
-                if (isAppCheckFailure(e)) {
-                    Log.e(AI_CHAT_TAG, "App Check error on grounded request", e)
-                    throw mapException(e)
-                }
-                Log.w(AI_CHAT_TAG, "Primary grounded search error; trying fallback grounded model", e)
-                try {
-                    withTimeout(CHAT_FALLBACK_TIMEOUT_MS) {
-                        runStream(fallbackGroundedModel, isGroundedAttempt = true)
-                    }
-                } catch (e2: CancellationException) {
-                    if (e2 is TimeoutCancellationException) {
-                        currentCoroutineContext().ensureActive()
-                        Log.w(AI_CHAT_TAG, "Fallback grounded search timed out; falling back to non-grounded", e2)
-                        emit(
-                            AiStreamEvent(
-                                accumulatedText = "",
-                                grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
-                                statusLabel = "Melanjutkan tanpa pencarian web..."
-                            )
-                        )
-                        runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
-                    } else {
-                        throw e2
-                    }
-                } catch (e2: Exception) {
-                    if (isAppCheckFailure(e2)) throw mapException(e2)
-                    Log.w(AI_CHAT_TAG, "Google Search grounding unavailable; falling back to non-grounded model", e2)
                     emit(
                         AiStreamEvent(
                             accumulatedText = "",
-                            grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
-                            statusLabel = "Melanjutkan tanpa pencarian web..."
+                            grounding = AiChatGroundingPayload(fallbackNotice = fallbackNotice),
+                            statusLabel = "Server AI sibuk, mencoba jalur cadangan (${idx + 1}/${attempts.size})..."
                         )
                     )
-                    runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
+                    delay(backoffMs)
                 }
+                try {
+                    val res = withTimeout(timeoutMs) {
+                        runStream(model, fallbackNotice = fallbackNotice, isGroundedAttempt = false)
+                    }
+                    if (res.text.isNotBlank()) return res
+                    lastError = IOException("Empty AI response")
+                } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w(AI_CHAT_TAG, "Chat attempt ${idx + 1} timed out", e)
+                    lastError = e
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (!isTransientFailure(e)) {
+                        Log.e(AI_CHAT_TAG, "Chat non-transient failure", e)
+                        throw mapException(e)
+                    }
+                    Log.w(AI_CHAT_TAG, "Chat attempt ${idx + 1} transient error (${e.message})", e)
+                    lastError = e
+                }
+            }
+            throw mapException(lastError ?: IllegalStateException("Layanan AI sedang sibuk."))
+        }
+
+        suspend fun runGroundedPair(): StreamRunResult? {
+            val groundedAttempts = listOf(
+                Triple(primaryGroundedModel, CHAT_PRIMARY_TIMEOUT_MS, 0L),
+                Triple(fallbackGroundedModel, CHAT_FALLBACK_TIMEOUT_MS, 800L),
+                Triple(secondaryGroundedModel, CHAT_FALLBACK_TIMEOUT_MS, 1_400L)
+            )
+            for ((idx, attempt) in groundedAttempts.withIndex()) {
+                val (model, timeoutMs, backoffMs) = attempt
+                if (backoffMs > 0L) {
+                    currentCoroutineContext().ensureActive()
+                    emit(
+                        AiStreamEvent(
+                            accumulatedText = "",
+                            grounding = AiChatGroundingPayload(),
+                            statusLabel = "Pencarian web sibuk, mencoba jalur cadangan (${idx + 1}/${groundedAttempts.size})..."
+                        )
+                    )
+                    delay(backoffMs)
+                }
+                try {
+                    val res = withTimeout(timeoutMs) {
+                        runStream(model, isGroundedAttempt = true)
+                    }
+                    if (res.text.isNotBlank()) return res
+                } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w(AI_CHAT_TAG, "Grounded search attempt ${idx + 1} timed out", e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isAppCheckFailure(e)) {
+                        Log.e(AI_CHAT_TAG, "App Check error on grounded request", e)
+                        throw mapException(e)
+                    }
+                    Log.w(AI_CHAT_TAG, "Grounded search attempt ${idx + 1} failed (${e.message})", e)
+                }
+            }
+            return null
+        }
+
+        val finalResult = if (useWebSearch) {
+            runGroundedPair() ?: run {
+                emit(
+                    AiStreamEvent(
+                        accumulatedText = "",
+                        grounding = AiChatGroundingPayload(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE),
+                        statusLabel = "Melanjutkan tanpa pencarian web..."
+                    )
+                )
+                runStandardPair(fallbackNotice = WEB_SEARCH_FALLBACK_NOTICE)
             }
         } else {
             runStandardPair(fallbackNotice = "")
@@ -679,15 +724,36 @@ class SkripsiAiAssistantRepository(
             Berikan: (1) status kelengkapan, (2) saran singkat apa yang sebaiknya ditambahkan, dan (3) klasifikasi jenis masalah/kategori yang disarankan. Jangan mengambil keputusan persetujuan akhir (itu wewenang admin).
         """.trimIndent()
         return try {
-            val resp = try {
-                withTimeout(20_000L) { primaryModel.generateContent(prompt) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!isTransientFailure(e)) throw mapException(e)
-                withTimeout(25_000L) { fallbackModel.generateContent(prompt) }
+            val attempts = listOf(
+                Triple(primaryModel, 20_000L, 0L),
+                Triple(fallbackModel, 25_000L, 900L),
+                Triple(secondaryModel, 25_000L, 1_600L)
+            )
+            var lastErr: Exception? = null
+            var replyText = ""
+            for ((model, timeoutMs, backoffMs) in attempts) {
+                if (backoffMs > 0L) {
+                    currentCoroutineContext().ensureActive()
+                    delay(backoffMs)
+                }
+                try {
+                    val resp = withTimeout(timeoutMs) { model.generateContent(prompt) }
+                    replyText = resp.text?.trim().orEmpty()
+                    if (replyText.isNotBlank()) break
+                } catch (e: CancellationException) {
+                    if (e is TimeoutCancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        lastErr = e
+                    } else {
+                        throw e
+                    }
+                } catch (e: Exception) {
+                    if (!isTransientFailure(e)) throw mapException(e)
+                    lastErr = e
+                }
             }
-            Result.success(resp.text?.trim().orEmpty().ifBlank { "Pemeriksaan selesai, silakan pastikan semua kolom penting sudah terisi." })
+            if (replyText.isBlank() && lastErr != null) throw lastErr
+            Result.success(replyText.ifBlank { "Pemeriksaan selesai, silakan pastikan semua kolom penting sudah terisi." })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -933,17 +999,7 @@ class SkripsiAiAssistantRepository(
         }
 
         return try {
-            val resp = try {
-                withTimeout(55_000L) { templateCopyPrimaryModel.generateContent(requestContent) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!isTransientFailure(e)) throw mapException(e)
-                Log.w(AI_CHAT_TAG, "Template copy primary failed; retrying fallback", e)
-                withTimeout(60_000L) { templateCopyFallbackModel.generateContent(requestContent) }
-            }
-
-            val rawText = resp.text?.trim().orEmpty()
+            val rawText = runTemplateStreamWithFailover(requestContent)
             val cleanedJson = rawText
                 .removePrefix("```json")
                 .removePrefix("```")

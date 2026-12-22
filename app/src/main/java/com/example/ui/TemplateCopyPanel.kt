@@ -352,7 +352,25 @@ fun TemplateCopyPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = CoralInk, modifier = Modifier.size(18.dp))
-                        Text(err, style = MaterialTheme.typography.bodySmall, color = CoralInk)
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CoralInk,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (hasTemplate && hasArticle && !state.isProcessing) {
+                            OutlinedButton(
+                                onClick = onRunTemplateCopy,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, CoralInk.copy(alpha = 0.5f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("template_copy_retry_button")
+                            ) {
+                                Text("Coba Lagi", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = CoralInk)
+                            }
+                        }
                     }
                 }
             }

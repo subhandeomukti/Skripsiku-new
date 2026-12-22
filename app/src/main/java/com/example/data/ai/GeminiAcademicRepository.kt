@@ -22,6 +22,7 @@ import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -103,6 +104,10 @@ class GeminiAcademicRepository {
         createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
+    private val secondaryModel by lazy {
+        createModel(modelName = "gemini-3.8-flash", level = ThinkingLevel.LOW)
+    }
+
     private fun isAppCheckFailure(e: Exception): Boolean {
         val combined = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}"
         return combined.contains("app check", ignoreCase = true)
@@ -121,7 +126,8 @@ class GeminiAcademicRepository {
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
         }
-        return TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+            TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
     }
 
     private fun mapAiException(e: Exception): Exception {
@@ -131,18 +137,22 @@ class GeminiAcademicRepository {
             )
         }
         val msg = e.message.orEmpty()
+        val lower = "$msg ${e.cause?.message.orEmpty()}".lowercase()
         val causeMsg = e.cause?.message?.takeIf { it.isNotBlank() }
-        if (e is UnknownException || msg.contains("Something unexpected happened", ignoreCase = true)) {
+        if (e is UnknownException || "something unexpected happened" in lower) {
             val detail = causeMsg?.let { " ($it)" } ?: ""
             return IllegalStateException(
                 "Layanan AI mengalami gangguan sementara$detail. Silakan coba ketuk Tulis Bab lagi beberapa detik lagi."
             )
         }
-        if (e is QuotaExceededException) {
+        if (e is QuotaExceededException || "rate limit" in lower || "429" in lower || "quota" in lower) {
             return IllegalStateException("Batas permintaan AI sementara tercapai. Tunggu beberapa detik lalu coba lagi.")
         }
         if (e is RequestTimeoutException || e is TimeoutCancellationException) {
-            return IllegalStateException("Waktu permintaan AI habis. Periksa koneksi internet lalu coba lagi.")
+            return IllegalStateException("Waktu permintaan AI habis karena server sedang padat. Silakan coba lagi.")
+        }
+        if ("overload" in lower || "high demand" in lower || "unavailable" in lower || "503" in lower || "504" in lower) {
+            return IllegalStateException("Server AI sedang padat/overload setelah beberapa kali percobaan otomatis. Tunggu beberapa detik lalu coba lagi.")
         }
         return e
     }
@@ -150,28 +160,37 @@ class GeminiAcademicRepository {
     private suspend fun <T> runWithFallback(
         block: suspend (GenerativeModel) -> T
     ): T {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
-                Log.e(TAG, "Primary model non-transient failure", e)
-                throw mapAiException(e)
+        val attempts = listOf(
+            Triple(primaryModel, PRIMARY_TIMEOUT_MS, 0L),
+            Triple(fallbackModel, FALLBACK_TIMEOUT_MS, 1_000L),
+            Triple(secondaryModel, FALLBACK_TIMEOUT_MS, 1_800L),
+            Triple(fallbackModel, FALLBACK_TIMEOUT_MS, 2_500L)
+        )
+        var lastError: Exception? = null
+        for ((idx, attempt) in attempts.withIndex()) {
+            val (model, timeoutMs, backoffMs) = attempt
+            if (backoffMs > 0L) {
+                currentCoroutineContext().ensureActive()
+                delay(backoffMs)
             }
-            Log.w(TAG, "Primary model transient failure (${e.javaClass.simpleName}: ${e.message}); falling back", e)
+            try {
+                return withTimeout(timeoutMs) { block(model) }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Academic attempt ${idx + 1} timed out after ${timeoutMs}ms", e)
+                lastError = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientAiFailure(e)) {
+                    Log.e(TAG, "Academic attempt ${idx + 1} non-transient failure", e)
+                    throw mapAiException(e)
+                }
+                Log.w(TAG, "Academic attempt ${idx + 1} transient failure (${e.message})", e)
+                lastError = e
+            }
         }
-        return try {
-            withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Fallback model failed (${e.javaClass.simpleName}: ${e.message})", e)
-            throw mapAiException(e)
-        }
+        throw mapAiException(lastError ?: IllegalStateException("Layanan AI sedang sibuk."))
     }
 
     private val queryExpansionSchema by lazy {
@@ -225,12 +244,20 @@ class GeminiAcademicRepository {
         createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, queryExpansionSchema, 4096)
     }
 
+    private val secondaryQueryModel by lazy {
+        createJsonModel("gemini-3.8-flash", ThinkingLevel.LOW, queryExpansionSchema, 4096)
+    }
+
     private val primaryMatrixModel by lazy {
         createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, evidenceMatrixSchema, 8192)
     }
 
     private val fallbackMatrixModel by lazy {
         createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, evidenceMatrixSchema, 8192)
+    }
+
+    private val secondaryMatrixModel by lazy {
+        createJsonModel("gemini-3.8-flash", ThinkingLevel.LOW, evidenceMatrixSchema, 8192)
     }
 
     suspend fun expandAcademicQueries(topicTitle: String): Map<String, String> {
@@ -244,7 +271,7 @@ class GeminiAcademicRepository {
             - indonesianQuery: kueri akademik bahasa Indonesia untuk SINTA/Garuda.
         """.trimIndent()
         return try {
-            val raw = runJsonWithFallback(primaryQueryModel, fallbackQueryModel, prompt)
+            val raw = runJsonWithFallback(primaryQueryModel, fallbackQueryModel, secondaryQueryModel, prompt)
             val obj = JSONObject(raw)
             mapOf(
                 "primaryEnglish" to obj.optString("primaryEnglish").trim(),
@@ -288,7 +315,7 @@ class GeminiAcademicRepository {
         """.trimIndent()
 
         return try {
-            val raw = runJsonWithFallback(primaryMatrixModel, fallbackMatrixModel, prompt)
+            val raw = runJsonWithFallback(primaryMatrixModel, fallbackMatrixModel, secondaryMatrixModel, prompt)
             val rowsArr = JSONObject(raw).optJSONArray("rows") ?: return emptyList()
             val extracted = mutableMapOf<Int, EvidenceMatrixRow>()
             for (i in 0 until rowsArr.length()) {
@@ -332,32 +359,45 @@ class GeminiAcademicRepository {
     private suspend fun runJsonWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
+        tertiary: GenerativeModel,
         prompt: String
     ): String {
-        try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) {
-                val buf = StringBuilder()
-                primary.generateContentStream(prompt).collect { chunk ->
-                    buf.append(chunk.text.orEmpty())
-                }
-                buf.toString()
-            }.also { if (it.isBlank()) throw IllegalStateException("Respons JSON kosong.") }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary JSON model timed out; falling back", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) throw mapAiException(e)
-            Log.w(TAG, "Primary JSON model transient error; falling back", e)
-        }
-        return withTimeout(FALLBACK_TIMEOUT_MS) {
-            val buf = StringBuilder()
-            fallback.generateContentStream(prompt).collect { chunk ->
-                buf.append(chunk.text.orEmpty())
+        val attempts = listOf(
+            Triple(primary, PRIMARY_TIMEOUT_MS, 0L),
+            Triple(fallback, FALLBACK_TIMEOUT_MS, 1_000L),
+            Triple(tertiary, FALLBACK_TIMEOUT_MS, 1_800L),
+            Triple(fallback, FALLBACK_TIMEOUT_MS, 2_500L)
+        )
+        var lastError: Exception? = null
+        for ((idx, attempt) in attempts.withIndex()) {
+            val (model, timeoutMs, backoffMs) = attempt
+            if (backoffMs > 0L) {
+                currentCoroutineContext().ensureActive()
+                delay(backoffMs)
             }
-            buf.toString()
+            try {
+                val res = withTimeout(timeoutMs) {
+                    val buf = StringBuilder()
+                    model.generateContentStream(prompt).collect { chunk ->
+                        buf.append(chunk.text.orEmpty())
+                    }
+                    buf.toString()
+                }
+                if (res.isNotBlank()) return res
+                lastError = IllegalStateException("Respons JSON kosong.")
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "JSON attempt ${idx + 1} timed out", e)
+                lastError = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientAiFailure(e)) throw mapAiException(e)
+                Log.w(TAG, "JSON attempt ${idx + 1} transient error (${e.message})", e)
+                lastError = e
+            }
         }
+        throw mapAiException(lastError ?: IllegalStateException("Layanan AI sedang sibuk."))
     }
 
     private fun formatShortAuthorYear(ref: ReferenceItem): String {

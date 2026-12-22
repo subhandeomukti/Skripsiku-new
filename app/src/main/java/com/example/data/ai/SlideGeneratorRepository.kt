@@ -13,6 +13,10 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
@@ -55,6 +59,7 @@ class SlideGeneratorRepository {
 
     private val primaryModel by lazy { createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW) }
     private val fallbackModel by lazy { createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL) }
+    private val tertiaryModel by lazy { createJsonModel("gemini-3.8-flash", ThinkingLevel.LOW) }
 
     suspend fun generateTeachingSlides(
         courseName: String,
@@ -140,21 +145,44 @@ class SlideGeneratorRepository {
     }
 
     private suspend fun runJsonWithFallback(prompt: String): String {
-        try {
-            return withTimeout(48_000L) {
-                val buf = StringBuilder()
-                primaryModel.generateContentStream(prompt).collect { buf.append(it.text.orEmpty()) }
-                buf.toString()
-            }.also { if (it.isBlank()) throw IllegalStateException("Respons slide AI kosong.") }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return withTimeout(45_000L) {
-                val buf = StringBuilder()
-                fallbackModel.generateContentStream(prompt).collect { buf.append(it.text.orEmpty()) }
-                buf.toString()
+        val attempts = listOf(
+            Triple(primaryModel, 32_000L, 0L),
+            Triple(fallbackModel, 36_000L, 1_000L),
+            Triple(tertiaryModel, 36_000L, 1_800L),
+            Triple(fallbackModel, 40_000L, 2_500L)
+        )
+        var lastError: Exception? = null
+        for ((model, timeoutMs, backoffMs) in attempts) {
+            if (backoffMs > 0L) {
+                currentCoroutineContext().ensureActive()
+                delay(backoffMs)
+            }
+            try {
+                val res = withTimeout(timeoutMs) {
+                    val buf = StringBuilder()
+                    model.generateContentStream(prompt).collect { buf.append(it.text.orEmpty()) }
+                    buf.toString().trim()
+                }
+                if (res.isNotBlank()) return res
+                lastError = IllegalStateException("Respons slide AI kosong.")
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                lastError = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = "${e.message.orEmpty()} ${e.cause?.message.orEmpty()}".lowercase()
+                if ("app check" in msg || Regex("\\b(?:400|401|403)\\b").containsMatchIn(msg)) {
+                    throw e
+                }
+                lastError = e
             }
         }
+        val msg = "${lastError?.message.orEmpty()} ${lastError?.cause?.message.orEmpty()}".lowercase()
+        if ("overload" in msg || "high demand" in msg || "unavailable" in msg || "503" in msg || "429" in msg) {
+            throw IllegalStateException("Server AI sedang sibuk/overload setelah beberapa kali percobaan otomatis. Tunggu beberapa detik lalu coba lagi.")
+        }
+        throw (lastError ?: IllegalStateException("Gagal membuat slide AI."))
     }
 
     private fun parseSlidesJson(
