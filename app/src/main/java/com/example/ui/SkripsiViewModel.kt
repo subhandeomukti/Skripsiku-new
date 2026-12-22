@@ -335,15 +335,32 @@ class SkripsiViewModel(
         viewModelScope.launch {
             runCatching {
                 val profile = (profileState.value as? UiState.Success)?.data
-                val doc = AcademicDocument(
+                val resolvedCampusTemplate = result.campusTemplateId.trim().ifBlank {
+                    if (templateName.isNotBlank()) "CUSTOM_UPLOAD" else "SN-Dikti"
+                }
+                val isOfficialBuiltin = result.campusTemplateId.isNotBlank() &&
+                    !result.campusTemplateId.equals("CUSTOM_UPLOAD", ignoreCase = true)
+
+                val combinedCourse = buildList {
+                    if (result.coAuthors.isNotBlank()) add(result.coAuthors.trim())
+                    if (result.researchDuration.isNotBlank()) add("Lama: ${result.researchDuration.trim()}")
+                    if (result.researchCost.isNotBlank()) add("Biaya: ${result.researchCost.trim()}")
+                }.joinToString("; ")
+
+                val rawDoc = AcademicDocument(
                     userId = currentUserId,
                     docType = result.docType,
                     title = result.docTitle.ifBlank { "Dokumen Hasil Template" },
-                    authorName = profile?.displayName.orEmpty(),
-                    nim = profile?.nim.orEmpty(),
-                    campusName = profile?.university.orEmpty(),
-                    studyProgram = profile?.studyProgram.orEmpty(),
-                    campusTemplate = if (templateName.isNotBlank()) "CUSTOM_UPLOAD" else "SN-Dikti",
+                    courseName = combinedCourse,
+                    authorName = result.authorName.ifBlank { profile?.displayName.orEmpty() },
+                    authorEmail = result.authorEmail.ifBlank { profile?.email.orEmpty() },
+                    nim = result.authorIdNumber.ifBlank { profile?.nim.orEmpty() },
+                    lecturerName = result.lecturerName,
+                    faculty = result.faculty,
+                    campusName = result.campusName.ifBlank { profile?.university.orEmpty() },
+                    studyProgram = result.studyProgram.ifBlank { profile?.studyProgram.orEmpty() },
+                    year = result.year.ifBlank { "2026" },
+                    campusTemplate = resolvedCampusTemplate,
                     fontName = result.fontName.ifBlank { "Times New Roman" },
                     fontSizePt = result.fontSizePt.coerceIn(10L, 14L),
                     lineSpacing = result.lineSpacing.coerceIn(1.0, 2.5),
@@ -352,15 +369,46 @@ class SkripsiViewModel(
                     marginRightCm = result.marginRightCm.coerceIn(1.0, 6.0),
                     marginBottomCm = result.marginBottomCm.coerceIn(1.0, 6.0),
                     journalColumns = result.journalColumns.coerceIn(1L, 2L),
-                    customTemplateAttached = templateName.isNotBlank(),
+                    customTemplateAttached = !isOfficialBuiltin && templateName.isNotBlank(),
                     customTemplateName = templateName.take(150),
                     includeKataPengantar = result.sections.any { it.sectionTitle.contains("Kata Pengantar", true) }
                 )
+                val normalizedDoc = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(
+                    rawDoc,
+                    profile?.email.orEmpty()
+                )
                 val triples = result.sections.map { Triple(it.chapterGroup, it.sectionTitle, it.content) }
-                val docId = repository.createDocumentWithCustomSections(currentUserId, doc, triples)
+                val docId = repository.createDocumentWithCustomSections(currentUserId, normalizedDoc, triples)
+
+                result.references.forEach { ref ->
+                    runCatching {
+                        repository.addReference(
+                            currentUserId,
+                            docId,
+                            ReferenceItem(
+                                title = ref.title.ifBlank { ref.rawCitation }.take(300),
+                                authors = ref.authors.ifBlank { "Penulis Tidak Tercantum" }.take(250),
+                                year = ref.year.ifBlank { "2024" }.take(16),
+                                journalName = ref.journalName.take(200),
+                                publisherCity = ref.publisherCity.take(120),
+                                volume = ref.volume.take(30),
+                                issue = ref.issue.take(30),
+                                pages = ref.pages.take(40),
+                                doi = ref.doi.take(120),
+                                doiVerified = false,
+                                sourceDb = "Salin Template AI"
+                            )
+                        )
+                    }
+                }
+
                 _selectedDocId.value = docId
                 _selectedSectionId.value = "sec_0"
-                _bannerMessage.value = "Artikel berhasil disalin & dirapikan ke template!"
+                _bannerMessage.value = if (result.references.isNotEmpty()) {
+                    "Artikel berhasil disalin ke template (${result.references.size} pustaka ditambahkan)!"
+                } else {
+                    "Artikel berhasil disalin & dirapikan ke template!"
+                }
                 onCreated(docId)
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal menyimpan dokumen hasil template.") }
         }

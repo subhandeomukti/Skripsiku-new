@@ -184,6 +184,171 @@ class LaporanPenelitianTemplateTest {
         assertTrue(html.contains("LAMPIRAN 1"))
     }
 
+    @Test
+    @Config(sdk = [34], shadows = [ShadowLaporanPdfDocument::class])
+    fun `normalizeMappedPayload fixes messy AI cover sections and exports real Laporan Penelitian DOCX and PDF`() {
+        ShadowLaporanPdfDocument.reset()
+        assertTrue(
+            LaporanPenelitianHelper.isTemplateTargetMatch(
+                displayName = "Template Laporan Penelitian.pdf",
+                extractedText = "",
+                libraryTemplateId = "",
+                extraInstructions = "Salin artikel ini ke template laporan"
+            )
+        )
+        assertTrue(
+            LaporanPenelitianHelper.isTemplateTargetMatch(
+                displayName = "Custom Upload.docx",
+                extractedText = "LAPORAN PENELITIAN\nHALAMAN PENGESAHAN\nTIM PENELITI\nSEKOLAH TINGGI ILMU SYARIAH ABU ZAIRI BONDOWOSO",
+                libraryTemplateId = "",
+                extraInstructions = ""
+            )
+        )
+
+        val messyRawSections = listOf(
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "COVER",
+                sectionTitle = "COVER TIM PENELITI & HALAMAN PENGESAHAN",
+                content = """
+                    LAPORAN PENELITIAN
+                    "Preferensi Pengrajin Batu Bata dalam Memilih Pembiayaan Bank Syariah dan Bank Konvensional: Analisis Faktor Ekonomi, Sosial, dan Religius"
+                    Ketua Peneliti: Supriyanto (Sekolah Tinggi Ilmu Syariah Abu Zairi Bondowoso)
+                    Anggota Peneliti: Hoirul Ichfan (Universitas Islam Syarifuddin Lumajang)
+                    [Lengkapi bagian ini sesuai data penelitian Anda]
+                """.trimIndent()
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "AWAL",
+                sectionTitle = "DAFTAR ISI",
+                content = "BAB I ........ 1\nBAB II ........ 5"
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "AWAL",
+                sectionTitle = "Abstrak",
+                content = "Penelitian ini menganalisis preferensi pengrajin batu bata dalam memilih pembiayaan bank syariah dan bank konvensional.\nKata Kunci: preferensi, batu bata, bank syariah, bank konvensional"
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "AWAL",
+                sectionTitle = "Abstract",
+                content = "This study analyzes brickmakers' preferences in choosing Islamic and conventional bank financing.\nKeywords: preferences, brickmakers, Islamic bank, conventional bank"
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "PENDAHULUAN",
+                sectionTitle = "1.1 Latar Belakang",
+                content = "Industri batu bata rakyat membutuhkan akses pembiayaan produktif yang sesuai kondisi sosial dan religius pengrajin (Anwar, 2023)."
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "PENDAHULUAN",
+                sectionTitle = "1.2 Rumusan Masalah",
+                content = "1. Bagaimana faktor ekonomi memengaruhi pemilihan pembiayaan?\n2. Bagaimana faktor sosial dan religius berperan?"
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "BAB II TINJAUAN PUSTAKA",
+                sectionTitle = "Konsep Pembiayaan Syariah dan Konvensional",
+                content = "Pembiayaan syariah menekankan akad murabahah dan bagi hasil tanpa riba (Anwar, 2023)."
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "METODE",
+                sectionTitle = "Metode Penelitian",
+                content = "Penelitian menggunakan pendekatan deskriptif kualitatif dengan wawancara mendalam terhadap pengrajin batu bata."
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "HASIL",
+                sectionTitle = "Hasil Penelitian",
+                content = "Mayoritas pengrajin mempertimbangkan margin, kemudahan agunan, dan kehalalan transaksi."
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "PEMBAHASAN",
+                sectionTitle = "Analisis Faktor Ekonomi, Sosial, dan Religius",
+                content = "Faktor religius memperkuat preferensi pada bank syariah ketika literasi akad terpenuhi."
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "PENUTUP",
+                sectionTitle = "Kesimpulan",
+                content = "Pemilihan pembiayaan dipengaruhi secara simultan oleh aspek biaya, jaringan sosial, dan kepatuhan syariah."
+            ),
+            LaporanPenelitianHelper.RawSectionInput(
+                chapterGroup = "AKHIR",
+                sectionTitle = "DAFTAR PUSTAKA",
+                content = """
+                    Anwar, M. (2023). Pembiayaan Mikro Syariah dan UMKM Lokal. Jurnal Ekonomi Syariah, 8(2), 112-125.
+                    Zakaria, R. (2024). Preferensi Pembiayaan Pengusaha Kecil. Jakarta: Kencana.
+                """.trimIndent()
+            )
+        )
+
+        val normalized = LaporanPenelitianHelper.normalizeMappedPayload(
+            rawTitle = "\"Preferensi Pengrajin Batu Bata dalam Memilih Pembiayaan Bank Syariah dan Bank Konvensional: Analisis Faktor Ekonomi, Sosial, dan Religius\"",
+            rawSections = messyRawSections
+        )
+
+        assertFalse(normalized.docTitle.startsWith("\""))
+        assertEquals("Supriyanto", normalized.authorName)
+        assertTrue(normalized.coAuthors.contains("Hoirul Ichfan"))
+        assertEquals("Sekolah Tinggi Ilmu Syariah Abu Zairi Bondowoso", normalized.campusName)
+        assertEquals(2, normalized.references.size)
+        assertFalse(normalized.sections.any { it.sectionTitle.contains("COVER", ignoreCase = true) })
+        assertFalse(normalized.sections.any { it.sectionTitle.equals("DAFTAR ISI", ignoreCase = true) })
+        assertFalse(normalized.sections.any { it.sectionTitle.equals("DAFTAR PUSTAKA", ignoreCase = true) })
+        assertTrue(normalized.sections.any { it.chapterGroup == LaporanPenelitianHelper.GROUP_BAB_I && it.sectionTitle == "A. Latar Belakang" })
+        assertTrue(normalized.sections.any { it.chapterGroup == LaporanPenelitianHelper.GROUP_BAB_II })
+        assertTrue(normalized.sections.any { it.chapterGroup == LaporanPenelitianHelper.GROUP_BAB_III })
+        assertTrue(normalized.sections.any { it.chapterGroup == LaporanPenelitianHelper.GROUP_BAB_IV })
+        assertTrue(normalized.sections.any { it.chapterGroup == LaporanPenelitianHelper.GROUP_BAB_V })
+        assertTrue(normalized.sections.any { it.chapterGroup == LaporanPenelitianHelper.GROUP_BAB_VI })
+
+        val doc = LaporanPenelitianHelper.enforceDefaults(
+            AcademicDocument(
+                id = "doc_mapped_laporan",
+                docType = DocumentType.SKRIPSI.name,
+                title = normalized.docTitle,
+                authorName = normalized.authorName,
+                courseName = normalized.coAuthors,
+                campusName = normalized.campusName,
+                campusTemplate = LaporanPenelitianHelper.TEMPLATE_ID,
+                year = normalized.year
+            )
+        )
+        val sections = normalized.sections.mapIndexed { idx, s ->
+            DocumentSection(
+                id = "sec_$idx",
+                chapterGroup = s.chapterGroup,
+                sectionTitle = s.sectionTitle,
+                content = s.content,
+                orderIndex = idx.toLong(),
+                completed = s.content.isNotBlank()
+            )
+        }
+        val refs = normalized.references.mapIndexed { idx, r ->
+            ReferenceItem(
+                id = "ref_$idx",
+                title = r.title,
+                authors = r.authors,
+                year = r.year,
+                journalName = r.journalName,
+                doi = r.doi
+            )
+        }
+
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val docxFile = DocxExporter.export(ctx, doc, sections, refs)
+        val xml = ZipFile(docxFile).use { zip ->
+            zip.getInputStream(zip.getEntry("word/document.xml")).bufferedReader().readText()
+        }
+        assertTrue(xml.contains("LAPORAN PENELITIAN"))
+        assertTrue(xml.contains("Supriyanto"))
+        assertTrue(xml.contains("Hoirul Ichfan"))
+        assertTrue(xml.contains("TIM PENELITI:"))
+        assertTrue(xml.contains("HALAMAN PENGESAHAN"))
+        assertTrue(xml.contains("Anwar"))
+        assertFalse(xml.contains("COVER TIM PENELITI"))
+        assertFalse(xml.contains(">SKRIPSI<"))
+
+        val pdfFile = PdfExporter.export(ctx, doc, sections, refs)
+        assertTrue(pdfFile.exists() && pdfFile.readText().startsWith("%PDF-1.4"))
+        assertTrue(ShadowLaporanPdfDocument.lastPassPageCount >= 11)
+    }
+
     @org.robolectric.annotation.Implements(android.graphics.pdf.PdfDocument::class)
     class ShadowLaporanPdfDocument {
         private var pageCount = 0

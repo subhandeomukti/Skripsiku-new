@@ -40,15 +40,11 @@ object DocxExporter {
         val logoFile = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
         val logoBytes = logoFile?.readBytes()
 
-        val tplFile = findTemplateFileForDoc(context, doc)
-
-        if (tplFile != null && tplFile.exists()) {
-            injectIntoTemplate(tplFile, outFile, doc, sections, references)
-        } else if (com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)) {
+        if (com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)) {
             LaporanPenelitianDocxBuilder.build(context, outFile, doc, sections, references)
         } else if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
             IazMakalahDocxBuilder.build(context, outFile, doc, sections, references)
-        } else if (doc.parsedDocType == DocumentType.JURNAL) {
+        } else if (doc.parsedDocType == DocumentType.JURNAL && !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true)) {
             // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
             when {
                 com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
@@ -59,9 +55,14 @@ object DocxExporter {
                     BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
             }
         } else {
-            val figImages = mutableListOf<DocxEmbeddedImage>()
-            val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null, figImages = figImages)
-            createFreshDocx(outFile, doc, bodyXml, logoBytes, figImages)
+            val tplFile = findTemplateFileForDoc(context, doc)
+            if (tplFile != null && tplFile.exists()) {
+                injectIntoTemplate(tplFile, outFile, doc, sections, references)
+            } else {
+                val figImages = mutableListOf<DocxEmbeddedImage>()
+                val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null, figImages = figImages)
+                createFreshDocx(outFile, doc, bodyXml, logoBytes, figImages)
+            }
         }
         return outFile
     }

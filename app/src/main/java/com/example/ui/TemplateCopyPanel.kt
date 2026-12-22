@@ -236,7 +236,10 @@ fun TemplateCopyPanel(
                             Spacer(Modifier.width(8.dp))
                             Text("Unggah File Template (.docx / .pdf / .txt)", fontWeight = FontWeight.SemiBold)
                         }
-                        if (libraryTemplates.isNotEmpty()) {
+                        val quickTemplates = libraryTemplates
+                            .sortedByDescending { it.isBuiltin }
+                            .take(8)
+                        if (quickTemplates.isNotEmpty()) {
                             Text(
                                 text = "Atau pilih cepat dari Perpustakaan:",
                                 style = MaterialTheme.typography.labelSmall,
@@ -249,7 +252,7 @@ fun TemplateCopyPanel(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                libraryTemplates.take(6).forEach { tpl ->
+                                quickTemplates.forEach { tpl ->
                                     FilterChip(
                                         selected = false,
                                         onClick = { onSelectLibraryTemplate(tpl) },
@@ -383,7 +386,11 @@ fun TemplateCopyPanel(
                                     color = InkDarkTeal
                                 )
                                 Text(
-                                    text = "${mapped.sections.size} bagian · ${mapped.formatSummary()}",
+                                    text = buildString {
+                                        append("${mapped.sections.size} bagian")
+                                        if (mapped.references.isNotEmpty()) append(" · ${mapped.references.size} pustaka")
+                                        append(" · ${mapped.formatSummary()}")
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF334155)
                                 )
@@ -393,6 +400,31 @@ fun TemplateCopyPanel(
                                 modifier = Modifier.testTag("template_copy_reset_result")
                             ) {
                                 Icon(Icons.Rounded.Refresh, contentDescription = "Ulangi", tint = InkDarkTeal)
+                            }
+                        }
+
+                        if (mapped.authorName.isNotBlank() || mapped.coAuthors.isNotBlank()) {
+                            Surface(
+                                color = Color(0xFFECFEFF),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = buildString {
+                                        if (mapped.authorName.isNotBlank()) append("Peneliti: ${mapped.authorName}")
+                                        if (mapped.coAuthors.isNotBlank()) {
+                                            if (isNotEmpty()) append(" · ")
+                                            append("Anggota: ${mapped.coAuthors.substringBefore("|").trim()}")
+                                        }
+                                        if (mapped.campusName.isNotBlank()) {
+                                            if (isNotEmpty()) append(" · ")
+                                            append(mapped.campusName)
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkDarkTeal,
+                                    modifier = Modifier.padding(8.dp)
+                                )
                             }
                         }
 

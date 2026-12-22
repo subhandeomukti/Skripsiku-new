@@ -210,7 +210,7 @@ object LaporanPenelitianHelper {
                 val parts = entry.split("|").map { it.trim() }
                 if (parts.size >= 2) {
                     val nama = parts[0].ifBlank { "[Nama Anggota Peneliti, Gelar]" }
-                    val idNum = parts[1].ifBlank { "[Nomor]" }
+                    val idNum = parts[1].ifBlank { if (nama.startsWith("[")) "[Nomor]" else "-" }
                     val jab = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: "Anggota"
                     if (jab.equals("Ketua", ignoreCase = true) && doc.authorName.isBlank()) {
                         rows[0] = TimPenelitiRow(nama, idNum, "Ketua")
@@ -220,9 +220,10 @@ object LaporanPenelitianHelper {
                     }
                 } else if (!entry.contains("bulan", ignoreCase = true) &&
                     !entry.startsWith("Lama", ignoreCase = true) &&
+                    !entry.startsWith("Biaya", ignoreCase = true) &&
                     !entry.startsWith("Rp", ignoreCase = true)
                 ) {
-                    rows += TimPenelitiRow(entry, "[Nomor]", "Anggota")
+                    rows += TimPenelitiRow(entry, "-", "Anggota")
                     addedMember = true
                 }
             }
@@ -305,7 +306,7 @@ object LaporanPenelitianHelper {
         val enBlock = if (enSplitIdx != null) cleaned.substring(enSplitIdx).trim() else ""
 
         fun parseSingle(block: String, isEnglish: Boolean): Triple<String, String, String> {
-            val kwRegex = if (isEnglish) Regex("(?im)^\\s*Keywords\\s*:\\s*(.+)$") else Regex("(?im)^\\s*Kata\\s+Kunci\\s*:\\s*(.+)$")
+            val kwRegex = if (isEnglish) Regex("(?im)^\\s*Keywords?\\s*:\\s*(.+)$") else Regex("(?im)^\\s*Kata\\s+Kunci\\s*:\\s*(.+)$")
             val kwMatch = kwRegex.find(block)
             val kw = kwMatch?.groupValues?.getOrNull(1)?.trim().orEmpty()
             val withoutKw = if (kwMatch != null) {
@@ -320,7 +321,8 @@ object LaporanPenelitianHelper {
                     !line.equals("Abstract:", ignoreCase = true)
             }
             val firstLine = lines.firstOrNull().orEmpty()
-            val hasCitationHeader = firstLine.contains(doc.year.ifBlank { "202" }) && firstLine.length < 220 && firstLine.contains(",")
+            val hasYearInFirst = Regex("\\b(19|20)\\d{2}\\b").containsMatchIn(firstLine)
+            val hasCitationHeader = hasYearInFirst && firstLine.length < 240 && firstLine.contains(",")
             val header = if (hasCitationHeader) firstLine else if (isEnglish) defaultEnHeader else defaultIdHeader
             val body = (if (hasCitationHeader) lines.drop(1) else lines).joinToString("\n\n").trim()
             return Triple(header, body, kw)
@@ -354,13 +356,18 @@ object LaporanPenelitianHelper {
         } else {
             lines.joinToString("\n").trim()
         }
-        val finalBody = bodyText.ifBlank {
+        val institusi = doc.campusName.trim().ifBlank { DEFAULT_INSTITUTION }
+        val normalizedBodyText = bodyText
+            .replace("[Nama Institusi]", institusi, ignoreCase = true)
+            .replace("[Nama Sekolah Tinggi / Universitas]", institusi, ignoreCase = true)
+            .trim()
+        val finalBody = normalizedBodyText.ifBlank {
             val judul = "\"${doc.title.trim().ifBlank { "[Tulis Judul Penelitian Anda]" }}\""
-            val institusi = doc.campusName.trim().ifBlank { DEFAULT_INSTITUTION }
             "Assalamu'alaikum Warahmatullahi Wabarakatuh\n\n" +
                 "Penulis ucapkan hamdan wa syukron lillah atas limpahan rahmat dan bimbingan Allah SWT, " +
                 "penelitian yang berjudul $judul dapat selesai dengan baik. Semoga hasil penelitian ini bermanfaat bagi semuanya. " +
-                "Sholawat dan salam semoga tetap tercurahkan kepada junjungan kita Nabi Agung Muhammad SAW yang telah membimbing kita minadz al dzulum ila an-nur.\n\n" +
+                "Sholawat dan salam semoga tetap tercurahkan kepada junjungan kita Nabi Agung Muhammad SAW " +
+                "yang telah membimbing kita minadz al dzulum ila an-nur.\n\n" +
                 "Penulis menyampaikan rasa hormat serta ucapan terima kasih kepada berbagai pihak yang telah memberikan kontribusi baik secara moril maupun materiil, baik langsung maupun tidak langsung, di antaranya:\n" +
                 "1. Ketua $institusi, [Nama Pimpinan & Gelar].\n" +
                 "2. Pimpinan, rekan-rekan dosen, dan segenap civitas akademika $institusi.\n" +
@@ -373,6 +380,420 @@ object LaporanPenelitianHelper {
             roleLine = "Ketua Peneliti,",
             authorLine = meta.peneliti,
             nimLine = if (doc.nim.isNotBlank()) "NIDN/NIM. ${doc.nim.trim()}" else ""
+        )
+    }
+
+    fun isTemplateTargetMatch(
+        displayName: String,
+        extractedText: String,
+        libraryTemplateId: String,
+        extraInstructions: String
+    ): Boolean {
+        if (isLaporanTemplateId(libraryTemplateId)) return true
+        val lowerName = displayName.lowercase()
+        if (lowerName.contains("laporan penelitian") || lowerName.contains("template laporan")) return true
+        val upperText = extractedText.uppercase()
+        val markers = listOf(
+            "LAPORAN PENELITIAN",
+            "HALAMAN PENGESAHAN",
+            "TIM PENELITI",
+            "STIS ABU ZAIRI",
+            "LP2M",
+            "KERANGKA BERFIKIR PENELITIAN",
+            "BAB IV HASIL DAN PEMBAHASAN",
+            "BAB VI PENUTUP",
+            "LAMPIRAN 1",
+            "DOKUMENTASI PENELITIAN"
+        )
+        val hitCount = markers.count { upperText.contains(it) }
+        if (hitCount >= 2) return true
+        if (lowerName.contains("laporan") && (extraInstructions.contains("laporan", ignoreCase = true) || upperText.contains("LAPORAN PENELITIAN"))) {
+            return true
+        }
+        return false
+    }
+
+    data class RawSectionInput(
+        val chapterGroup: String,
+        val sectionTitle: String,
+        val content: String
+    )
+
+    data class ParsedReferenceDraft(
+        val authors: String = "",
+        val year: String = "",
+        val title: String = "",
+        val journalName: String = "",
+        val volume: String = "",
+        val issue: String = "",
+        val pages: String = "",
+        val publisherCity: String = "",
+        val doi: String = "",
+        val rawCitation: String = ""
+    )
+
+    data class NormalizedLaporanPayload(
+        val docTitle: String,
+        val authorName: String,
+        val authorIdNumber: String,
+        val coAuthors: String,
+        val lecturerName: String,
+        val faculty: String,
+        val studyProgram: String,
+        val campusName: String,
+        val year: String,
+        val researchDuration: String,
+        val researchCost: String,
+        val sections: List<RawSectionInput>,
+        val references: List<ParsedReferenceDraft>
+    )
+
+    fun cleanTitle(rawTitle: String): String {
+        var t = rawTitle.trim()
+        t = t.replace(Regex("^(?:LAPORAN\\s+PENELITIAN|JUDUL\\s+PENELITIAN)\\s*[:\\-]?\\s*", RegexOption.IGNORE_CASE), "").trim()
+        if ((t.startsWith("\"") && t.endsWith("\"")) || (t.startsWith("“") && t.endsWith("”"))) {
+            t = t.substring(1, t.length - 1).trim()
+        }
+        return t
+    }
+
+    fun parseCitationLine(line: String): ParsedReferenceDraft? {
+        val clean = line.trim()
+            .removePrefix("-").removePrefix("•").removePrefix("*")
+            .replace(Regex("^\\d+[.)]\\s*"), "")
+            .trim()
+        if (clean.length < 15) return null
+        if (clean.startsWith("[") && clean.endsWith("]")) return null
+
+        val doi = Regex("10\\.\\d{4,9}/[-._;()/:A-Za-z0-9]+").find(clean)?.value?.trimEnd('.', ',', ';').orEmpty()
+        val yearMatch = Regex("(?:\\(|,\\s*|\\s+)((?:19|20)\\d{2}[a-z]?)(?:\\)|\\.|,|\\s+)").find(clean)
+        val year = yearMatch?.groupValues?.getOrNull(1).orEmpty()
+
+        val authors = if (yearMatch != null && yearMatch.range.first > 1) {
+            clean.substring(0, yearMatch.range.first).trim().trimEnd('(', ',', '.', ' ')
+        } else {
+            clean.substringBefore(".").trim()
+        }
+
+        val afterYear = if (yearMatch != null && yearMatch.range.last + 1 < clean.length) {
+            clean.substring(yearMatch.range.last + 1).trim().trimStart('.', ',', ')', ' ')
+        } else {
+            ""
+        }
+
+        val title = when {
+            afterYear.startsWith("\"") && afterYear.indexOf('"', 1) > 1 ->
+                afterYear.substring(1, afterYear.indexOf('"', 1)).trim()
+            afterYear.contains(".") -> afterYear.substringBefore(".").trim()
+            else -> afterYear.ifBlank { clean }
+        }
+
+        val rest = when {
+            afterYear.startsWith("\"") && afterYear.indexOf('"', 1) > 1 ->
+                afterYear.substring(afterYear.indexOf('"', 1) + 1).trim().trimStart(',', '.', ' ')
+            afterYear.contains(".") -> afterYear.substringAfter(".").trim()
+            else -> ""
+        }
+        val cleanRest = if (doi.isNotBlank()) rest.replace(Regex("https?://(?:dx\\.)?doi\\.org/\\S+|doi:\\s*\\S+", RegexOption.IGNORE_CASE), "").trim() else rest
+        val journalPart = cleanRest.substringBefore(",").trim().trimEnd('.')
+
+        return ParsedReferenceDraft(
+            authors = authors.ifBlank { "Penulis Tidak Tercantum" },
+            year = year.ifBlank { "2024" },
+            title = title.ifBlank { clean },
+            journalName = journalPart,
+            doi = doi,
+            rawCitation = clean
+        )
+    }
+
+    fun normalizeMappedPayload(
+        rawTitle: String,
+        rawSections: List<RawSectionInput>,
+        rawAuthorName: String = "",
+        rawAuthorId: String = "",
+        rawCoAuthors: String = "",
+        rawLecturerName: String = "",
+        rawFaculty: String = "",
+        rawStudyProgram: String = "",
+        rawCampusName: String = "",
+        rawYear: String = "",
+        rawDuration: String = "",
+        rawCost: String = "",
+        rawReferences: List<ParsedReferenceDraft> = emptyList(),
+        articleFallbackText: String = ""
+    ): NormalizedLaporanPayload {
+        val cleanedTitle = cleanTitle(rawTitle).ifBlank { "Laporan Penelitian" }
+        var campusName = rawCampusName.trim()
+        val rawAuthorTrimmed = rawAuthorName.trim()
+        val authorParenInst = Regex("\\(([^)]+)\\)").find(rawAuthorTrimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        var authorName = rawAuthorTrimmed.replace(Regex("\\([^)]*\\)"), "").trim()
+        if (campusName.isBlank() && authorParenInst.isNotBlank() && !authorParenInst.startsWith("[")) {
+            campusName = authorParenInst
+        }
+        var authorId = rawAuthorId.trim()
+        val coAuthorList = rawCoAuthors.split(Regex("[;\n]+")).map { it.trim() }.filter { it.isNotBlank() }.toMutableList()
+        var lecturerName = rawLecturerName.trim()
+        var faculty = rawFaculty.trim()
+        var studyProgram = rawStudyProgram.trim()
+        var year = rawYear.trim()
+        var duration = rawDuration.trim()
+        var cost = rawCost.trim()
+        val collectedRefs = rawReferences.toMutableList()
+
+        fun harvestMetadataFromLines(text: String) {
+            text.lines().forEach { rawLine ->
+                val line = rawLine.trim().replace("**", "")
+                if (line.isBlank()) return@forEach
+                val ketuaMatch = Regex("(?i)^(?:Ketua\\s+Peneliti|Peneliti\\s+Utama|Penulis\\s+1|Ketua)\\s*[:\\-]\\s*(.+)$").find(line)
+                if (ketuaMatch != null) {
+                    val v = ketuaMatch.groupValues[1].trim()
+                    val instInParens = Regex("\\(([^)]+)\\)").find(v)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                    val nameOnly = v.replace(Regex("\\([^)]*\\)"), "").trim()
+                    if (authorName.isBlank() && nameOnly.isNotBlank() && !nameOnly.startsWith("[")) {
+                        authorName = nameOnly
+                    }
+                    if (campusName.isBlank() && instInParens.isNotBlank() && !instInParens.startsWith("[")) {
+                        campusName = instInParens
+                    }
+                }
+                val anggotaMatch = Regex("(?i)^(?:Anggota\\s+Peneliti|Anggota|Penulis\\s+2|Peneliti\\s+2)\\s*[:\\-]\\s*(.+)$").find(line)
+                if (anggotaMatch != null) {
+                    val v = anggotaMatch.groupValues[1].trim()
+                    if (v.isNotBlank() && !v.startsWith("[") && coAuthorList.none { it.contains(v.take(12), ignoreCase = true) }) {
+                        coAuthorList += "$v | - | Anggota"
+                    }
+                }
+                val nidnMatch = Regex("(?i)^(?:NIDN|NUPTK|NIM|NPM)(?:\\s*/\\s*\\w+)*\\s*[:\\-]\\s*(.+)$").find(line)
+                if (nidnMatch != null && authorId.isBlank()) {
+                    val v = nidnMatch.groupValues[1].trim()
+                    if (v.isNotBlank() && !v.startsWith("[")) authorId = v
+                }
+                val instMatch = Regex("(?i)^(?:Institusi|Perguruan\\s+Tinggi|Kampus|Afiliasi)(?:\\s*/\\s*Prodi)?\\s*[:\\-]\\s*(.+)$").find(line)
+                if (instMatch != null && campusName.isBlank()) {
+                    val v = instMatch.groupValues[1].trim()
+                    if (v.isNotBlank() && !v.startsWith("[")) campusName = v
+                }
+                val prodiMatch = Regex("(?i)^(?:Program\\s+Studi|Prodi)\\s*[:\\-]\\s*(.+)$").find(line)
+                if (prodiMatch != null && studyProgram.isBlank()) {
+                    val v = prodiMatch.groupValues[1].trim()
+                    if (v.isNotBlank() && !v.startsWith("[")) studyProgram = v
+                }
+                val lamaMatch = Regex("(?i)^(?:Lama\\s+Penelitian)\\s*[:\\-]\\s*(.+)$").find(line)
+                if (lamaMatch != null && duration.isBlank()) {
+                    val v = lamaMatch.groupValues[1].trim()
+                    if (v.isNotBlank() && !v.startsWith("[")) duration = v
+                }
+                val biayaMatch = Regex("(?i)^(?:Biaya(?:\\s+yang\\s+diperlukan)?)\\s*[:\\-]\\s*(.+)$").find(line)
+                if (biayaMatch != null && cost.isBlank()) {
+                    val v = biayaMatch.groupValues[1].trim()
+                    if (v.isNotBlank() && !v.startsWith("[")) cost = v
+                }
+                if (year.isBlank() && Regex("^(20\\d{2})$").matches(line)) {
+                    year = line
+                }
+            }
+        }
+
+        if (articleFallbackText.isNotBlank()) {
+            harvestMetadataFromLines(articleFallbackText.take(2500))
+        }
+
+        val bodyCandidates = mutableListOf<RawSectionInput>()
+        val abstrakChunks = mutableListOf<String>()
+        var kataPengantarRaw = ""
+
+        for (sec in rawSections) {
+            val gLower = sec.chapterGroup.trim().lowercase()
+            val tLower = sec.sectionTitle.trim().lowercase()
+            val combined = "$gLower $tLower"
+
+            when {
+                // Rogue cover / pengesahan / tim peneliti / daftar isi sections: harvest metadata & discard
+                tLower.contains("cover") || tLower.contains("sampul") ||
+                    tLower.contains("pengesahan") || tLower.contains("tim peneliti") ||
+                    tLower == "daftar isi" || gLower == "cover" -> {
+                    harvestMetadataFromLines(sec.content)
+                }
+                // Rogue daftar pustaka section: extract citations & discard from body sections
+                tLower.contains("daftar pustaka") || tLower == "pustaka" ||
+                    tLower == "referensi" || tLower == "references" ||
+                    gLower.contains("daftar pustaka") -> {
+                    sec.content.lines().forEach { line ->
+                        val parsed = parseCitationLine(line)
+                        if (parsed != null && collectedRefs.none { it.title.equals(parsed.title, ignoreCase = true) }) {
+                            collectedRefs += parsed
+                        }
+                    }
+                }
+                tLower.contains("kata pengantar") -> {
+                    if (kataPengantarRaw.isBlank()) {
+                        val cleanedKp = sec.content
+                            .replace("[Lengkapi bagian ini sesuai data penelitian Anda]", "", ignoreCase = true)
+                            .trim()
+                        if (cleanedKp.length > 40) kataPengantarRaw = cleanedKp
+                    }
+                }
+                combined.contains("abstrak") || combined.contains("abstract") -> {
+                    val cleanedAbs = sec.content
+                        .replace("[Lengkapi bagian ini sesuai data penelitian Anda]", "", ignoreCase = true)
+                        .trim()
+                    if (cleanedAbs.isNotBlank()) {
+                        val hasHeader = cleanedAbs.startsWith("abstrak", ignoreCase = true) ||
+                            cleanedAbs.startsWith("abstract", ignoreCase = true)
+                        abstrakChunks += if (hasHeader) {
+                            cleanedAbs
+                        } else if (tLower.contains("abstract") && !tLower.contains("abstrak")) {
+                            "Abstract:\n$cleanedAbs"
+                        } else {
+                            "Abstrak:\n$cleanedAbs"
+                        }
+                    }
+                }
+                else -> bodyCandidates += sec
+            }
+        }
+
+        // Also scan articleFallbackText tail for Daftar Pustaka if collectedRefs is still empty
+        if (collectedRefs.isEmpty() && articleFallbackText.isNotBlank()) {
+            val refHeader = Regex("(?im)^\\s*(?:DAFTAR\\s+PUSTAKA|REFERENCES?|REFERENSI)\\s*$").find(articleFallbackText)
+            if (refHeader != null) {
+                val tail = articleFallbackText.substring(refHeader.range.last + 1)
+                tail.lines().forEach { line ->
+                    val parsed = parseCitationLine(line)
+                    if (parsed != null && collectedRefs.none { it.title.equals(parsed.title, ignoreCase = true) }) {
+                        collectedRefs += parsed
+                    }
+                }
+            }
+        }
+
+        fun classifyGroup(sec: RawSectionInput): String {
+            val g = sec.chapterGroup.trim().uppercase()
+            val t = sec.sectionTitle.trim().lowercase()
+            return when {
+                t.contains("lampiran") || t.contains("dokumentasi penelitian") || g.contains("LAMPIRAN") -> GROUP_LAMPIRAN
+                t.contains("kesimpulan") || t.contains("simpulan") || t.contains("saran") ||
+                    t.contains("penutup") || g.contains("BAB VI") || g.contains("PENUTUP") -> GROUP_BAB_VI
+                g == GROUP_BAB_V || g.startsWith("BAB V ") || g == "BAB V" -> {
+                    if (t.contains("kesimpulan") || t.contains("saran")) GROUP_BAB_VI else GROUP_BAB_V
+                }
+                g == GROUP_BAB_IV || g.startsWith("BAB IV") ||
+                    t.contains("hasil penelitian") || t.contains("kondisi aktual") || t.contains("temuan") -> GROUP_BAB_IV
+                g == GROUP_BAB_III || g.startsWith("BAB III") ||
+                    t.contains("metodologi") || t.contains("metode penelitian") ||
+                    t.contains("pendekatan dan jenis") || t.contains("kehadiran peneliti") ||
+                    t.contains("sumber data") || t.contains("pengumpulan data") ||
+                    t.contains("analisis data") || t.contains("keabsahan data") ||
+                    t.contains("rencana pembahasan") -> GROUP_BAB_III
+                g == GROUP_BAB_II || g.startsWith("BAB II") ||
+                    t.contains("kajian pustaka") || t.contains("tinjauan pustaka") ||
+                    t.contains("landasan teori") || t.contains("kerangka berfikir") ||
+                    t.contains("kerangka berpikir") || t.contains("kerangka pemikiran") ||
+                    t.contains("konsep ") -> GROUP_BAB_II
+                g == GROUP_BAB_I || g.startsWith("BAB I") ||
+                    t.contains("pendahuluan") || t.contains("latar belakang") ||
+                    t.contains("rumusan masalah") || t.contains("tujuan penelitian") ||
+                    t.contains("kajian terdahulu") || t.contains("penelitian terdahulu") -> GROUP_BAB_I
+                // Ambiguous "Pembahasan" outside BAB I..III goes to BAB V unless BAB IV empty
+                t.contains("pembahasan") || t.contains("problematika") || t.contains("upaya solusi") || t.contains("perspektif") -> GROUP_BAB_V
+                else -> GROUP_BAB_IV
+            }
+        }
+
+        val grouped = linkedMapOf<String, MutableList<RawSectionInput>>(
+            GROUP_BAB_I to mutableListOf(),
+            GROUP_BAB_II to mutableListOf(),
+            GROUP_BAB_III to mutableListOf(),
+            GROUP_BAB_IV to mutableListOf(),
+            GROUP_BAB_V to mutableListOf(),
+            GROUP_BAB_VI to mutableListOf(),
+            GROUP_LAMPIRAN to mutableListOf()
+        )
+
+        bodyCandidates.forEach { sec ->
+            val targetGroup = classifyGroup(sec)
+            val cleanedBody = stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+            val cleanSecTitle = sec.sectionTitle.trim()
+                .replace(Regex("^(?:BAB\\s+[IVXLC]+\\s*[-:]?\\s*)", RegexOption.IGNORE_CASE), "")
+                .trim()
+                .ifBlank { sec.sectionTitle.trim() }
+            grouped.getValue(targetGroup).add(
+                RawSectionInput(targetGroup, cleanSecTitle, cleanedBody)
+            )
+        }
+
+        fun formatLetteredSubsections(group: String, list: List<RawSectionInput>, fallbackTemplates: List<Pair<String, String>>): List<RawSectionInput> {
+            if (list.isEmpty()) {
+                return fallbackTemplates.map { (title, defaultBody) -> RawSectionInput(group, title, defaultBody) }
+            }
+            val letters = listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
+            return list.mapIndexed { idx, sec ->
+                val bareTitle = sec.sectionTitle.trim()
+                    .replace(Regex("^(?:[A-Z]\\.|\\d+(?:\\.\\d+)*)\\s*"), "")
+                    .trim()
+                    .ifBlank { fallbackTemplates.getOrNull(idx)?.first?.substringAfter(". ") ?: "Subbagian ${idx + 1}" }
+                val prefix = letters.getOrElse(idx) { "${idx + 1}" }
+                sec.copy(chapterGroup = group, sectionTitle = "$prefix. $bareTitle")
+            }
+        }
+
+        val normalizedSections = mutableListOf<RawSectionInput>()
+
+        // AWAL
+        val kpContent = if (kataPengantarRaw.isNotBlank()) {
+            kataPengantarRaw
+        } else {
+            val judulQuoted = "\"$cleanedTitle\""
+            val inst = campusName.ifBlank { DEFAULT_INSTITUTION }
+            "Assalamu'alaikum Warahmatullahi Wabarakatuh\n\n" +
+                "Penulis ucapkan hamdan wa syukron lillah atas limpahan rahmat dan bimbingan Allah SWT, " +
+                "penelitian yang berjudul $judulQuoted dapat selesai dengan baik. Semoga hasil penelitian ini bermanfaat bagi semuanya. " +
+                "Sholawat dan salam semoga tetap tercurahkan kepada junjungan kita Nabi Agung Muhammad SAW " +
+                "yang telah membimbing kita minadz al dzulum ila an-nur.\n\n" +
+                "Penulis menyampaikan rasa hormat serta ucapan terima kasih kepada berbagai pihak yang telah memberikan kontribusi baik secara moril maupun materiil, baik langsung maupun tidak langsung, di antaranya:\n" +
+                "1. Pimpinan $inst.\n" +
+                "2. Rekan-rekan dosen dan segenap civitas akademika $inst.\n" +
+                "3. Lembaga Penelitian dan Pengabdian kepada Masyarakat (LP2M) $inst yang telah membantu penulis.\n\n" +
+                "Semoga semua kebaikan dan keikhlasan yang telah membantu mendapat balasan dari Allah SWT. Akhir kata kami berharap semoga hasil penelitian ini bermanfaat bagi para pembaca. Amin..."
+        }
+        normalizedSections += RawSectionInput(GROUP_AWAL, "Kata Pengantar", kpContent)
+
+        val mergedAbstrak = abstrakChunks.joinToString("\n\n").trim()
+        normalizedSections += RawSectionInput(GROUP_AWAL, "Abstrak & Abstract", mergedAbstrak)
+
+        val canonicalDefaults = sectionsList().groupBy({ it.first }, { it.second to it.third })
+        normalizedSections += formatLetteredSubsections(GROUP_BAB_I, grouped.getValue(GROUP_BAB_I), canonicalDefaults[GROUP_BAB_I].orEmpty())
+        normalizedSections += formatLetteredSubsections(GROUP_BAB_II, grouped.getValue(GROUP_BAB_II), canonicalDefaults[GROUP_BAB_II].orEmpty())
+        normalizedSections += formatLetteredSubsections(GROUP_BAB_III, grouped.getValue(GROUP_BAB_III), canonicalDefaults[GROUP_BAB_III].orEmpty())
+        normalizedSections += formatLetteredSubsections(GROUP_BAB_IV, grouped.getValue(GROUP_BAB_IV), canonicalDefaults[GROUP_BAB_IV].orEmpty())
+        normalizedSections += formatLetteredSubsections(GROUP_BAB_V, grouped.getValue(GROUP_BAB_V), canonicalDefaults[GROUP_BAB_V].orEmpty())
+        normalizedSections += formatLetteredSubsections(GROUP_BAB_VI, grouped.getValue(GROUP_BAB_VI), canonicalDefaults[GROUP_BAB_VI].orEmpty())
+
+        val lampiranItems = grouped.getValue(GROUP_LAMPIRAN)
+        if (lampiranItems.isEmpty()) {
+            normalizedSections += RawSectionInput(GROUP_LAMPIRAN, "Lampiran 1 Dokumentasi Penelitian", "")
+        } else {
+            lampiranItems.forEach { sec ->
+                val cleanLampBody = if (sec.content.contains("Lengkapi bagian ini", ignoreCase = true) && sec.content.length < 80) "" else sec.content
+                normalizedSections += RawSectionInput(GROUP_LAMPIRAN, sec.sectionTitle, cleanLampBody)
+            }
+        }
+
+        return NormalizedLaporanPayload(
+            docTitle = cleanedTitle,
+            authorName = authorName,
+            authorIdNumber = authorId,
+            coAuthors = coAuthorList.distinctBy { it.lowercase() }.joinToString("; "),
+            lecturerName = lecturerName,
+            faculty = faculty,
+            studyProgram = studyProgram,
+            campusName = campusName.ifBlank { DEFAULT_INSTITUTION },
+            year = year.ifBlank { DEFAULT_YEAR },
+            researchDuration = duration,
+            researchCost = cost,
+            sections = normalizedSections,
+            references = collectedRefs
         )
     }
 }

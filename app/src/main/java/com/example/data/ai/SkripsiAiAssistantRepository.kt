@@ -72,19 +72,45 @@ data class TemplateMappedSection(
     val content: String
 )
 
+data class TemplateExtractedReference(
+    val authors: String = "",
+    val year: String = "",
+    val title: String = "",
+    val journalName: String = "",
+    val volume: String = "",
+    val issue: String = "",
+    val pages: String = "",
+    val publisherCity: String = "",
+    val doi: String = "",
+    val rawCitation: String = ""
+)
+
 data class TemplateCopyResult(
     val docTitle: String,
     val docType: String,
+    val campusTemplateId: String = "",
     val templateSummary: String,
+    val authorName: String = "",
+    val authorIdNumber: String = "",
+    val coAuthors: String = "",
+    val authorEmail: String = "",
+    val lecturerName: String = "",
+    val faculty: String = "",
+    val studyProgram: String = "",
+    val campusName: String = "",
+    val year: String = "",
+    val researchDuration: String = "",
+    val researchCost: String = "",
     val fontName: String = "Times New Roman",
     val fontSizePt: Long = 12L,
     val lineSpacing: Double = 1.5,
     val marginTopCm: Double = 4.0,
-    val marginLeftCm: Double = 4.0,
+    val marginLeftCm: Double = 3.0,
     val marginRightCm: Double = 3.0,
     val marginBottomCm: Double = 3.0,
     val journalColumns: Long = 1L,
     val sections: List<TemplateMappedSection> = emptyList(),
+    val references: List<TemplateExtractedReference> = emptyList(),
     val notes: String = ""
 ) {
     fun formatSummary(): String {
@@ -96,6 +122,12 @@ data class TemplateCopyResult(
 
     fun toPlainFormattedText(): String = buildString {
         appendLine(docTitle.uppercase())
+        if (authorName.isNotBlank()) {
+            appendLine("Peneliti: $authorName")
+        }
+        if (coAuthors.isNotBlank()) {
+            appendLine("Tim: $coAuthors")
+        }
         appendLine()
         var lastGroup = ""
         sections.forEach { sec ->
@@ -106,6 +138,20 @@ data class TemplateCopyResult(
             if (sec.sectionTitle.isNotBlank()) appendLine(sec.sectionTitle)
             appendLine(sec.content.trim())
             appendLine()
+        }
+        if (references.isNotEmpty()) {
+            appendLine("DAFTAR PUSTAKA")
+            references.forEach { ref ->
+                val line = ref.rawCitation.ifBlank {
+                    listOfNotNull(
+                        ref.authors.takeIf { it.isNotBlank() },
+                        ref.year.takeIf { it.isNotBlank() }?.let { "($it)." },
+                        ref.title.takeIf { it.isNotBlank() },
+                        ref.journalName.takeIf { it.isNotBlank() }
+                    ).joinToString(" ")
+                }
+                if (line.isNotBlank()) appendLine(line)
+            }
         }
     }.trim()
 }
@@ -649,6 +695,41 @@ class SkripsiAiAssistantRepository(
         }
     }
 
+    private fun detectTargetTemplateId(
+        templateBundle: ImportedDocBundle?,
+        libraryTemplate: LibraryTemplateItem?,
+        extraInstructions: String
+    ): String {
+        val libId = libraryTemplate?.campusTemplate?.trim().orEmpty()
+        val tplName = templateBundle?.displayName ?: libraryTemplate?.name.orEmpty()
+        val tplText = templateBundle?.extractedText.orEmpty()
+
+        if (com.example.data.model.LaporanPenelitianHelper.isTemplateTargetMatch(
+                displayName = tplName,
+                extractedText = tplText,
+                libraryTemplateId = libId,
+                extraInstructions = extraInstructions
+            )
+        ) {
+            return com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID
+        }
+        if (libId.isNotBlank() && !libId.equals("SN-Dikti", ignoreCase = true)) {
+            return libId
+        }
+        val combinedLower = "$tplName ${tplText.take(2500)}".lowercase()
+        return when {
+            combinedLower.contains("baitul hikmah") ->
+                com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
+            combinedLower.contains("abdi unisap") ->
+                com.example.data.model.AbdiUnisapJournalHelper.TEMPLATE_ID
+            combinedLower.contains("iches") ->
+                com.example.data.model.IchesJournalHelper.TEMPLATE_ID
+            combinedLower.contains("abu zairi") && combinedLower.contains("makalah") ->
+                com.example.data.model.IazMakalahHelper.TEMPLATE_ID
+            else -> ""
+        }
+    }
+
     suspend fun mapArticleIntoTemplate(
         templateBundle: ImportedDocBundle?,
         libraryTemplate: LibraryTemplateItem?,
@@ -665,30 +746,74 @@ class SkripsiAiAssistantRepository(
             return Result.failure(IllegalArgumentException("Unggah file artikel atau tempelkan teks artikel yang ingin dirapikan."))
         }
 
-        val resolvedFontName = templateBundle?.fontName?.takeIf { it.isNotBlank() }
-            ?: libraryTemplate?.fontName?.takeIf { it.isNotBlank() }
-            ?: "Times New Roman"
-        val resolvedFontSize = templateBundle?.fontSizePt?.takeIf { it in 10L..14L }
-            ?: libraryTemplate?.fontSizePt?.takeIf { it in 10L..14L }
-            ?: 12L
-        val resolvedLineSpacing = templateBundle?.lineSpacing?.takeIf { it in 1.0..2.5 }
-            ?: libraryTemplate?.lineSpacing?.takeIf { it in 1.0..2.5 }
-            ?: 1.5
-        val resolvedMarginTop = templateBundle?.marginTopCm?.takeIf { it in 1.0..6.0 }
-            ?: libraryTemplate?.marginTopCm?.takeIf { it in 1.0..6.0 }
-            ?: 4.0
-        val resolvedMarginLeft = templateBundle?.marginLeftCm?.takeIf { it in 1.0..6.0 }
-            ?: libraryTemplate?.marginLeftCm?.takeIf { it in 1.0..6.0 }
-            ?: 4.0
-        val resolvedMarginRight = templateBundle?.marginRightCm?.takeIf { it in 1.0..6.0 }
-            ?: libraryTemplate?.marginRightCm?.takeIf { it in 1.0..6.0 }
-            ?: 3.0
-        val resolvedMarginBottom = templateBundle?.marginBottomCm?.takeIf { it in 1.0..6.0 }
-            ?: libraryTemplate?.marginBottomCm?.takeIf { it in 1.0..6.0 }
-            ?: 3.0
-        val resolvedColumns = templateBundle?.journalColumns?.takeIf { it in 1L..2L }
-            ?: libraryTemplate?.journalColumns?.takeIf { it in 1L..2L }
-            ?: 1L
+        val targetTemplateId = detectTargetTemplateId(templateBundle, libraryTemplate, extraInstructions)
+        val isLaporanTarget = com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(targetTemplateId)
+
+        val resolvedFontName = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.DEFAULT_FONT
+        } else {
+            templateBundle?.fontName?.takeIf { it.isNotBlank() }
+                ?: libraryTemplate?.fontName?.takeIf { it.isNotBlank() }
+                ?: "Times New Roman"
+        }
+        val resolvedFontSize = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.DEFAULT_FONT_SIZE_PT
+        } else {
+            templateBundle?.fontSizePt?.takeIf { it in 10L..14L }
+                ?: libraryTemplate?.fontSizePt?.takeIf { it in 10L..14L }
+                ?: 12L
+        }
+        val resolvedLineSpacing = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.DEFAULT_LINE_SPACING
+        } else {
+            templateBundle?.lineSpacing?.takeIf { it in 1.0..2.5 }
+                ?: libraryTemplate?.lineSpacing?.takeIf { it in 1.0..2.5 }
+                ?: 1.5
+        }
+        val resolvedMarginTop = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.MARGIN_TOP_CM
+        } else {
+            templateBundle?.marginTopCm?.takeIf { it in 1.0..6.0 }
+                ?: libraryTemplate?.marginTopCm?.takeIf { it in 1.0..6.0 }
+                ?: 4.0
+        }
+        val resolvedMarginLeft = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.MARGIN_LEFT_CM
+        } else {
+            templateBundle?.marginLeftCm?.takeIf { it in 1.0..6.0 }
+                ?: libraryTemplate?.marginLeftCm?.takeIf { it in 1.0..6.0 }
+                ?: 4.0
+        }
+        val resolvedMarginRight = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.MARGIN_RIGHT_CM
+        } else {
+            templateBundle?.marginRightCm?.takeIf { it in 1.0..6.0 }
+                ?: libraryTemplate?.marginRightCm?.takeIf { it in 1.0..6.0 }
+                ?: 3.0
+        }
+        val resolvedMarginBottom = if (isLaporanTarget) {
+            com.example.data.model.LaporanPenelitianHelper.MARGIN_BOTTOM_CM
+        } else {
+            templateBundle?.marginBottomCm?.takeIf { it in 1.0..6.0 }
+                ?: libraryTemplate?.marginBottomCm?.takeIf { it in 1.0..6.0 }
+                ?: 3.0
+        }
+        val resolvedColumns = if (isLaporanTarget) {
+            1L
+        } else {
+            templateBundle?.journalColumns?.takeIf { it in 1L..2L }
+                ?: libraryTemplate?.journalColumns?.takeIf { it in 1L..2L }
+                ?: 1L
+        }
+
+        val combinedArticleText = buildString {
+            if (articleBundle?.extractedText?.isNotBlank() == true) {
+                appendLine(articleBundle.extractedText)
+            }
+            if (pastedArticleText.isNotBlank()) {
+                appendLine(pastedArticleText.trim())
+            }
+        }.trim()
 
         val promptText = buildString {
             appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur template target.")
@@ -729,20 +854,65 @@ class SkripsiAiAssistantRepository(
                 appendLine("Pastikan gaya bahasa, nada penulisan (mis. bahasa pelaporan/laporan resmi/EYD V), serta penataan bab benar-benar mengikuti perintah di atas tanpa mengarang data baru.")
                 appendLine("[/PERINTAH PENGGUNA YANG HARUS DIIKUTI]")
             }
+            if (isLaporanTarget) {
+                appendLine()
+                appendLine("[ATURAN KHUSUS TEMPLATE LAPORAN PENELITIAN (WAJIB DIPATUHI)]")
+                appendLine("1. JANGAN membuat bagian/section berjudul 'COVER', 'COVER TIM PENELITI', 'HALAMAN PENGESAHAN', 'DAFTAR ISI', atau 'DAFTAR PUSTAKA' di dalam array 'sections'! Sampul Tim Peneliti, Halaman Pengesahan (13 baris + tanda tangan), Daftar Isi (Romawi & Arab), dan Daftar Pustaka APA 7 dirender OTOMATIS oleh sistem aplikasi dari field metadata JSON dan array 'references'.")
+                appendLine("2. Ekstrak metadata asli artikel ke field JSON: authorName (hanya nama Ketua Peneliti + gelar tanpa nama kampus), authorIdNumber (NIDN/NIM jika ada), coAuthors (format 'Nama Anggota (Kampus jika ada) | NIDN/NIM atau - | Anggota', dipisah titik koma jika >1), campusName (nama institusi ketua peneliti), studyProgram, year, lecturerName (jika ada Ketua LP2M), researchDuration, researchCost. Jika tidak ada di artikel, isi string kosong \"\".")
+                appendLine("3. Gunakan HANYA 'chapterGroup' persis berikut pada 'sections' (urutan harus rapi):")
+                appendLine("   - \"AWAL\":")
+                appendLine("     * \"Kata Pengantar\" (isi kalimat kata pengantar laporan penelitian yang formal & menyebut judul penelitian; JANGAN tulis tanggal/tanda tangan di akhir)")
+                appendLine("     * \"Abstrak & Abstract\" (format persis:\n       Abstrak:\n       [Nama Belakang, Nama Depan], [Tahun], [Judul Penelitian]\n       <1 paragraf ringkasan 150-250 kata>\n       Kata Kunci: k1, k2, k3, k4\n\n       Abstract:\n       [Last Name, First Name], [Year], [English Title]\n       <1 paragraf terjemahan bahasa Inggris>\n       Keywords: k1, k2, k3, k4)")
+                appendLine("   - \"BAB I PENDAHULUAN\": \"A. Latar Belakang\", \"B. Rumusan Masalah\", \"C. Tujuan Penelitian\", \"D. Kajian Terdahulu\" (jika artikel memuat kajian/penelitian terdahulu, sajikan pengantar + tabel Markdown 'Tabel 1.1 Kajian Terdahulu' dengan kolom | No | Penulis, Tahun, Judul | Hasil Penelitian | Persamaan | Perbedaan | + baris 'Sumber: data diolah oleh peneliti, <tahun>.')")
+                appendLine("   - \"BAB II KAJIAN PUSTAKA\": \"A. Konsep <Topik Utama 1>\", \"B. Konsep <Topik Utama 2>\", \"C. <Topik> dalam Perspektif <Teori/Hukum A>\", \"D. <Topik> dalam Perspektif <Teori/Hukum B>\", \"E. Kerangka Berfikir Penelitian\" (jika cocok sertakan 'Gambar 1. Bagan Kerangka Berfikir Penelitian' + '(Ilustrasi Konseptual: ... -> ... -> ...)' + 'Sumber: data diolah oleh peneliti, <tahun>.')")
+                appendLine("   - \"BAB III METODOLOGI PENELITIAN\": \"A. Pendekatan dan Jenis Penelitian\", \"B. Kehadiran Peneliti\", \"C. Jenis dan Sumber Data\", \"D. Teknik Pengumpulan Data\", \"E. Teknik Analisis Data\", \"F. Rencana Pembahasan\", \"G. Pengecekan Keabsahan Data\"")
+                appendLine("   - \"BAB IV HASIL DAN PEMBAHASAN\": \"A. Dampak dan Kondisi Aktual Masalah Penelitian\", \"B. Hasil Penelitian\" (seluruh temuan empiris/data artikel dipetakan rapi dengan penomoran 1., 2., 3., ... atau tabel Markdown)")
+                appendLine("   - \"BAB V PEMBAHASAN\": \"A. Pengertian <Topik Utama>\", \"B. Dampak <Topik> terhadap <Objek Penelitian>\", \"C. Perspektif <Teori/Hukum A>\", \"D. Perspektif <Teori/Hukum B>\", \"E. Problematika dan Tantangan\", \"F. Upaya Solusi dan Perlindungan\"")
+                appendLine("   - \"BAB VI PENUTUP\": \"A. Kesimpulan\", \"B. Saran\"")
+                appendLine("   - \"LAMPIRAN\": \"Lampiran 1 Dokumentasi Penelitian\" (isi \"\" jika artikel tidak punya foto/lampiran)")
+                appendLine("4. Gunakan gaya bahasa PELAPORAN PENELITIAN yang baku, objektif, dan sistematis sesuai EYD V tanpa mengarang angka/temuan/sitasi yang tidak ada pada artikel asli.")
+                appendLine("5. Ekstrak seluruh pustaka/daftar referensi dari artikel sumber ke array 'references'. Jangan buang atau duplikasi Daftar Pustaka ke dalam BAB VI.")
+                appendLine("[/ATURAN KHUSUS TEMPLATE LAPORAN PENELITIAN]")
+            }
             appendLine()
             appendLine("Kembalikan JSON dengan skema persis berikut:")
             appendLine(
                 """
                 {
-                  "docTitle": "Judul artikel sesuai sumber pengguna",
-                  "docType": "MAKALAH" atau "JURNAL" atau "SKRIPSI",
+                  "docTitle": "Judul artikel sesuai sumber pengguna tanpa kata LAPORAN PENELITIAN",
+                  "docType": "${if (isLaporanTarget) "SKRIPSI" else "MAKALAH atau JURNAL atau SKRIPSI"}",
+                  "authorName": "Nama Ketua Peneliti / Penulis pertama + gelar (jika tercantum)",
+                  "authorIdNumber": "NIDN/NIM/NPM ketua peneliti (jika tercantum, jika tidak kosongkan)",
+                  "coAuthors": "Daftar anggota peneliti format: Nama Anggota (Institusi jika ada) | NIDN/NIM atau - | Anggota",
+                  "authorEmail": "Email penulis jika tercantum",
+                  "lecturerName": "Nama Ketua LP2M | NIDN (jika tercantum)",
+                  "faculty": "Jabatan Fungsional / Fakultas (jika tercantum)",
+                  "studyProgram": "Program studi jika tercantum",
+                  "campusName": "Nama institusi penelitian/kampus jika tercantum",
+                  "year": "Tahun penelitian (mis. 2026)",
+                  "researchDuration": "Lama penelitian jika tercantum",
+                  "researchCost": "Biaya penelitian jika tercantum",
                   "templateSummary": "Ringkasan singkat struktur template yang diikuti (1 kalimat)",
                   "notes": "Catatan singkat bagian yang perlu dilengkapi pengguna (bila ada)",
                   "sections": [
                     {
-                      "chapterGroup": "BAB I PENDAHULUAN atau AWAL atau PENDAHULUAN",
-                      "sectionTitle": "1.1 Latar Belakang atau nama bagian sesuai template",
+                      "chapterGroup": "AWAL atau BAB I PENDAHULUAN .. BAB VI PENUTUP atau LAMPIRAN",
+                      "sectionTitle": "Nama subbab sesuai template",
                       "content": "Teks artikel yang sudah dirapikan ke bagian ini (gunakan baris kosong antar paragraf, jaga semua fakta & sitasi asli)."
+                    }
+                  ],
+                  "references": [
+                    {
+                      "authors": "Nama penulis (mis. Rahman, A.)",
+                      "year": "Tahun terbit",
+                      "title": "Judul buku/artikel",
+                      "journalName": "Nama jurnal / penerbit",
+                      "volume": "",
+                      "issue": "",
+                      "pages": "",
+                      "publisherCity": "",
+                      "doi": "",
+                      "rawCitation": "Teks sitasi lengkap APA 7"
                     }
                   ]
                 }
@@ -781,7 +951,7 @@ class SkripsiAiAssistantRepository(
                 .trim()
             val obj = JSONObject(cleanedJson)
             val arr = obj.optJSONArray("sections") ?: JSONArray()
-            val mappedSections = buildList {
+            val rawSections = buildList {
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
                     val title = item.optString("sectionTitle").trim()
@@ -798,8 +968,130 @@ class SkripsiAiAssistantRepository(
                     }
                 }
             }
-            if (mappedSections.isEmpty()) {
+            if (rawSections.isEmpty()) {
                 throw IllegalStateException("AI tidak menghasilkan bagian terstruktur. Coba periksa isi file template/artikel dan ulangi.")
+            }
+
+            val refsArr = obj.optJSONArray("references") ?: JSONArray()
+            val rawRefs = buildList {
+                for (i in 0 until refsArr.length()) {
+                    val r = refsArr.optJSONObject(i) ?: continue
+                    val title = r.optString("title").trim()
+                    val authors = r.optString("authors").trim()
+                    val rawCite = r.optString("rawCitation").trim()
+                    if (title.isNotBlank() || authors.isNotBlank() || rawCite.isNotBlank()) {
+                        val fallbackParsed = if (title.isBlank() && rawCite.isNotBlank()) {
+                            com.example.data.model.LaporanPenelitianHelper.parseCitationLine(rawCite)
+                        } else null
+                        add(
+                            TemplateExtractedReference(
+                                authors = authors.ifBlank { fallbackParsed?.authors.orEmpty() },
+                                year = r.optString("year").trim().ifBlank { fallbackParsed?.year.orEmpty() },
+                                title = title.ifBlank { fallbackParsed?.title ?: rawCite },
+                                journalName = r.optString("journalName").trim().ifBlank { fallbackParsed?.journalName.orEmpty() },
+                                volume = r.optString("volume").trim(),
+                                issue = r.optString("issue").trim(),
+                                pages = r.optString("pages").trim(),
+                                publisherCity = r.optString("publisherCity").trim(),
+                                doi = r.optString("doi").trim().ifBlank { fallbackParsed?.doi.orEmpty() },
+                                rawCitation = rawCite
+                            )
+                        )
+                    }
+                }
+            }
+
+            val rawTitle = obj.optString("docTitle").trim().ifBlank {
+                articleBundle?.displayName?.substringBeforeLast('.')?.replace('_', ' ')
+                    ?: "Dokumen Hasil Template"
+            }
+
+            if (isLaporanTarget) {
+                val normalized = com.example.data.model.LaporanPenelitianHelper.normalizeMappedPayload(
+                    rawTitle = rawTitle,
+                    rawSections = rawSections.map {
+                        com.example.data.model.LaporanPenelitianHelper.RawSectionInput(
+                            chapterGroup = it.chapterGroup,
+                            sectionTitle = it.sectionTitle,
+                            content = it.content
+                        )
+                    },
+                    rawAuthorName = obj.optString("authorName").trim(),
+                    rawAuthorId = obj.optString("authorIdNumber").trim(),
+                    rawCoAuthors = obj.optString("coAuthors").trim(),
+                    rawLecturerName = obj.optString("lecturerName").trim(),
+                    rawFaculty = obj.optString("faculty").trim(),
+                    rawStudyProgram = obj.optString("studyProgram").trim(),
+                    rawCampusName = obj.optString("campusName").trim(),
+                    rawYear = obj.optString("year").trim(),
+                    rawDuration = obj.optString("researchDuration").trim(),
+                    rawCost = obj.optString("researchCost").trim(),
+                    rawReferences = rawRefs.map {
+                        com.example.data.model.LaporanPenelitianHelper.ParsedReferenceDraft(
+                            authors = it.authors,
+                            year = it.year,
+                            title = it.title,
+                            journalName = it.journalName,
+                            volume = it.volume,
+                            issue = it.issue,
+                            pages = it.pages,
+                            publisherCity = it.publisherCity,
+                            doi = it.doi,
+                            rawCitation = it.rawCitation
+                        )
+                    },
+                    articleFallbackText = combinedArticleText
+                )
+                return Result.success(
+                    TemplateCopyResult(
+                        docTitle = normalized.docTitle,
+                        docType = com.example.data.model.DocumentType.SKRIPSI.name,
+                        campusTemplateId = com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID,
+                        templateSummary = obj.optString("templateSummary").trim()
+                            .ifBlank { "Menyesuaikan struktur baku Template Laporan Penelitian (STIS / LP2M): Cover Tim Peneliti, Pengesahan, Kata Pengantar, Daftar Isi, Abstrak/Abstract, BAB I–VI, Daftar Pustaka APA 7, & Lampiran." },
+                        authorName = normalized.authorName,
+                        authorIdNumber = normalized.authorIdNumber,
+                        coAuthors = normalized.coAuthors,
+                        authorEmail = obj.optString("authorEmail").trim(),
+                        lecturerName = normalized.lecturerName,
+                        faculty = normalized.faculty,
+                        studyProgram = normalized.studyProgram,
+                        campusName = normalized.campusName,
+                        year = normalized.year,
+                        researchDuration = normalized.researchDuration,
+                        researchCost = normalized.researchCost,
+                        fontName = resolvedFontName,
+                        fontSizePt = resolvedFontSize,
+                        lineSpacing = resolvedLineSpacing,
+                        marginTopCm = resolvedMarginTop,
+                        marginLeftCm = resolvedMarginLeft,
+                        marginRightCm = resolvedMarginRight,
+                        marginBottomCm = resolvedMarginBottom,
+                        journalColumns = 1L,
+                        sections = normalized.sections.map {
+                            TemplateMappedSection(
+                                chapterGroup = it.chapterGroup,
+                                sectionTitle = it.sectionTitle,
+                                content = it.content
+                            )
+                        },
+                        references = normalized.references.map {
+                            TemplateExtractedReference(
+                                authors = it.authors,
+                                year = it.year,
+                                title = it.title,
+                                journalName = it.journalName,
+                                volume = it.volume,
+                                issue = it.issue,
+                                pages = it.pages,
+                                publisherCity = it.publisherCity,
+                                doi = it.doi,
+                                rawCitation = it.rawCitation
+                            )
+                        },
+                        notes = obj.optString("notes").trim()
+                    )
+                )
             }
 
             val rawType = obj.optString("docType").uppercase()
@@ -813,13 +1105,22 @@ class SkripsiAiAssistantRepository(
 
             Result.success(
                 TemplateCopyResult(
-                    docTitle = obj.optString("docTitle").trim().ifBlank {
-                        articleBundle?.displayName?.substringBeforeLast('.')?.replace('_', ' ')
-                            ?: "Dokumen Hasil Template"
-                    },
+                    docTitle = rawTitle,
                     docType = safeDocType,
+                    campusTemplateId = targetTemplateId,
                     templateSummary = obj.optString("templateSummary").trim()
                         .ifBlank { "Menyesuaikan struktur ${templateBundle?.displayName ?: libraryTemplate?.name.orEmpty()}" },
+                    authorName = obj.optString("authorName").trim(),
+                    authorIdNumber = obj.optString("authorIdNumber").trim(),
+                    coAuthors = obj.optString("coAuthors").trim(),
+                    authorEmail = obj.optString("authorEmail").trim(),
+                    lecturerName = obj.optString("lecturerName").trim(),
+                    faculty = obj.optString("faculty").trim(),
+                    studyProgram = obj.optString("studyProgram").trim(),
+                    campusName = obj.optString("campusName").trim(),
+                    year = obj.optString("year").trim(),
+                    researchDuration = obj.optString("researchDuration").trim(),
+                    researchCost = obj.optString("researchCost").trim(),
                     fontName = resolvedFontName,
                     fontSizePt = resolvedFontSize,
                     lineSpacing = resolvedLineSpacing,
@@ -828,7 +1129,8 @@ class SkripsiAiAssistantRepository(
                     marginRightCm = resolvedMarginRight,
                     marginBottomCm = resolvedMarginBottom,
                     journalColumns = resolvedColumns,
-                    sections = mappedSections,
+                    sections = rawSections,
+                    references = rawRefs,
                     notes = obj.optString("notes").trim()
                 )
             )
