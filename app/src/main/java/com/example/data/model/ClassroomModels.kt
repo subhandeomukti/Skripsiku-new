@@ -266,6 +266,20 @@ data class RoomChatMessage(
 )
 
 @IgnoreExtraProperties
+data class RtcSignal(
+    @DocumentId val id: String = "",
+    val roomId: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val type: String = "",
+    val sdp: String = "",
+    val candidate: String = "",
+    val sdpMid: String = "",
+    val sdpMLineIndex: Long = 0L,
+    val createdAt: Timestamp? = null
+)
+
+@IgnoreExtraProperties
 data class SlideCommentItem(
     @DocumentId val id: String = "",
     val roomId: String = "",

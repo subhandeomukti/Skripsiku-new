@@ -483,7 +483,7 @@ object PdfExporter {
                             } else if (isMakalah && t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
                                 drawWrapped(t, footnotePaint, indent = subOffset, hangingIndent = subOffset + 14f, extraAfter = 4f)
                             } else if (isMakalah) {
-                                drawWrapped(b.text, bodyPaint, indent = subOffset, hangingIndent = subOffset, extraAfter = 8f)
+                                drawWrapped(b.text, bodyPaint, indent = subOffset + 36f, hangingIndent = subOffset, extraAfter = 8f)
                             } else {
                                 drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
                             }

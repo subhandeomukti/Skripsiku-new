@@ -95,14 +95,16 @@ object BaitulHikmahJournalHelper {
         val text = rawContent
             .replace("\r\n", "\n")
             .replace(Regex("^#{1,6}\\s*", RegexOption.MULTILINE), "")
-            .replace("**", "")
+            .replace(Regex("\\*{1,3}"), "")
+            .replace(Regex("(?m)^\\s*[•\\-–—]\\s*(?=(?:abstract|abstrak|keywords?|kata[\\s\\-]+kunci)\\b)", RegexOption.IGNORE_CASE), "")
             .trim()
         if (text.isBlank()) return BaitulHikmahAbstractParts()
 
-        val kwEnRegex = Regex("(?im)^\\s*(?:keywords?)\\s*[:\\-]?\\s*(.+)$")
-        val kwIdRegex = Regex("(?im)^\\s*(?:kata\\s+kunci)\\s*[:\\-]?\\s*(.+)$")
-        val abstractEnHeader = Regex("(?im)^\\s*abstract\\s*[:\\-]?\\s*")
-        val abstractIdHeader = Regex("(?im)^\\s*abstrak\\s*[:\\-]?\\s*")
+        val kwEnRegex = Regex("(?im)(?:^|[.\\n])\\s*keywords?\\s*[:\\-–]?\\s*([\\s\\S]+?)(?=\\n\\s*(?:abstrak|kata[\\s\\-]+kunci)\\b|$)")
+        val kwIdRegex = Regex("(?im)(?:^|[.\\n])\\s*(?:kata[\\s\\-]+kunci|keywords?)\\s*[:\\-–]?\\s*([\\s\\S]+?)(?=\\n\\s*(?:abstract|keywords?)\\b|$)")
+        val anyKataKunciRegex = Regex("(?im)(?:^|[.\\n])\\s*kata[\\s\\-]+kunci\\s*[:\\-–]?\\s*([^\\n]+)")
+        val abstractEnHeader = Regex("(?im)(?:^|\\n)\\s*_?abstract_?\\s*[:\\-–]?\\s*")
+        val abstractIdHeader = Regex("(?im)(?:^|\\n)\\s*_?abstrak_?\\s*[:\\-–]?\\s*")
 
         val enStart = abstractEnHeader.find(text)
         val idStart = abstractIdHeader.find(text)
@@ -127,8 +129,13 @@ object BaitulHikmahJournalHelper {
         fun splitBodyAndKeywords(chunk: String, kwRegex: Regex): Pair<String, String> {
             val match = kwRegex.find(chunk)
             return if (match != null) {
-                val body = chunk.substring(0, match.range.first).trim()
-                val kw = match.groupValues[1].trim().trimEnd('.')
+                val keepPeriod = if (chunk.getOrNull(match.range.first) == '.') 1 else 0
+                val body = chunk.substring(0, (match.range.first + keepPeriod).coerceAtMost(chunk.length)).trim()
+                val kw = match.groupValues[1]
+                    .replace(Regex("\\s*\\n+\\s*"), ", ")
+                    .replace(Regex(",\\s*,"), ",")
+                    .trim()
+                    .trimEnd('.', ',', ';')
                 body to kw
             } else {
                 chunk.trim() to ""
@@ -138,12 +145,90 @@ object BaitulHikmahJournalHelper {
         val (rawEnBody, rawEnKw) = splitBodyAndKeywords(enChunk, kwEnRegex)
         val (rawIdBody, rawIdKw) = splitBodyAndKeywords(idChunk, kwIdRegex)
 
+        val cleanedEnBody = enforceMaxWords(stripCitationsFromAbstract(rawEnBody), maxWords)
+        val cleanedIdBody = enforceMaxWords(stripCitationsFromAbstract(rawIdBody), maxWords)
+
+        val parsedIdKw = normalizeKeywords(rawIdKw)
+            .ifBlank {
+                val stray = anyKataKunciRegex.find(text)?.groupValues?.getOrNull(1).orEmpty()
+                normalizeKeywords(stray)
+            }
+            .ifBlank {
+                if (cleanedIdBody.isNotBlank()) extractIndonesianKeywordsFromAbstract(cleanedIdBody) else ""
+            }
+
         return BaitulHikmahAbstractParts(
-            abstractEn = enforceMaxWords(stripCitationsFromAbstract(rawEnBody), maxWords),
+            abstractEn = cleanedEnBody,
             keywordsEn = normalizeKeywords(rawEnKw),
-            abstractId = enforceMaxWords(stripCitationsFromAbstract(rawIdBody), maxWords),
-            keywordsId = normalizeKeywords(rawIdKw)
+            abstractId = cleanedIdBody,
+            keywordsId = parsedIdKw
         )
+    }
+
+    private fun extractIndonesianKeywordsFromAbstract(abstractId: String): String {
+        val stopwords = setOf(
+            "yang", "dan", "di", "ke", "dari", "pada", "dalam", "untuk", "dengan", "atau",
+            "ini", "itu", "tersebut", "adalah", "ialah", "merupakan", "sebagai", "oleh",
+            "karena", "namun", "tetapi", "sedangkan", "melalui", "serta", "juga", "bahwa",
+            "dapat", "akan", "telah", "sudah", "belum", "tidak", "bukan", "secara", "lebih",
+            "sangat", "antara", "sehingga", "kendati", "demikian", "maupun", "agar", "saat",
+            "ketika", "bagi", "tentang", "terhadap", "berupa", "seperti", "hanya", "masih",
+            "menjadi", "meliputi", "mencakup", "menunjukkan", "penelitian", "studi", "kajian",
+            "bertujuan", "mengkaji", "menguji", "menganalisis", "permasalahan", "utama",
+            "menggunakan", "pendekatan", "hasil", "metode", "metodologi", "tujuan", "simpulan",
+            "kesimpulan", "data", "analisis", "faktor", "dampak", "peran", "bagaimana", "apa",
+            "para", "banyak", "semua", "setiap", "lain", "lainnya", "satu", "dua", "tiga"
+        )
+        val tokens = abstractId
+            .lowercase()
+            .replace(Regex("\\([^)]*\\)"), " ")
+            .replace(Regex("[^\\p{L}\\s-]"), " ")
+            .split(Regex("\\s+"))
+            .map { it.trim().trim('-') }
+            .filter { it.length >= 3 }
+
+        if (tokens.isEmpty()) return ""
+
+        // Score meaningful 2-word bigrams first (academic key phrases)
+        val bigramCounts = LinkedHashMap<String, Int>()
+        for (i in 0 until tokens.size - 1) {
+            val a = tokens[i]
+            val b = tokens[i + 1]
+            if (a !in stopwords && b !in stopwords && a != b) {
+                val phrase = "$a $b"
+                bigramCounts[phrase] = (bigramCounts[phrase] ?: 0) + 1
+            }
+        }
+        val unigramCounts = LinkedHashMap<String, Int>()
+        tokens.filter { it !in stopwords && it.length >= 4 }.forEach { w ->
+            unigramCounts[w] = (unigramCounts[w] ?: 0) + 1
+        }
+
+        val picked = mutableListOf<String>()
+        // Prioritize repeated bigrams, then salient unique bigrams
+        bigramCounts.entries
+            .sortedByDescending { it.value }
+            .forEach { (phrase, _) ->
+                if (picked.size < 4 && picked.none { existing ->
+                        val exWords = existing.split(" ")
+                        val phWords = phrase.split(" ")
+                        exWords.any { it in phWords } && existing != phrase
+                    }
+                ) {
+                    picked.add(phrase)
+                }
+            }
+        // Top up with highest-frequency single terms if fewer than 4 phrases
+        if (picked.size < 4) {
+            unigramCounts.entries
+                .sortedByDescending { it.value }
+                .forEach { (w, _) ->
+                    if (picked.size < 4 && picked.none { it.contains(w) }) {
+                        picked.add(w)
+                    }
+                }
+        }
+        return normalizeKeywords(picked.joinToString(", "))
     }
 
     private fun stripCitationsFromAbstract(raw: String): String {

@@ -745,7 +745,7 @@ object DocxExporter {
     }
 
     private fun makalahSubBodyPara(text: String, halfPt: Int, font: String, lineVal: Int): String =
-        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="454" w:firstLine="0"/><w:spacing w:after="80" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
+        """<w:p><w:pPr><w:jc w:val="both"/><w:ind w:left="454" w:firstLine="720"/><w:spacing w:after="80" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""
 
     private fun makalahSubListPara(marker: String, text: String, halfPt: Int, font: String, lineVal: Int): String =
         """<w:p><w:pPr><w:jc w:val="both"/><w:tabs><w:tab w:val="left" w:pos="814"/></w:tabs><w:ind w:left="814" w:hanging="360"/><w:spacing w:after="60" w:line="$lineVal" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(marker)}</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:tab/></w:r><w:r><w:rPr><w:rFonts w:ascii="$font" w:hAnsi="$font"/><w:color w:val="000000"/><w:sz w:val="$halfPt"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>"""

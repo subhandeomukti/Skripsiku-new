@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CoPresent
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DataSaverOn
+import androidx.compose.material.icons.rounded.FlipCameraAndroid
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -52,10 +53,15 @@ import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonRemove
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import org.webrtc.EglBase
+import org.webrtc.PeerConnection
+import org.webrtc.VideoTrack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -187,6 +193,7 @@ internal fun LiveRoomTopBar(
     elapsedLabel: String,
     isHostOrAdmin: Boolean,
     audioOnly: Boolean,
+    rtcStatusText: String = "",
     onExitRoom: () -> Unit,
     onOpenParticipants: () -> Unit,
     onCopyCode: () -> Unit,
@@ -348,21 +355,33 @@ internal fun LiveRoomTopBar(
                 }
             }
             HorizontalDivider(color = HairlineBorder)
-            // Slim Topic & Presenter Strip
+            // Slim Topic & Presenter Strip + Live Audio/Video Connection Status
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(SurfacePureWhite)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = "Topik: ${room.courseName.ifBlank { room.title }} · ${room.presenterName.ifBlank { room.hostName }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                if (rtcStatusText.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = rtcStatusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (rtcStatusText.contains("Terhubung")) SuccessGreen else AmberGold,
+                        maxLines = 1
+                    )
+                }
             }
             HorizontalDivider(color = HairlineBorder)
         }
@@ -718,6 +737,10 @@ internal fun LiveParticipantsStrip(
     currentUserId: String,
     currentUserName: String,
     participants: List<RoomParticipant>,
+    eglBaseContext: EglBase.Context,
+    localVideoTrack: VideoTrack?,
+    remoteVideoTracks: Map<String, VideoTrack>,
+    peerStates: Map<String, PeerConnection.IceConnectionState>,
     cameraOn: Boolean,
     audioOnly: Boolean,
     camGranted: Boolean,
@@ -735,7 +758,6 @@ internal fun LiveParticipantsStrip(
                 add(hostParticipant)
             }
             active.filter { it.userId != currentUserId && it.userId != room.hostUid }
-                .take(2)
                 .forEach { add(it) }
         }
     }
@@ -749,10 +771,16 @@ internal fun LiveParticipantsStrip(
         // Host tile first if someone else is host
         if (hostParticipant != null && hostParticipant.userId != currentUserId) {
             item(key = "host_${hostParticipant.userId}") {
+                val remoteTrack = remoteVideoTracks[hostParticipant.userId]
+                val iceState = peerStates[hostParticipant.userId]
                 ParticipantVideoTile(
                     name = "${hostParticipant.displayName.ifBlank { room.hostName }} (Dosen)",
                     initials = initialsOf(hostParticipant.displayName.ifBlank { room.hostName }),
                     isHostOrDosen = true,
+                    cameraOn = hostParticipant.cameraOn && !hostParticipant.audioOnlyMode,
+                    videoTrack = remoteTrack,
+                    eglBaseContext = eglBaseContext,
+                    iceState = iceState,
                     micOn = hostParticipant.micOn && !hostParticipant.isMutedByHost,
                     handRaised = hostParticipant.handRaised,
                     isLiveSpeaker = true,
@@ -762,7 +790,7 @@ internal fun LiveParticipantsStrip(
             }
         }
 
-        // Self tile ("Anda") with real LiveLocalCameraPreview when active
+        // Self tile ("Anda") with real WebRTC VideoTextureViewRenderer
         item(key = "self_tile") {
             SelfCameraTile(
                 displayName = "$currentUserName (Anda)",
@@ -770,19 +798,27 @@ internal fun LiveParticipantsStrip(
                 cameraOn = cameraOn,
                 audioOnly = audioOnly,
                 camGranted = camGranted,
+                localVideoTrack = localVideoTrack,
+                eglBaseContext = eglBaseContext,
                 micOn = myMicOn,
                 handRaised = myHandRaised,
                 onClick = onOpenParticipants
             )
         }
 
-        // Other visible participants (excluding host already shown first)
+        // Other visible participants with real remote WebRTC video streams
         items(ordered.filter { it.userId != hostParticipant?.userId }, key = { it.userId }) { p ->
             val isDosen = p.role.equals("DOSEN", ignoreCase = true) || p.userId == room.hostUid
+            val remoteTrack = remoteVideoTracks[p.userId]
+            val iceState = peerStates[p.userId]
             ParticipantVideoTile(
                 name = if (isDosen) "${p.displayName} (Dosen)" else p.displayName,
                 initials = initialsOf(p.displayName),
                 isHostOrDosen = isDosen,
+                cameraOn = p.cameraOn && !p.audioOnlyMode,
+                videoTrack = remoteTrack,
+                eglBaseContext = eglBaseContext,
+                iceState = iceState,
                 micOn = p.micOn && !p.isMutedByHost,
                 handRaised = p.handRaised,
                 isLiveSpeaker = isDosen,
@@ -854,6 +890,8 @@ private fun SelfCameraTile(
     cameraOn: Boolean,
     audioOnly: Boolean,
     camGranted: Boolean,
+    localVideoTrack: VideoTrack?,
+    eglBaseContext: EglBase.Context,
     micOn: Boolean,
     handRaised: Boolean,
     onClick: () -> Unit
@@ -869,11 +907,11 @@ private fun SelfCameraTile(
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (cameraOn && !audioOnly && camGranted) {
-                LiveLocalCameraPreview(
-                    cameraOn = true,
-                    audioOnlyMode = false,
-                    permissionGranted = true,
+            if (cameraOn && !audioOnly && camGranted && localVideoTrack != null) {
+                WebRtcVideoView(
+                    videoTrack = localVideoTrack,
+                    eglBaseContext = eglBaseContext,
+                    mirror = true,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -977,6 +1015,10 @@ private fun ParticipantVideoTile(
     name: String,
     initials: String,
     isHostOrDosen: Boolean,
+    cameraOn: Boolean,
+    videoTrack: VideoTrack?,
+    eglBaseContext: EglBase.Context,
+    iceState: PeerConnection.IceConnectionState?,
     micOn: Boolean,
     handRaised: Boolean,
     isLiveSpeaker: Boolean,
@@ -984,10 +1026,13 @@ private fun ParticipantVideoTile(
     onClick: () -> Unit
 ) {
     val (avatarBg, avatarFg) = avatarTintFor(name, isHostOrDosen)
+    val showRemoteVideo = cameraOn && !audioOnly && videoTrack != null
+    val isConnected = iceState == PeerConnection.IceConnectionState.CONNECTED ||
+        iceState == PeerConnection.IceConnectionState.COMPLETED
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isHostOrDosen) Color(0xFF28303B) else SurfaceSubtle,
-        border = BorderStroke(1.dp, HairlineBorder),
+        color = if (isHostOrDosen || showRemoteVideo) Color(0xFF28303B) else SurfaceSubtle,
+        border = BorderStroke(1.dp, if (isConnected) SuccessGreen.copy(alpha = 0.55f) else HairlineBorder),
         modifier = Modifier
             .width(128.dp)
             .height(88.dp)
@@ -995,23 +1040,32 @@ private fun ParticipantVideoTile(
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (isHostOrDosen) Brush.verticalGradient(listOf(Color(0xFF39424E), Color(0xFF1E242C)))
-                        else Brush.verticalGradient(listOf(Color(0xFFF3F4F6), Color(0xFFE5E7EB)))
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+            if (showRemoteVideo && videoTrack != null) {
+                WebRtcVideoView(
+                    videoTrack = videoTrack,
+                    eglBaseContext = eglBaseContext,
+                    mirror = false,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(avatarBg),
+                        .fillMaxSize()
+                        .background(
+                            if (isHostOrDosen) Brush.verticalGradient(listOf(Color(0xFF39424E), Color(0xFF1E242C)))
+                            else Brush.verticalGradient(listOf(Color(0xFFF3F4F6), Color(0xFFE5E7EB)))
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = avatarFg)
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(avatarBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(initials, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = avatarFg)
+                    }
                 }
             }
 
@@ -1124,6 +1178,7 @@ internal fun LiveActionPillBar(
     mutedByHost: Boolean,
     micLevel: Float,
     cameraOn: Boolean,
+    speakerOn: Boolean,
     handRaised: Boolean,
     audioOnly: Boolean,
     discussionCount: Int,
@@ -1132,6 +1187,8 @@ internal fun LiveActionPillBar(
     isHostOrAdmin: Boolean,
     onToggleMic: () -> Unit,
     onToggleCamera: () -> Unit,
+    onFlipCamera: () -> Unit,
+    onToggleSpeaker: () -> Unit,
     onToggleHand: () -> Unit,
     onToggleDiscussion: () -> Unit,
     onOpenMaterials: () -> Unit,
@@ -1178,6 +1235,30 @@ internal fun LiveActionPillBar(
                 borderColor = if (cameraOn && !audioOnly) ObsidianBlack else HairlineBorderStrong,
                 testTag = "room_camera_toggle",
                 onClick = onToggleCamera
+            )
+
+            // Flip Camera Pill (only shown when camera is actively streaming)
+            if (cameraOn && !audioOnly) {
+                ActionBarPill(
+                    label = "Putar",
+                    icon = Icons.Rounded.FlipCameraAndroid,
+                    containerColor = SurfacePureWhite,
+                    contentColor = InkPrimary,
+                    borderColor = HairlineBorderStrong,
+                    testTag = "room_camera_flip",
+                    onClick = onFlipCamera
+                )
+            }
+
+            // Speakerphone / Earpiece Toggle Pill
+            ActionBarPill(
+                label = if (speakerOn) "Speaker" else "Telepon",
+                icon = if (speakerOn) Icons.Rounded.VolumeUp else Icons.Rounded.PhoneInTalk,
+                containerColor = if (speakerOn) AccentCobaltSoft else SurfacePureWhite,
+                contentColor = if (speakerOn) AccentCobalt else InkPrimary,
+                borderColor = if (speakerOn) AccentCobalt.copy(alpha = 0.45f) else HairlineBorderStrong,
+                testTag = "room_speaker_toggle",
+                onClick = onToggleSpeaker
             )
 
             // Raise Hand Pill

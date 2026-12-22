@@ -797,6 +797,9 @@ private fun AuthenticatedSkripsiApp(
     val activeRoomMessages by remember(classroomRepo, activeRoomId) {
         classroomRepo.observeRoomMessages(activeRoomId.orEmpty())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeRtcSignals by remember(classroomRepo, activeRoomId, currentUserId) {
+        classroomRepo.observeIncomingRtcSignals(activeRoomId.orEmpty(), currentUserId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val activeSlideComments by remember(classroomRepo, activeRoomId) {
         classroomRepo.observeSlideComments(activeRoomId.orEmpty())
     }.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -1721,7 +1724,18 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 },
                                 onNotify = { localSnackTrigger = it },
-                                onExitRoom = { activeRoomId = null }
+                                onExitRoom = { activeRoomId = null },
+                                incomingRtcSignals = activeRtcSignals,
+                                onSendRtcSignal = { toUid, type, sdp, cand, mid, idx ->
+                                    coroutineScope.launch {
+                                        classroomRepo.sendRtcSignal(room.id, currentUserId, toUid, type, sdp, cand, mid, idx)
+                                    }
+                                },
+                                onConsumeRtcSignal = { sigId ->
+                                    coroutineScope.launch {
+                                        classroomRepo.deleteRtcSignal(room.id, sigId)
+                                    }
+                                }
                             )
                         } else if (showDosenPptGenerator && userRole.isDosenOrAdmin) {
                             val profile = (profileState as? UiState.Success)?.data

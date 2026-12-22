@@ -45,12 +45,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,10 +71,12 @@ import com.example.data.model.ClassRoom
 import com.example.data.model.PresentationSlide
 import com.example.data.model.RoomChatMessage
 import com.example.data.model.RoomParticipant
+import com.example.data.model.RtcSignal
 import com.example.data.model.SlideCommentItem
 import com.example.data.model.StudentSlideDeck
 import com.example.data.model.TeachingDeck
 import com.example.data.model.UserRole
+import org.webrtc.PeerConnection
 import com.example.ui.theme.CanvasLight
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.HairlineBorder
@@ -112,7 +117,17 @@ fun LiveRoomPresenterScreen(
     onAddSlideComment: (slideNum: Int, comment: String) -> Unit,
     onToggleSlideCommentResolved: (commentId: String, resolved: Boolean) -> Unit,
     onNotify: (String) -> Unit,
-    onExitRoom: () -> Unit
+    onExitRoom: () -> Unit,
+    incomingRtcSignals: List<RtcSignal> = emptyList(),
+    onSendRtcSignal: (
+        toUid: String,
+        type: String,
+        sdp: String,
+        candidate: String,
+        sdpMid: String,
+        sdpMLineIndex: Int
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onConsumeRtcSignal: (signalId: String) -> Unit = {}
 ) {
     BackHandler { onExitRoom() }
 
@@ -176,7 +191,68 @@ fun LiveRoomPresenterScreen(
     val micOn = (myParticipant?.micOn == true) && !(myParticipant?.isMutedByHost == true)
     val handRaised = myParticipant?.handRaised == true
     val audioOnly = myParticipant?.audioOnlyMode ?: room.dataSaverDefault
-    val micLevel by rememberMicSpeakingLevel(micOn = micOn, permissionGranted = micGranted)
+
+    val sendSignalRef by rememberUpdatedState(onSendRtcSignal)
+    val consumeSignalRef by rememberUpdatedState(onConsumeRtcSignal)
+
+    val rtcManager = remember(room.id, currentUserId) {
+        ClassroomWebRtcManager(
+            context = context,
+            myUid = currentUserId,
+            onSendSignal = { toUid, type, sdp, cand, mid, idx ->
+                sendSignalRef(toUid, type, sdp, cand, mid, idx)
+            },
+            onConsumeSignal = { sigId ->
+                consumeSignalRef(sigId)
+            }
+        )
+    }
+    DisposableEffect(rtcManager) {
+        onDispose { rtcManager.dispose() }
+    }
+
+    val localVideoTrack by rtcManager.localVideoTrack.collectAsStateWithLifecycle()
+    val remoteVideoTracks by rtcManager.remoteVideoTracks.collectAsStateWithLifecycle()
+    val peerStates by rtcManager.peerStates.collectAsStateWithLifecycle()
+    val micLevel by rtcManager.micLevel.collectAsStateWithLifecycle()
+    val speakerOn by rtcManager.speakerphoneOn.collectAsStateWithLifecycle()
+
+    LaunchedEffect(cameraOn, micOn, audioOnly, camGranted, micGranted, rtcManager) {
+        rtcManager.updateLocalMedia(
+            cameraOn = cameraOn,
+            micOn = micOn,
+            audioOnly = audioOnly,
+            camGranted = camGranted,
+            micGranted = micGranted
+        )
+    }
+
+    val activeRemoteUids = remember(participants, currentUserId) {
+        participants.filter { !it.isRemoved && it.userId != currentUserId }.map { it.userId }
+    }
+    LaunchedEffect(activeRemoteUids, rtcManager) {
+        rtcManager.syncParticipants(activeRemoteUids)
+    }
+
+    LaunchedEffect(incomingRtcSignals, rtcManager) {
+        if (incomingRtcSignals.isNotEmpty()) {
+            rtcManager.handleIncomingSignals(incomingRtcSignals)
+        }
+    }
+
+    val connectedPeerCount = remember(peerStates) {
+        peerStates.values.count {
+            it == PeerConnection.IceConnectionState.CONNECTED ||
+                it == PeerConnection.IceConnectionState.COMPLETED
+        }
+    }
+    val rtcStatusText = remember(activeRemoteUids.size, connectedPeerCount) {
+        when {
+            activeRemoteUids.isEmpty() -> ""
+            connectedPeerCount > 0 -> "Terhubung ($connectedPeerCount)"
+            else -> "Menghubungkan..."
+        }
+    }
 
     var showDiscussion by remember { mutableStateOf(true) }
     var discussionTab by remember { mutableStateOf(DiscussionSectionTab.CHAT) }
@@ -212,6 +288,7 @@ fun LiveRoomPresenterScreen(
             elapsedLabel = elapsedLabel,
             isHostOrAdmin = isHostOrAdmin,
             audioOnly = audioOnly,
+            rtcStatusText = rtcStatusText,
             onExitRoom = onExitRoom,
             onOpenParticipants = { showParticipantsSheet = true },
             onCopyCode = {
@@ -257,6 +334,10 @@ fun LiveRoomPresenterScreen(
                     currentUserId = currentUserId,
                     currentUserName = currentUserName,
                     participants = participants,
+                    eglBaseContext = rtcManager.eglBaseContext,
+                    localVideoTrack = localVideoTrack,
+                    remoteVideoTracks = remoteVideoTracks,
+                    peerStates = peerStates,
                     cameraOn = cameraOn,
                     audioOnly = audioOnly,
                     camGranted = camGranted,
@@ -273,6 +354,7 @@ fun LiveRoomPresenterScreen(
                     mutedByHost = myParticipant?.isMutedByHost == true,
                     micLevel = micLevel,
                     cameraOn = cameraOn,
+                    speakerOn = speakerOn,
                     handRaised = handRaised,
                     audioOnly = audioOnly,
                     discussionCount = messages.size,
@@ -295,6 +377,8 @@ fun LiveRoomPresenterScreen(
                             onUpdateMyMedia(!cameraOn, micOn, handRaised, false)
                         }
                     },
+                    onFlipCamera = { rtcManager.switchCamera() },
+                    onToggleSpeaker = { rtcManager.toggleSpeakerphone() },
                     onToggleHand = { onUpdateMyMedia(cameraOn, micOn, !handRaised, audioOnly) },
                     onToggleDiscussion = {
                         if (showDiscussion && discussionTab == DiscussionSectionTab.CHAT) {

@@ -9,6 +9,7 @@ import com.example.data.model.RoleAuditLogItem
 import com.example.data.model.RoomChatMessage
 import com.example.data.model.RoomParticipant
 import com.example.data.model.RoomType
+import com.example.data.model.RtcSignal
 import com.example.data.model.SlideCommentItem
 import com.example.data.model.SlideCommentStatus
 import com.example.data.model.SlideTemplateStyle
@@ -37,6 +38,7 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
     private fun participantsRef(roomId: String) = classRoomsRef().document(roomId).collection("participants")
     private fun messagesRef(roomId: String) = classRoomsRef().document(roomId).collection("messages")
     private fun slideCommentsRef(roomId: String) = classRoomsRef().document(roomId).collection("slide_comments")
+    private fun rtcSignalsRef(roomId: String) = classRoomsRef().document(roomId).collection("rtc_signals")
     private fun guidanceRef() = db.collection("guidance_submissions")
 
     // -------------------- RBAC & Manajemen Role Dosen --------------------
@@ -677,7 +679,7 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
                     )
                 ).await()
             }
-            for (subRef in listOf(participantsRef(roomId), messagesRef(roomId), slideCommentsRef(roomId))) {
+            for (subRef in listOf(participantsRef(roomId), messagesRef(roomId), slideCommentsRef(roomId), rtcSignalsRef(roomId))) {
                 runCatching {
                     val docs = subRef.get().await().documents
                     docs.chunked(400).forEach { chunk ->
@@ -985,6 +987,87 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
+        }
+    }
+
+    // -------------------- WebRTC Signaling (Kamera & Audio Live) --------------------
+
+    fun observeIncomingRtcSignals(roomId: String, myUid: String): Flow<List<RtcSignal>> {
+        if (roomId.isBlank() || myUid.isBlank()) return flowOf(emptyList())
+        val path = "class_rooms/$roomId/rtc_signals"
+        return callbackFlow {
+            val reg = rtcSignalsRef(roomId)
+                .whereEqualTo("toUid", myUid)
+                .limit(120)
+                .addSnapshotListener { snap, err ->
+                    if (err != null) {
+                        handleFirestoreError(err, OperationType.LIST, path)
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    trySend(snap?.documents?.mapNotNull { doc ->
+                        doc.toObject(RtcSignal::class.java)
+                    }.orEmpty())
+                }
+            awaitClose { reg.remove() }
+        }.catch { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(err, OperationType.LIST, path)
+            emit(emptyList())
+        }
+    }
+
+    suspend fun sendRtcSignal(
+        roomId: String,
+        fromUid: String,
+        toUid: String,
+        type: String,
+        sdp: String = "",
+        candidate: String = "",
+        sdpMid: String = "",
+        sdpMLineIndex: Int = 0
+    ): Result<Unit> {
+        if (roomId.isBlank() || fromUid.isBlank() || toUid.isBlank() || fromUid == toUid) {
+            return Result.success(Unit)
+        }
+        val cleanType = type.trim().uppercase()
+        if (cleanType !in setOf("OFFER", "ANSWER", "ICE", "HANGUP")) {
+            return Result.failure(IllegalArgumentException("Tipe sinyal tidak valid: $type"))
+        }
+        val sigId = "sig_${System.nanoTime()}_${Random.nextInt(1000, 9999)}"
+        val path = "class_rooms/$roomId/rtc_signals/$sigId"
+        return try {
+            rtcSignalsRef(roomId).document(sigId).set(
+                hashMapOf<String, Any>(
+                    "roomId" to roomId,
+                    "fromUid" to fromUid,
+                    "toUid" to toUid,
+                    "type" to cleanType,
+                    "sdp" to sdp.take(30000),
+                    "candidate" to candidate.take(2000),
+                    "sdpMid" to sdpMid.take(64),
+                    "sdpMLineIndex" to sdpMLineIndex.coerceIn(0, 16),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteRtcSignal(roomId: String, signalId: String): Result<Unit> {
+        if (roomId.isBlank() || signalId.isBlank()) return Result.success(Unit)
+        return try {
+            rtcSignalsRef(roomId).document(signalId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 

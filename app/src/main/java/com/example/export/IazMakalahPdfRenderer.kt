@@ -587,7 +587,7 @@ object IazMakalahPdfRenderer {
                             } else if (t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
                                 drawJustifiedOrLeft(t, footnotePaint, firstIndent = subOffset, hangingIndent = subOffset + 14f, stepH = 14f, extraAfter = 4f)
                             } else {
-                                drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = subOffset, hangingIndent = subOffset, extraAfter = 7f)
+                                drawJustifiedOrLeft(b.text, bodyPaint, firstIndent = subOffset + 36f, hangingIndent = subOffset, extraAfter = 7f)
                             }
                         }
                     }

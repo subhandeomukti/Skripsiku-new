@@ -795,6 +795,7 @@ class GeminiAcademicRepository {
 
                       Kata Kunci: frase kunci satu, frase kunci dua, frase kunci tiga, frase kunci empat
                     - ATURAN KETAT BEBAS SITASI: DILARANG KERAS mencantumkan sitasi dalam teks dalam bentuk apa pun di dalam Abstract maupun Abstrak — tanpa (Penulis, Tahun), tanpa (Penulis dkk., Tahun), tanpa [1], tanpa nama peneliti rujukan, tanpa tahun terbit, tanpa DOI, dan tanpa nomor halaman (hlm.).
+                    - WAJIB ada DUA baris kata kunci terpisah (TIDAK BOLEH salah satu hilang): "Keywords: ..." tepat di bawah paragraf Abstract, dan "Kata Kunci: ..." tepat di bawah paragraf Abstrak.
                     - Keywords dan Kata Kunci WAJIB terdiri atas 3–5 kata atau 3–5 frase (SEBAIKNYA berupa frase bermakna 2–3 kata, dipisahkan koma, tanpa tanda kutip dan tanpa titik di akhir).
                     - Pastikan isi Abstract (Inggris) dan Abstrak (Indonesia) saling padan dan masing-masing TIDAK melebihi 250 kata.
                     - Jangan menambah subjudul lain, simbol Markdown (** / * / ###), atau kalimat pengantar di luar format di atas.

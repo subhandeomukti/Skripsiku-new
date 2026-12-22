@@ -251,7 +251,7 @@ object IazMakalahDocxBuilder {
                 val titleClean = MakalahStructureHelper.cleanSubheadingForDisplay(sec.sectionTitle)
                 appendLine(subheadingPara(titleClean))
                 val stripped = IazMakalahHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
-                renderBlocks(titleClean, stripped, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = false, figImages = figImages)
+                renderBlocks(titleClean, stripped, this, bodyLeftTwips = SUBCHAPTER_BODY_INDENT_TWIPS, firstIndent = true, figImages = figImages)
             }
         }
 
@@ -405,6 +405,7 @@ object IazMakalahDocxBuilder {
 
     private fun bodyPara(text: String, leftTwips: Int, firstIndent: Boolean): String {
         val indXml = when {
+            leftTwips > 0 && firstIndent -> """<w:ind w:left="$leftTwips" w:firstLine="720"/>"""
             leftTwips > 0 -> """<w:ind w:left="$leftTwips" w:firstLine="0"/>"""
             firstIndent -> """<w:ind w:firstLine="720"/>"""
             else -> ""
