@@ -611,7 +611,7 @@ fun AdminScreen(
                     Text("Manajemen Role & RBAC Dosen (${lecturerRoles.count { it.isActive }} Aktif)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                 }
                 Text(
-                    text = "Khusus Founder & Admin: tetapkan atau cabut akun Dosen di Cloud Firestore. Jika dicabut, UI akun terkait langsung turun ke mode Mahasiswa dan akses Bank Materi Dosen terkunci di backend.",
+                    text = "Khusus Founder & Admin: tetapkan atau cabut akun Dosen di Cloud Firestore. Pastikan email sama persis dengan Gmail yang dipakai masuk di APK/Web; menu Dosen otomatis aktif setelah akun Dosen masuk ulang atau memuat ulang beranda.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMutedOnDark,
                     modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)

@@ -184,6 +184,7 @@ fun LiveRoomPresenterScreen(
     var slideCommentDraft by remember { mutableStateOf("") }
     var showNotes by remember { mutableStateOf(false) }
     var showDeckSwitcher by remember { mutableStateOf(false) }
+    var showEndRoomDialog by remember { mutableStateOf(false) }
 
     if (myParticipant?.isRemoved == true && !isHostOrAdmin) {
         AlertDialog(
@@ -247,6 +248,14 @@ fun LiveRoomPresenterScreen(
             if (room.externalCallUrl.isNotBlank()) {
                 IconButton(onClick = { runCatching { uriHandler.openUri(room.externalCallUrl) } }) {
                     Icon(Icons.Rounded.OpenInNew, contentDescription = "Buka tautan WebRTC/Video", tint = AccentCobalt)
+                }
+            }
+            if (isHostOrAdmin) {
+                IconButton(
+                    onClick = { showEndRoomDialog = true },
+                    modifier = Modifier.testTag("live_room_topbar_end_button")
+                ) {
+                    Icon(Icons.Rounded.StopCircle, contentDescription = "Berhenti & akhiri sesi", tint = CoralAlert)
                 }
             }
         }
@@ -745,6 +754,34 @@ fun LiveRoomPresenterScreen(
                 }
             }
         }
+    }
+
+    if (showEndRoomDialog) {
+        AlertDialog(
+            onDismissRequest = { showEndRoomDialog = false },
+            title = { Text("Akhiri Sesi Ruang Kuliah?") },
+            text = {
+                Text(
+                    "Begitu dihentikan, ruang kuliah ini akan otomatis hilang dari daftar mahasiswa dan semua peserta langsung dikeluarkan.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showEndRoomDialog = false
+                        onEndRoom()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralAlert, contentColor = Color.White),
+                    modifier = Modifier.height(48.dp)
+                ) { Text("Berhenti & Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEndRoomDialog = false }, modifier = Modifier.height(48.dp)) {
+                    Text("Batal")
+                }
+            }
+        )
     }
 
     if (showDeckSwitcher) {

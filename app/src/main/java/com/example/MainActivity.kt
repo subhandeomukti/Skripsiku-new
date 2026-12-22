@@ -159,6 +159,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.storage
+import kotlinx.coroutines.tasks.await
 import java.io.File
 
 private const val TAB_HOME = "beranda"
@@ -334,7 +335,10 @@ private fun AuthenticatedSkripsiApp(
     val totalWords = docs.sumOf { it.wordCount }
 
     val authUser = Firebase.auth.currentUser
-    val userEmail = authUser?.email.orEmpty()
+    val userEmail = remember(authUser) {
+        authUser?.email?.trim()?.takeIf { it.isNotBlank() }
+            ?: authUser?.providerData?.firstOrNull { !it.email.isNullOrBlank() }?.email?.trim().orEmpty()
+    }
     val authProviderLabel = remember(authUser) {
         val providers = authUser?.providerData?.map { it.providerId }.orEmpty()
         when {
@@ -389,14 +393,23 @@ private fun AuthenticatedSkripsiApp(
     val aiPinnedTemplate by aiViewModel.pinnedTemplate.collectAsStateWithLifecycle()
     val aiTemplateCopyState by aiViewModel.templateCopyState.collectAsStateWithLifecycle()
 
-    val libraryTemplates by platformRepo.observePublishedTemplates()
-        .collectAsStateWithLifecycle(initialValue = com.example.data.model.BuiltinTemplateCatalog.all)
-    val myReports by platformRepo.observeMyReports(currentUserId)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    var roleRefreshNonce by remember(currentUserId) { mutableIntStateOf(0) }
+    var didRetryRoleToken by remember(currentUserId, userEmail) { mutableStateOf(false) }
+
+    val libraryTemplates by remember(platformRepo) {
+        platformRepo.observePublishedTemplates()
+    }.collectAsStateWithLifecycle(initialValue = com.example.data.model.BuiltinTemplateCatalog.all)
+    val myReports by remember(platformRepo, currentUserId) {
+        platformRepo.observeMyReports(currentUserId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val updateManager = remember { AppUpdateManager() }
-    val adminSettings by adminStore.settingsFlow.collectAsStateWithLifecycle(initialValue = AdminSettings())
-    val isCloudAdmin by adminCloudRepo.observeIsEmailCloudAdmin(userEmail).collectAsStateWithLifecycle(initialValue = false)
+    val adminSettings by remember(adminStore) {
+        adminStore.settingsFlow
+    }.collectAsStateWithLifecycle(initialValue = AdminSettings())
+    val isCloudAdmin by remember(adminCloudRepo, userEmail, roleRefreshNonce) {
+        adminCloudRepo.observeIsEmailCloudAdmin(userEmail)
+    }.collectAsStateWithLifecycle(initialValue = false)
 
     val prayerRepo = remember { PrayerRepository(context.applicationContext) }
     val prayerSettings by prayerRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = PrayerSettings())
@@ -485,10 +498,12 @@ private fun AuthenticatedSkripsiApp(
     var lastUpdateCheckSucceeded by remember(currentUserId) { mutableStateOf(false) }
     var dismissedUpdateVersionCode by remember(currentUserId) { mutableIntStateOf(0) }
 
-    val cloudUpdateConfig by adminCloudRepo.observeCloudUpdateConfig()
-        .collectAsStateWithLifecycle(initialValue = null)
-    val cloudMaintenanceConfig by adminCloudRepo.observeCloudMaintenanceConfig()
-        .collectAsStateWithLifecycle(initialValue = null)
+    val cloudUpdateConfig by remember(adminCloudRepo) {
+        adminCloudRepo.observeCloudUpdateConfig()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val cloudMaintenanceConfig by remember(adminCloudRepo) {
+        adminCloudRepo.observeCloudMaintenanceConfig()
+    }.collectAsStateWithLifecycle(initialValue = null)
 
     val effectiveUpdateUrl = remember(cloudUpdateConfig?.updateUrl, adminSettings.updateUrl) {
         val cloudUrl = cloudUpdateConfig?.updateUrl?.trim().orEmpty()
@@ -516,19 +531,61 @@ private fun AuthenticatedSkripsiApp(
         inMaintenance && !isPrimaryOwnerAdmin
     }
     val maintenanceMessage = cloudMaintenanceConfig?.maintenanceMessage.orEmpty()
-    val cloudAdminRecords by adminCloudRepo.observeCloudAdmins(enabled = isAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val cloudAdminRecords by remember(adminCloudRepo, isAdmin) {
+        adminCloudRepo.observeCloudAdmins(enabled = isAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     val cloudAdminEmails = remember(cloudAdminRecords) {
         cloudAdminRecords.map { it.email }.toSet()
     }
-    val allTemplateReports by platformRepo.observeAllReports(enabled = isAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val allUserActivityLogs by userActivityRepo.observeAllUserLogs(enabled = isAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val allTemplateReports by remember(platformRepo, isAdmin) {
+        platformRepo.observeAllReports(enabled = isAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allUserActivityLogs by remember(userActivityRepo, isAdmin) {
+        userActivityRepo.observeAllUserLogs(enabled = isAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     // RBAC Dosen Terverifikasi (Founder & Admin tetap bisa memanggil alur dosen/admin)
-    val myLecturerRole by classroomRepo.observeMyLecturerRole(userEmail)
-        .collectAsStateWithLifecycle(initialValue = null)
+    var myLecturerRole by remember(currentUserId, userEmail) {
+        mutableStateOf<com.example.data.model.LecturerRoleRecord?>(null)
+    }
+    LaunchedEffect(classroomRepo, currentUserId, userEmail, roleRefreshNonce) {
+        if (userEmail.isBlank()) {
+            myLecturerRole = null
+            return@LaunchedEffect
+        }
+        var receivedLiveSnapshot = false
+        launch {
+            runCatching { Firebase.auth.currentUser?.getIdToken(true)?.await() }
+            classroomRepo.fetchMyLecturerRoleServer(userEmail)
+                .onSuccess { fetched ->
+                    if (!receivedLiveSnapshot) {
+                        myLecturerRole = fetched
+                    }
+                }
+                .onFailure {
+                    if (!didRetryRoleToken) {
+                        didRetryRoleToken = true
+                        roleRefreshNonce += 1
+                    }
+                }
+        }
+        classroomRepo.observeMyLecturerRole(
+            email = userEmail,
+            onError = {
+                if (!didRetryRoleToken) {
+                    didRetryRoleToken = true
+                    coroutineScope.launch {
+                        runCatching { Firebase.auth.currentUser?.getIdToken(true)?.await() }
+                        roleRefreshNonce += 1
+                    }
+                }
+            }
+        ).collect { live ->
+            receivedLiveSnapshot = true
+            myLecturerRole = live
+        }
+    }
+
     val userRole = remember(isAdmin, myLecturerRole?.status) {
         when {
             isAdmin -> UserRole.ADMIN
@@ -537,20 +594,27 @@ private fun AuthenticatedSkripsiApp(
         }
     }
     var isUpdatingLecturerRole by remember(currentUserId) { mutableStateOf(false) }
-    val allLecturerRoles by classroomRepo.observeAllLecturerRoles(enabled = isAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val roleAuditLogs by classroomRepo.observeRoleAuditLogs(enabled = isAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val liveClassRooms by classroomRepo.observeLiveClassRooms()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val myTeachingDecks by classroomRepo.observeMyTeachingDecks(currentUserId, userRole.isDosenOrAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val publishedTeachingDecks by classroomRepo.observePublishedTeachingDecks()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val studentDecks by classroomRepo.observeStudentSlides(currentUserId)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
-    val guidanceSubmissions by classroomRepo.observeGuidanceSubmissions(currentUserId, userRole.isDosenOrAdmin)
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val allLecturerRoles by remember(classroomRepo, isAdmin) {
+        classroomRepo.observeAllLecturerRoles(enabled = isAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val roleAuditLogs by remember(classroomRepo, isAdmin) {
+        classroomRepo.observeRoleAuditLogs(enabled = isAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val liveClassRooms by remember(classroomRepo) {
+        classroomRepo.observeLiveClassRooms()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val myTeachingDecks by remember(classroomRepo, currentUserId, userRole.isDosenOrAdmin) {
+        classroomRepo.observeMyTeachingDecks(currentUserId, userRole.isDosenOrAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val publishedTeachingDecks by remember(classroomRepo) {
+        classroomRepo.observePublishedTeachingDecks()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val studentDecks by remember(classroomRepo, currentUserId) {
+        classroomRepo.observeStudentSlides(currentUserId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val guidanceSubmissions by remember(classroomRepo, currentUserId, userRole.isDosenOrAdmin) {
+        classroomRepo.observeGuidanceSubmissions(currentUserId, userRole.isDosenOrAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Sinkronisasi sekali untuk email admin lama yang tersimpan lokal sebelum update ini
     var didSyncLegacyAdmins by remember(currentUserId) { mutableStateOf(false) }
@@ -908,6 +972,22 @@ private fun AuthenticatedSkripsiApp(
     var setupModeDocType by remember { mutableStateOf<DocumentType?>(null) }
     var editingSetupDoc by remember { mutableStateOf<AcademicDocument?>(null) }
     var localSnackTrigger by remember { mutableStateOf<String?>(null) }
+
+    var hasLoadedActiveRoom by remember(activeRoomId) { mutableStateOf(false) }
+    LaunchedEffect(activeRoomId, activeClassRoom) {
+        val currentId = activeRoomId ?: return@LaunchedEffect
+        val room = activeClassRoom
+        if (room != null && room.id == currentId) {
+            hasLoadedActiveRoom = true
+            if (!room.isLive) {
+                activeRoomId = null
+                localSnackTrigger = "Sesi ruang kuliah telah diakhiri oleh Dosen."
+            }
+        } else if (hasLoadedActiveRoom && room == null) {
+            activeRoomId = null
+            localSnackTrigger = "Ruang kuliah telah ditutup oleh Dosen."
+        }
+    }
 
     LaunchedEffect(localSnackTrigger) {
         val msg = localSnackTrigger
@@ -1589,9 +1669,9 @@ private fun AuthenticatedSkripsiApp(
                                 },
                                 onEndRoom = {
                                     coroutineScope.launch {
-                                        classroomRepo.setRoomLockOrLive(room.id, isLive = false)
+                                        classroomRepo.endAndDeleteClassRoom(room.id)
                                             .onSuccess {
-                                                localSnackTrigger = "Sesi ruang kuliah diakhiri."
+                                                localSnackTrigger = "Sesi diakhiri dan ruang otomatis dihapus dari mahasiswa."
                                                 activeRoomId = null
                                             }
                                             .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal mengakhiri sesi." }
@@ -1802,7 +1882,7 @@ private fun AuthenticatedSkripsiApp(
                                         classroomRepo.findClassRoomByCode(code)
                                             .onSuccess { found ->
                                                 if (found == null) {
-                                                    localSnackTrigger = "Kode ruang \"$code\" tidak ditemukan."
+                                                    localSnackTrigger = "Kode ruang \"$code\" tidak ditemukan atau sesi sudah berakhir."
                                                 } else {
                                                     classroomRepo.joinClassRoom(found, currentUserId, displayUser, userEmail, userRole.firestoreRole)
                                                         .onSuccess { activeRoomId = found.id }
@@ -1810,6 +1890,30 @@ private fun AuthenticatedSkripsiApp(
                                                 }
                                             }
                                             .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal mencari kode ruang." }
+                                    }
+                                },
+                                onEndAndDeleteRoom = { room ->
+                                    coroutineScope.launch {
+                                        classroomRepo.endAndDeleteClassRoom(room.id)
+                                            .onSuccess {
+                                                if (activeRoomId == room.id) activeRoomId = null
+                                                localSnackTrigger = "Ruang \"${room.title}\" dihentikan & dihapus dari mahasiswa."
+                                            }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal menghentikan ruang." }
+                                    }
+                                },
+                                onResetAllRooms = {
+                                    coroutineScope.launch {
+                                        classroomRepo.resetAllClassRooms(currentUserId, userRole == UserRole.ADMIN)
+                                            .onSuccess { count ->
+                                                activeRoomId = null
+                                                localSnackTrigger = if (count > 0) {
+                                                    "$count ruang kuliah berhasil direset & dihapus."
+                                                } else {
+                                                    "Tidak ada ruang aktif yang perlu direset."
+                                                }
+                                            }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal mereset ruang kuliah." }
                                     }
                                 },
                                 onDeleteTeachingDeck = { id ->

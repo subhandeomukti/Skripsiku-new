@@ -41,7 +41,32 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
 
     // -------------------- RBAC & Manajemen Role Dosen --------------------
 
-    fun observeMyLecturerRole(email: String): Flow<LecturerRoleRecord?> {
+    private fun com.google.firebase.firestore.DocumentSnapshot.toLecturerRoleRecordOrNull(): LecturerRoleRecord? {
+        if (!exists()) return null
+        val mappedEmail = (getString("email") ?: id).trim().lowercase()
+        if (mappedEmail.isBlank()) return null
+        val rawStatus = when (val s = get("status")) {
+            is String -> s.trim().uppercase()
+            is Boolean -> if (s) "ACTIVE" else "REVOKED"
+            else -> "REVOKED"
+        }
+        return LecturerRoleRecord(
+            id = id,
+            email = mappedEmail,
+            displayName = getString("displayName").orEmpty().trim(),
+            institution = getString("institution").orEmpty().trim(),
+            status = rawStatus,
+            assignedByUid = getString("assignedByUid").orEmpty(),
+            assignedByEmail = getString("assignedByEmail").orEmpty().trim().lowercase(),
+            createdAt = runCatching { getTimestamp("createdAt") }.getOrNull(),
+            updatedAt = runCatching { getTimestamp("updatedAt") }.getOrNull()
+        )
+    }
+
+    fun observeMyLecturerRole(
+        email: String,
+        onError: (Throwable) -> Unit = {}
+    ): Flow<LecturerRoleRecord?> {
         val clean = email.trim().lowercase()
         if (clean.isBlank()) return flowOf(null)
         val path = "lecturer_roles/$clean"
@@ -50,16 +75,38 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
                 .addSnapshotListener { snap, err ->
                     if (err != null) {
                         handleFirestoreError(err, OperationType.GET, path)
+                        onError(err)
                         trySend(null)
                         return@addSnapshotListener
                     }
-                    trySend(snap?.toObject(LecturerRoleRecord::class.java))
+                    trySend(snap?.toLecturerRoleRecordOrNull())
                 }
             awaitClose { reg.remove() }
         }.catch { err ->
             if (err is CancellationException) throw err
             handleFirestoreError(err, OperationType.GET, path)
+            onError(err)
             emit(null)
+        }
+    }
+
+    suspend fun fetchMyLecturerRoleServer(email: String): Result<LecturerRoleRecord?> {
+        val clean = email.trim().lowercase()
+        if (clean.isBlank()) return Result.success(null)
+        val path = "lecturer_roles/$clean"
+        return try {
+            val docRef = lecturerRolesRef().document(clean)
+            val snap = runCatching {
+                docRef.get(com.google.firebase.firestore.Source.SERVER).await()
+            }.getOrElse {
+                docRef.get().await()
+            }
+            Result.success(snap.toLecturerRoleRecordOrNull())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
         }
     }
 
@@ -73,7 +120,7 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
                         trySend(emptyList())
                         return@addSnapshotListener
                     }
-                    val list = snap?.documents?.mapNotNull { it.toObject(LecturerRoleRecord::class.java) }
+                    val list = snap?.documents?.mapNotNull { it.toLecturerRoleRecordOrNull() }
                         ?.sortedByDescending { it.updatedAt?.seconds ?: 0L }
                         .orEmpty()
                     trySend(list)
@@ -121,13 +168,17 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
         val path = "lecturer_roles/$cleanEmail"
         return try {
             val docRef = lecturerRolesRef().document(cleanEmail)
-            val existing = docRef.get().await()
+            val existing = runCatching {
+                docRef.get(com.google.firebase.firestore.Source.SERVER).await()
+            }.getOrElse {
+                docRef.get().await()
+            }
             val statusStr = if (active) "ACTIVE" else "REVOKED"
             val cleanActor = adminEmail.trim().lowercase()
             if (existing.exists()) {
                 docRef.update(
                     hashMapOf<String, Any>(
-                        "displayName" to displayName.trim().ifBlank { existing.getString("displayName").orEmpty() }.take(120),
+                        "displayName" to displayName.trim().ifBlank { existing.getString("displayName").orEmpty().ifBlank { cleanEmail.substringBefore("@") } }.take(120),
                         "institution" to institution.trim().ifBlank { existing.getString("institution").orEmpty() }.take(150),
                         "status" to statusStr,
                         "assignedByUid" to adminUid.take(128),
@@ -151,22 +202,26 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
             }
 
             val logId = "audit_${System.currentTimeMillis()}"
-            roleAuditLogsRef().document(logId).set(
-                hashMapOf<String, Any>(
-                    "targetEmail" to cleanEmail,
-                    "action" to if (active) "GRANT_DOSEN" else "REVOKE_DOSEN",
-                    "actorUid" to adminUid.take(128),
-                    "actorEmail" to cleanActor.take(150),
-                    "reason" to reason.trim().ifBlank { if (active) "Verifikasi akun dosen" else "Pencabutan akses dosen" }.take(300),
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            runCatching {
+                roleAuditLogsRef().document(logId).set(
+                    hashMapOf<String, Any>(
+                        "targetEmail" to cleanEmail,
+                        "action" to if (active) "GRANT_DOSEN" else "REVOKE_DOSEN",
+                        "actorUid" to adminUid.take(128),
+                        "actorEmail" to cleanActor.take(150),
+                        "reason" to reason.trim().ifBlank { if (active) "Verifikasi akun dosen" else "Pencabutan akses dosen" }.take(300),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }.onFailure { auditErr ->
+                handleFirestoreError(auditErr, OperationType.CREATE, "role_audit_logs/$logId")
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
-            Result.failure(e)
+            Result.failure(Exception(readableFirestoreMessage(e, "Gagal memperbarui role Dosen.")))
         }
     }
 
@@ -412,14 +467,18 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
     fun observeLiveClassRooms(): Flow<List<ClassRoom>> = callbackFlow {
         val reg = classRoomsRef()
             .orderBy("updatedAt", Query.Direction.DESCENDING)
-            .limit(40)
+            .limit(50)
             .addSnapshotListener { snap, err ->
                 if (err != null) {
                     handleFirestoreError(err, OperationType.LIST, "class_rooms")
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
-                trySend(snap?.documents?.mapNotNull { it.toObject(ClassRoom::class.java) }.orEmpty())
+                val liveOnly = snap?.documents
+                    ?.mapNotNull { it.toObject(ClassRoom::class.java) }
+                    ?.filter { it.isLive }
+                    .orEmpty()
+                trySend(liveOnly)
             }
         awaitClose { reg.remove() }
     }.catch { err ->
@@ -503,7 +562,7 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
         val code = rawCode.trim().uppercase()
         return try {
             val snap = classRoomsRef().whereEqualTo("roomCode", code).limit(1).get().await()
-            val room = snap.documents.firstOrNull()?.toObject(ClassRoom::class.java)
+            val room = snap.documents.firstOrNull()?.toObject(ClassRoom::class.java)?.takeIf { it.isLive }
             Result.success(room)
         } catch (e: CancellationException) {
             throw e
@@ -563,6 +622,65 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /**
+     * Marks the room stopped first so connected students immediately receive the stop event and exit,
+     * cleans up subcollections while the parent doc still exists (required by security rules),
+     * and finally deletes the room document so it disappears completely from all clients.
+     */
+    suspend fun endAndDeleteClassRoom(roomId: String): Result<Unit> {
+        if (roomId.isBlank()) return Result.success(Unit)
+        val path = "class_rooms/$roomId"
+        return try {
+            runCatching {
+                classRoomsRef().document(roomId).update(
+                    hashMapOf<String, Any>(
+                        "isLive" to false,
+                        "isLocked" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            for (subRef in listOf(participantsRef(roomId), messagesRef(roomId), slideCommentsRef(roomId))) {
+                runCatching {
+                    val docs = subRef.get().await().documents
+                    docs.chunked(400).forEach { chunk ->
+                        val batch = db.batch()
+                        chunk.forEach { batch.delete(it.reference) }
+                        batch.commit().await()
+                    }
+                }
+            }
+            classRoomsRef().document(roomId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resetAllClassRooms(actorUid: String, isAdmin: Boolean): Result<Int> {
+        return try {
+            val snap = classRoomsRef().get().await()
+            val targets = snap.documents.filter { doc ->
+                isAdmin || doc.getString("hostUid") == actorUid
+            }
+            var deletedCount = 0
+            for (doc in targets) {
+                if (endAndDeleteClassRoom(doc.id).isSuccess) {
+                    deletedCount++
+                }
+            }
+            Result.success(deletedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "class_rooms")
+            Result.failure(e)
+        }
+    }
+
     suspend fun assignPresenter(roomId: String, presenterUid: String, presenterName: String): Result<Unit> {
         val path = "class_rooms/$roomId"
         return try {
@@ -600,6 +718,9 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
         firestoreRole: String
     ): Result<Unit> {
         val path = "class_rooms/${room.id}/participants/$uid"
+        if (!room.isLive) {
+            return Result.failure(IllegalStateException("Sesi ruang kuliah sudah berakhir dan tidak dapat diakses."))
+        }
         return try {
             val existing = participantsRef(room.id).document(uid).get().await()
             val isHost = room.hostUid == uid

@@ -113,6 +113,8 @@ fun ClassroomHubScreen(
     onCreateClassRoom: (title: String, course: String, type: RoomType, deck: TeachingDeck?, dataSaver: Boolean, externalUrl: String) -> Unit,
     onJoinRoom: (ClassRoom) -> Unit,
     onJoinRoomByCode: (String) -> Unit,
+    onEndAndDeleteRoom: (ClassRoom) -> Unit = {},
+    onResetAllRooms: () -> Unit = {},
     onDeleteTeachingDeck: (String) -> Unit,
     onDeleteStudentDeck: (String) -> Unit,
     onExportPptx: (title: String, subtitle: String, slides: List<PresentationSlide>) -> Unit,
@@ -134,6 +136,9 @@ fun ClassroomHubScreen(
     var guidanceNote by remember { mutableStateOf("") }
     var reviewingItem by remember { mutableStateOf<GuidanceSubmission?>(null) }
     var reviewFeedbackDraft by remember { mutableStateOf("") }
+    var roomPendingDelete by remember { mutableStateOf<ClassRoom?>(null) }
+    var showResetAllRoomsDialog by remember { mutableStateOf(false) }
+    val activeRooms = remember(liveRooms) { liveRooms.filter { it.isLive } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -285,17 +290,40 @@ fun ClassroomHubScreen(
                 }
 
                 item {
-                    Text("Ruang Kuliah & Bimbingan Aktif (${liveRooms.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Ruang Kuliah & Bimbingan Aktif (${activeRooms.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (userRole.isDosenOrAdmin && activeRooms.isNotEmpty()) {
+                            TextButton(
+                                onClick = { showResetAllRoomsDialog = true },
+                                modifier = Modifier.testTag("hub_reset_all_rooms_button")
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = CoralAlert, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("Reset Semua", color = CoralAlert, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
 
-                if (liveRooms.isEmpty()) {
+                if (activeRooms.isEmpty()) {
                     item {
                         GlassDarkCard {
                             Text("Belum ada sesi kuliah/bimbingan aktif saat ini.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                         }
                     }
                 } else {
-                    items(liveRooms, key = { it.id }) { room ->
+                    items(activeRooms, key = { it.id }) { room ->
+                        val canManageRoom = userRole == UserRole.ADMIN || (userRole.isDosenOrAdmin && room.hostUid == currentUserId)
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = SurfacePureWhite,
@@ -305,15 +333,25 @@ fun ClassroomHubScreen(
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     StatusPill(
-                                        text = if (room.isLive) "LIVE · ${room.roomCode}" else "SELESAI · ${room.roomCode}",
-                                        containerColor = if (room.isLive) SuccessGreenSoft else PillSurfaceNeutral,
-                                        contentColor = if (room.isLive) SuccessGreen else InkSecondary
+                                        text = "LIVE · ${room.roomCode}",
+                                        containerColor = SuccessGreenSoft,
+                                        contentColor = SuccessGreen
                                     )
-                                    StatusPill(
-                                        text = if (room.isLocked) "Terkunci" else room.parsedType.label,
-                                        containerColor = if (room.isLocked) Color(0xFFFEE2E2) else AccentCobaltSoft,
-                                        contentColor = if (room.isLocked) CoralAlert else AccentCobalt
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        StatusPill(
+                                            text = if (room.isLocked) "Terkunci" else room.parsedType.label,
+                                            containerColor = if (room.isLocked) Color(0xFFFEE2E2) else AccentCobaltSoft,
+                                            contentColor = if (room.isLocked) CoralAlert else AccentCobalt
+                                        )
+                                        if (canManageRoom) {
+                                            IconButton(
+                                                onClick = { roomPendingDelete = room },
+                                                modifier = Modifier.testTag("hub_delete_room_${room.roomCode}")
+                                            ) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hentikan & hapus ruang", tint = CoralAlert)
+                                            }
+                                        }
+                                    }
                                 }
                                 Text(room.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
                                 Text(
@@ -605,6 +643,62 @@ fun ClassroomHubScreen(
             onConfirm = { title, course, type, deck, saver, extUrl ->
                 showCreateRoomDialog = false
                 onCreateClassRoom(title, course, type, deck, saver, extUrl)
+            }
+        )
+    }
+
+    roomPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { roomPendingDelete = null },
+            title = { Text("Hentikan & Hapus Ruang?") },
+            text = {
+                Text(
+                    "Ruang \"${target.title}\" (${target.roomCode}) akan langsung dihentikan dan otomatis hilang dari semua mahasiswa.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        roomPendingDelete = null
+                        onEndAndDeleteRoom(target)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralAlert, contentColor = Color.White),
+                    modifier = Modifier.height(48.dp)
+                ) { Text("Hentikan & Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { roomPendingDelete = null }, modifier = Modifier.height(48.dp)) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showResetAllRoomsDialog && userRole.isDosenOrAdmin) {
+        AlertDialog(
+            onDismissRequest = { showResetAllRoomsDialog = false },
+            title = { Text("Reset Semua Ruang Kuliah?") },
+            text = {
+                Text(
+                    "Semua ruang kuliah aktif yang dapat Anda kelola (${activeRooms.size} ruang) akan langsung dihentikan dan dihapus sehingga otomatis hilang dari tampilan mahasiswa.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetAllRoomsDialog = false
+                        onResetAllRooms()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralAlert, contentColor = Color.White),
+                    modifier = Modifier.height(48.dp)
+                ) { Text("Reset Semua") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetAllRoomsDialog = false }, modifier = Modifier.height(48.dp)) {
+                    Text("Batal")
+                }
             }
         )
     }
