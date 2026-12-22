@@ -107,6 +107,8 @@ import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
 import com.example.ui.theme.SuccessGreenSoft
 import com.example.ui.theme.SurfaceSubtle
+import android.net.Uri
+import com.example.data.firebase.JumpscareConfig
 import com.example.data.firebase.UserActivityLog
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
@@ -114,6 +116,7 @@ import com.example.ui.theme.TextOnDark
 private enum class AdminSectionTab(val label: String) {
     ALL("Semua"),
     GMAIL_LOGS("Log Gmail"),
+    JUMPSCARE("Jumpscare"),
     UPDATE_APK("Update APK"),
     MODERATION_SYSTEM("Admin & Sistem")
 }
@@ -173,6 +176,16 @@ fun AdminScreen(
     isUpdatingLecturerRole: Boolean = false,
     onSetLecturerRole: (email: String, name: String, inst: String, active: Boolean, reason: String) -> Unit = { _, _, _, _, _ -> },
     onDeleteLecturerRole: (email: String) -> Unit = {},
+    jumpscareConfig: JumpscareConfig? = null,
+    isUploadingJumpscare: Boolean = false,
+    jumpscareUploadProgress: Float = 0f,
+    jumpscareUploadStatus: String = "",
+    isTriggeringJumpscare: Boolean = false,
+    onUploadJumpscareMedia: (Uri, Boolean, String, Int, Boolean, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onTriggerJumpscareNow: (String, Int, Boolean, Boolean) -> Unit = { _, _, _, _ -> },
+    onStopJumpscare: () -> Unit = {},
+    onDeleteJumpscareMedia: () -> Unit = {},
+    onPreviewJumpscareLocal: (JumpscareConfig) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -322,6 +335,23 @@ fun AdminScreen(
                     onResetUserQuota = onResetUserQuota,
                     onOpenUserDocuments = onOpenUserDocuments,
                     onDeleteUserLog = onDeleteUserLog
+                )
+            }
+        }
+
+        if (isFounder && (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.JUMPSCARE)) {
+            item {
+                FounderJumpscareCard(
+                    config = jumpscareConfig,
+                    isUploading = isUploadingJumpscare,
+                    uploadProgress = jumpscareUploadProgress,
+                    uploadStatusText = jumpscareUploadStatus,
+                    isTriggering = isTriggeringJumpscare,
+                    onUploadMedia = onUploadJumpscareMedia,
+                    onTriggerNow = onTriggerJumpscareNow,
+                    onStopActive = onStopJumpscare,
+                    onDeleteMedia = onDeleteJumpscareMedia,
+                    onPreviewLocal = onPreviewJumpscareLocal
                 )
             }
         }

@@ -631,8 +631,29 @@ service cloud.firestore {
       allow delete: if isFounder() && isValidId(userId);
     }
 
+    function isValidJumpscareConfig(data) {
+      return data.active is bool &&
+        data.triggerNonce is int && data.triggerNonce >= 0 && data.triggerNonce <= 10000000 &&
+        data.mediaType in ['IMAGE', 'VIDEO', 'NONE'] &&
+        data.storageMode in ['URL', 'INLINE', 'CHUNKS', 'NONE'] &&
+        data.mediaUrl is string && data.mediaUrl.size() <= 1500 &&
+        data.storagePath is string && data.storagePath.size() <= 400 &&
+        data.mediaBase64 is string && data.mediaBase64.size() <= 650000 &&
+        data.mimeType is string && data.mimeType.size() <= 120 &&
+        data.fileName is string && data.fileName.size() <= 200 &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 25000000 &&
+        data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 20 &&
+        data.mediaVersion is int && data.mediaVersion >= 0 && data.mediaVersion <= 10000000 &&
+        data.caption is string && data.caption.size() <= 160 &&
+        data.durationSeconds is int && data.durationSeconds >= 1 && data.durationSeconds <= 30 &&
+        data.playSound is bool &&
+        data.enableShake is bool &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128 &&
+        data.updatedByEmail is string && data.updatedByEmail == callerEmail() && data.updatedByEmail.size() <= 150;
+    }
+
     match /app_config/{configId} {
-      allow get: if isSignedIn() && (configId == 'update' || configId == 'maintenance');
+      allow get: if isSignedIn() && (configId == 'update' || configId == 'maintenance' || configId == 'jumpscare');
       allow list: if isFounder();
 
       allow create: if isFounder() && configId == 'update' &&
@@ -656,6 +677,24 @@ service cloud.firestore {
         isValidTimestamp(incoming().createdAt) &&
         isValidTimestamp(incoming().updatedAt);
 
+      allow create: if isFounder() && configId == 'jumpscare' &&
+        incoming().keys().hasAll([
+          'active', 'triggerNonce', 'mediaType', 'storageMode', 'mediaUrl', 'storagePath',
+          'mediaBase64', 'mimeType', 'fileName', 'fileSizeBytes', 'chunkCount', 'mediaVersion',
+          'caption', 'durationSeconds', 'playSound', 'enableShake',
+          'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'active', 'triggerNonce', 'mediaType', 'storageMode', 'mediaUrl', 'storagePath',
+          'mediaBase64', 'mimeType', 'fileName', 'fileSizeBytes', 'chunkCount', 'mediaVersion',
+          'caption', 'durationSeconds', 'playSound', 'enableShake', 'triggeredAt',
+          'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        (!('triggeredAt' in incoming()) || isValidTimestamp(incoming().triggeredAt)) &&
+        isValidJumpscareConfig(incoming());
+
       allow update: if isFounder() && configId == 'update' &&
         isValidAppUpdateConfig(incoming()) &&
         incoming().createdAt == existing().createdAt &&
@@ -673,7 +712,26 @@ service cloud.firestore {
           'isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'updatedAt'
         ]);
 
-      allow delete: if false;
+      allow update: if isFounder() && configId == 'jumpscare' &&
+        isValidJumpscareConfig(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        (!('triggeredAt' in incoming()) || isValidTimestamp(incoming().triggeredAt));
+
+      allow delete: if isFounder() && configId == 'jumpscare';
+
+      match /chunks/{chunkId} {
+        allow get, list: if isSignedIn() && configId == 'jumpscare';
+        allow create, update: if isFounder() && configId == 'jumpscare' &&
+          isValidId(chunkId) &&
+          incoming().keys().hasAll(['index', 'mediaVersion', 'data', 'updatedAt']) &&
+          incoming().keys().hasOnly(['index', 'mediaVersion', 'data', 'updatedAt']) &&
+          incoming().index is int && incoming().index >= 0 && incoming().index < 20 &&
+          incoming().mediaVersion is int && incoming().mediaVersion >= 1 &&
+          incoming().data is string && incoming().data.size() >= 1 && incoming().data.size() <= 550000 &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isFounder() && configId == 'jumpscare';
+      }
     }
 
     function isVerifiedLecturer() {

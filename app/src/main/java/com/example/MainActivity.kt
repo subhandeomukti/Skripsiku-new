@@ -357,6 +357,9 @@ private fun AuthenticatedSkripsiApp(
     val adminCloudRepo = remember(firestoreDbId) {
         AdminCloudRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
+    val jumpscareRepo = remember(firestoreDbId) {
+        com.example.data.firebase.JumpscareRepository(FirebaseFirestore.getInstance(firestoreDbId))
+    }
     val userActivityRepo = remember(firestoreDbId) {
         UserActivityRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
@@ -543,6 +546,34 @@ private fun AuthenticatedSkripsiApp(
     val allUserActivityLogs by remember(userActivityRepo, isPrimaryOwnerAdmin) {
         userActivityRepo.observeAllUserLogs(enabled = isPrimaryOwnerAdmin)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val jumpscarePrefs = remember(context) {
+        context.getSharedPreferences("skripsiku_jumpscare_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    val cloudJumpscareConfig by remember(jumpscareRepo) {
+        jumpscareRepo.observeJumpscareConfig()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    var activeJumpscareOverlay by remember { mutableStateOf<com.example.data.firebase.JumpscareConfig?>(null) }
+    var isUploadingJumpscare by remember { mutableStateOf(false) }
+    var jumpscareUploadProgress by remember { mutableStateOf(0f) }
+    var jumpscareUploadStatus by remember { mutableStateOf("") }
+    var isTriggeringJumpscare by remember { mutableStateOf(false) }
+    var lastObservedJumpscareNonce by remember {
+        mutableStateOf(jumpscarePrefs.getInt("last_seen_nonce", 0))
+    }
+    LaunchedEffect(cloudJumpscareConfig?.active, cloudJumpscareConfig?.triggerNonce, isPrimaryOwnerAdmin) {
+        val cfg = cloudJumpscareConfig ?: return@LaunchedEffect
+        if (!cfg.active || !cfg.hasMedia || cfg.triggerNonce <= 0) return@LaunchedEffect
+        if (isPrimaryOwnerAdmin) return@LaunchedEffect
+        if (cfg.triggerNonce <= lastObservedJumpscareNonce) return@LaunchedEffect
+        val ageMs = if (cfg.triggeredAtMillis > 0L) System.currentTimeMillis() - cfg.triggeredAtMillis else 0L
+        val isFresh = cfg.triggeredAtMillis <= 0L || ageMs <= 15 * 60 * 1000L
+        lastObservedJumpscareNonce = cfg.triggerNonce
+        jumpscarePrefs.edit().putInt("last_seen_nonce", cfg.triggerNonce).apply()
+        if (isFresh) {
+            activeJumpscareOverlay = cfg
+        }
+    }
 
     // RBAC Dosen Terverifikasi (Founder & Admin tetap bisa memanggil alur dosen/admin)
     var myLecturerRole by remember(currentUserId, userEmail) {
@@ -1111,6 +1142,7 @@ private fun AuthenticatedSkripsiApp(
         return
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     MistyBackground {
         Scaffold(
             containerColor = Color.Transparent,
@@ -1479,6 +1511,78 @@ private fun AuthenticatedSkripsiApp(
                                         }
                                         isUpdatingLecturerRole = false
                                     }
+                                },
+                                jumpscareConfig = cloudJumpscareConfig,
+                                isUploadingJumpscare = isUploadingJumpscare,
+                                jumpscareUploadProgress = jumpscareUploadProgress,
+                                jumpscareUploadStatus = jumpscareUploadStatus,
+                                isTriggeringJumpscare = isTriggeringJumpscare,
+                                onUploadJumpscareMedia = { uri, isVideo, caption, durationSec, playSound, enableShake ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
+                                    coroutineScope.launch {
+                                        isUploadingJumpscare = true
+                                        jumpscareUploadProgress = 0.02f
+                                        jumpscareUploadStatus = "Menyiapkan media…"
+                                        jumpscareRepo.uploadAndSaveMedia(
+                                            context = context,
+                                            uri = uri,
+                                            isVideo = isVideo,
+                                            caption = caption,
+                                            durationSeconds = durationSec,
+                                            playSound = playSound,
+                                            enableShake = enableShake,
+                                            founderUid = currentUserId,
+                                            founderEmail = userEmail,
+                                            onProgress = { p, txt ->
+                                                jumpscareUploadProgress = p
+                                                jumpscareUploadStatus = txt
+                                            }
+                                        ).onSuccess { saved ->
+                                            localSnackTrigger = "Media ${saved.mediaType.label} berhasil diupload (${saved.storageMode.label})."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal mengupload media jumpscare."
+                                        }
+                                        isUploadingJumpscare = false
+                                        jumpscareUploadStatus = ""
+                                    }
+                                },
+                                onTriggerJumpscareNow = { caption, durationSec, playSound, enableShake ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
+                                    coroutineScope.launch {
+                                        isTriggeringJumpscare = true
+                                        jumpscareRepo.triggerJumpscare(
+                                            caption = caption,
+                                            durationSeconds = durationSec,
+                                            playSound = playSound,
+                                            enableShake = enableShake,
+                                            founderUid = currentUserId,
+                                            founderEmail = userEmail
+                                        ).onSuccess { nonce ->
+                                            localSnackTrigger = "Jumpscare #$nonce dikirim ke seluruh pengguna lain!"
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal memicu jumpscare."
+                                        }
+                                        isTriggeringJumpscare = false
+                                    }
+                                },
+                                onStopJumpscare = {
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
+                                    coroutineScope.launch {
+                                        jumpscareRepo.deactivateJumpscare(currentUserId, userEmail)
+                                            .onSuccess { localSnackTrigger = "Jumpscare dinonaktifkan." }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal menghentikan jumpscare." }
+                                    }
+                                },
+                                onDeleteJumpscareMedia = {
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
+                                    coroutineScope.launch {
+                                        jumpscareRepo.deleteJumpscareMedia(currentUserId, userEmail)
+                                            .onSuccess { localSnackTrigger = "Media jumpscare dihapus." }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal menghapus media jumpscare." }
+                                    }
+                                },
+                                onPreviewJumpscareLocal = { previewCfg ->
+                                    activeJumpscareOverlay = previewCfg
                                 },
                                 onBack = { showAdminScreen = false }
                             )
@@ -2414,6 +2518,16 @@ private fun AuthenticatedSkripsiApp(
                     }
                 }
             }
+        }
+    }
+
+        val currentJumpscare = activeJumpscareOverlay
+        if (currentJumpscare != null) {
+            com.example.ui.JumpscareOverlay(
+                config = currentJumpscare,
+                jumpscareRepo = jumpscareRepo,
+                onDismiss = { activeJumpscareOverlay = null }
+            )
         }
     }
 
