@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#26433E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SkripsiKu" />
+  <meta name="description" content="Ruang Kuliah Online & Bahan Ajar SkripsiKu untuk iPhone, Laptop, Komputer, dan Android." />
+  <title>SkripsiKu — Ruang Kuliah Online &amp; Bahan Ajar (Web App)</title>
+  <link rel="icon" type="image/png" href="./assets/skripsiku-icon.png" />
+  <link rel="apple-touch-icon" href="./assets/skripsiku-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar no-print" id="mainTopbar">
+    <div class="topbar-inner">
+      <a href="./index.html" class="brand">
+        <img src="./assets/skripsiku-icon.png" alt="Logo SkripsiKu" class="brand-icon" />
+        <div class="brand-text">
+          <span class="brand-name">SkripsiKu Web</span>
+          <span class="brand-sub" id="topbarSubtitle">Ruang Kuliah &amp; Bahan Ajar Lintas Perangkat</span>
+        </div>
+      </a>
+      <div class="topbar-actions">
+        <span id="roleBadge" class="role-chip mahasiswa hidden">MAHASISWA</span>
+        <button type="button" id="installWebAppBtn" class="btn-ghost hidden">Pasang App</button>
+        <a href="./index.html" class="btn-ghost">Portal APK</a>
+        <button type="button" id="signOutBtn" class="btn-ghost hidden">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container app-shell">
+    <!-- Auth Gate -->
+    <section id="authGateSection" class="frosted-card no-print">
+      <span class="badge-pill"><span class="dot"></span>Sinkron Real-Time dengan APK Android</span>
+      <h1 class="hero-title" style="font-size:clamp(1.6rem,3.4vw,2.2rem)">Masuk ke Ruang Kuliah SkripsiKu</h1>
+      <p class="hero-desc">
+        Gunakan akun Google Anda untuk mengakses <strong>Ruang Kuliah Online</strong>, <strong>Synced Slide Presenter</strong>, <strong>Kamera &amp; Mikrofon Browser</strong>, <strong>Bank Materi Pertemuan 1–16</strong>, dan <strong>Antrean Bimbingan &amp; ACC</strong> langsung dari iPhone, iPad, Laptop, maupun Komputer.
+      </p>
+      <div id="authNoticeBanner" class="status-banner info hidden"></div>
+      <div class="cta-row">
+        <button type="button" id="googleSignInBtn" class="btn-primary">Masuk dengan Google</button>
+        <button type="button" id="googleRedirectBtn" class="btn-secondary">Masuk via Redirect (iPhone Safari)</button>
+        <a href="./index.html" class="btn-secondary">Kembali ke Portal Unduhan</a>
+      </div>
+    </section>
+
+    <!-- Main Hub (Role-Based UI: Mahasiswa vs Dosen vs Admin) -->
+    <section id="hubWorkspace" class="hidden no-print">
+      <div class="frosted-card" style="margin-bottom:18px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <span id="hubWelcomeBadge" class="badge-pill">Akun Aktif</span>
+            <h2 id="hubGreetingTitle" style="margin:10px 0 4px;font-family:'Playfair Display',Georgia,serif">Selamat Datang</h2>
+            <p id="hubGreetingSub" style="margin:0;color:var(--ink-muted);font-size:0.9rem"></p>
+          </div>
+          <div class="cta-row">
+            <button type="button" id="quickJoinCodeBtn" class="btn-secondary">Gabung Kode Ruang</button>
+            <button type="button" id="quickCreateRoomBtn" class="btn-accent hidden">Mulai Kelas Baru (Dosen)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs-bar" role="tablist">
+        <button type="button" class="tab-btn active" data-hub-tab="ruang">Ruang Kuliah</button>
+        <button type="button" class="tab-btn" data-hub-tab="materi">Bank Materi &amp; Slide</button>
+        <button type="button" class="tab-btn" data-hub-tab="bimbingan">Antrean Bimbingan &amp; ACC</button>
+        <button type="button" class="tab-btn hidden" id="rbacAdminTabBtn" data-hub-tab="rbac">RBAC Dosen (Admin)</button>
+      </div>
+
+      <!-- Tab: Ruang Kuliah -->
+      <div id="tabPanelRuang" class="hub-panel">
+        <div id="roomsEmptyBanner" class="status-banner hidden">Belum ada ruang kuliah aktif. Ketuk Mulai Kelas Baru (Dosen) atau Gabung Kode Ruang.</div>
+        <div id="roomsGrid" class="cards-grid"></div>
+      </div>
+
+      <!-- Tab: Bank Materi & Slide -->
+      <div id="tabPanelMateri" class="hub-panel hidden">
+        <div id="dosenDeckSection" class="hidden" style="margin-bottom:24px">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+            <h3 style="margin:0">Bank Materi Dosen (Pertemuan 1–16)</h3>
+            <button type="button" id="newTeachingDeckBtn" class="btn-accent btn-sm">+ Susun Materi Baru</button>
+          </div>
+          <div id="dosenDecksGrid" class="cards-grid"></div>
+        </div>
+
+        <div style="margin-bottom:24px">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+            <h3 style="margin:0">Slide Presentasi Saya (Terisolasi: Sempro / Sidang / Kelompok)</h3>
+            <button type="button" id="newStudentDeckBtn" class="btn-primary btn-sm">+ Buat Slide Presentasi</button>
+          </div>
+          <div id="studentDecksGrid" class="cards-grid"></div>
+        </div>
+
+        <div>
+          <h3 style="margin:0 0 12px">Materi Kuliah Dipublikasikan Dosen</h3>
+          <div id="publishedDecksGrid" class="cards-grid"></div>
+        </div>
+      </div>
+
+      <!-- Tab: Antrean Bimbingan & ACC -->
+      <div id="tabPanelBimbingan" class="hub-panel hidden">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+          <h3 id="guidanceSectionTitle" style="margin:0">Antrean Bimbingan &amp; Persetujuan (ACC)</h3>
+          <button type="button" id="submitGuidanceBtn" class="btn-primary btn-sm">+ Ajukan Bimbingan Baru</button>
+        </div>
+        <div id="guidanceGrid" class="cards-grid"></div>
+      </div>
+
+      <!-- Tab: RBAC Dosen (Founder/Admin only) -->
+      <div id="tabPanelRbac" class="hub-panel hidden">
+        <div class="frosted-card" style="margin-bottom:16px">
+          <h3 style="margin:0 0 8px">Tetapkan atau Cabut Status Akun Dosen</h3>
+          <p style="margin:0 0 12px;font-size:0.86rem;color:var(--ink-muted)">
+            Setiap perubahan dicatat ke log audit permanen dan langsung menyinkronkan akses Dosen di APK Android &amp; Web App.
+          </p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+            <input id="rbacEmailInput" type="email" class="field-input" placeholder="Email Google Dosen" />
+            <input id="rbacNameInput" type="text" class="field-input" placeholder="Nama Lengkap &amp; Gelar" />
+            <input id="rbacInstInput" type="text" class="field-input" placeholder="Kampus / Fakultas" />
+            <input id="rbacReasonInput" type="text" class="field-input" placeholder="Alasan penetapan / pencabutan" />
+          </div>
+          <div class="cta-row">
+            <button type="button" id="grantDosenBtn" class="btn-accent btn-sm">Tetapkan Dosen Aktif</button>
+            <button type="button" id="revokeDosenBtn" class="btn-danger btn-sm">Cabut Hak Dosen</button>
+          </div>
+        </div>
+        <div id="rbacListGrid" class="cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- Focus Mode: Live Classroom Presenter -->
+    <section id="liveRoomWorkspace" class="hidden no-print">
+      <div class="frosted-card" style="padding:16px 20px;margin-bottom:14px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+          <div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+              <span id="liveRoomCodePill" class="badge-pill mono">KODE: -</span>
+              <span id="liveRoomLockPill" class="badge-pill">TERBUKA</span>
+              <span id="livePresenterPill" class="badge-pill">Presenter: -</span>
+            </div>
+            <h2 id="liveRoomTitle" style="margin:8px 0 2px;font-size:1.3rem">Ruang Kuliah Live</h2>
+            <div id="liveRoomSubtitle" style="font-size:0.84rem;color:var(--ink-muted)"></div>
+          </div>
+          <div class="cta-row">
+            <button type="button" id="copyRoomCodeBtn" class="btn-secondary btn-sm">Salin Kode</button>
+            <button type="button" id="recapRoomBtn" class="btn-secondary btn-sm">Rekap Hadir</button>
+            <button type="button" id="lockRoomBtn" class="btn-secondary btn-sm hidden">Kunci Ruang</button>
+            <button type="button" id="endRoomBtn" class="btn-danger btn-sm hidden">Akhiri Kelas</button>
+            <button type="button" id="leaveRoomBtn" class="btn-primary btn-sm">Keluar Mode Fokus</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="media-dock" style="margin-bottom:16px">
+        <button type="button" id="toggleCameraBtn" class="btn-secondary btn-sm">Kamera: Mati</button>
+        <button type="button" id="toggleMicBtn" class="btn-secondary btn-sm">Mic: Mati</button>
+        <button type="button" id="toggleHandBtn" class="btn-secondary btn-sm">Angkat Tangan</button>
+        <button type="button" id="toggleDataSaverBtn" class="btn-secondary btn-sm">Hemat Data (Audio-Only): Mati</button>
+        <button type="button" id="switchDeckInRoomBtn" class="btn-accent btn-sm hidden">Ganti Materi Slide</button>
+      </div>
+
+      <div class="live-layout">
+        <!-- Left Column: Synced Slide Stage + Video/Media Tiles + Slide Comments -->
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <article class="slide-stage">
+            <div class="slide-stage-header">
+              <span id="slideCounterBadge" class="badge-pill">Slide 1 / 1</span>
+              <div class="cta-row">
+                <button type="button" id="exportRoomPptxBtn" class="btn-secondary btn-sm">Unduh .PPTX</button>
+                <button type="button" id="exportRoomPdfBtn" class="btn-secondary btn-sm">Cetak / PDF</button>
+              </div>
+            </div>
+            <div>
+              <div id="slideTagLabel" style="font-size:0.78rem;font-weight:700;color:#1B8A6B;text-transform:uppercase"></div>
+              <h3 id="slideTitleView" class="slide-title">Menunggu materi slide...</h3>
+              <ul id="slideBulletsView" class="slide-bullets"></ul>
+            </div>
+            <div id="slideNotesView" class="slide-notes hidden"></div>
+            <div class="slide-controls">
+              <button type="button" id="prevSlideBtn" class="btn-secondary btn-sm">Sebelumnya</button>
+              <span id="presenterPermissionHint" style="font-size:0.8rem;color:var(--ink-muted)">Mengikuti slide presenter secara real-time</span>
+              <button type="button" id="nextSlideBtn" class="btn-primary btn-sm">Berikutnya</button>
+            </div>
+          </article>
+
+          <div class="dark-glass-card" style="padding:16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <strong id="participantsHeading">Peserta Kelas (0)</strong>
+              <span id="localAudioMeterLabel" style="font-size:0.78rem;color:var(--accent-mint)">Mic siap</span>
+            </div>
+            <div id="participantsGrid" class="cam-preview-wrap"></div>
+          </div>
+        </div>
+
+        <!-- Right Column: Real-Time Chat + Komentar per Slide -->
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="frosted-card" style="padding:16px">
+            <h3 style="margin:0 0 8px;font-size:1.05rem">Chat Dosen – Mahasiswa</h3>
+            <div id="roomChatFeed" class="chat-feed"></div>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <input id="chatMessageInput" type="text" class="field-input" style="margin:0" placeholder="Tulis pesan kelas..." />
+              <button type="button" id="sendChatBtn" class="btn-primary btn-sm">Kirim</button>
+            </div>
+          </div>
+
+          <div class="frosted-card" style="padding:16px">
+            <h3 id="slideCommentHeading" style="margin:0 0 8px;font-size:1.05rem">Catatan / Komentar Slide Ini</h3>
+            <div id="slideCommentsFeed" class="chat-feed" style="max-height:210px"></div>
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <input id="slideCommentInput" type="text" class="field-input" style="margin:0" placeholder="Tambah catatan revisi slide aktif..." />
+              <button type="button" id="sendSlideCommentBtn" class="btn-accent btn-sm">Catat</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Printable PDF Deck Container -->
+  <section id="printDeckContainer" class="print-only-deck"></section>
+
+  <!-- Modals -->
+  <div id="createRoomModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Mulai Ruang Kuliah / Bimbingan Baru</h3>
+      <input id="newRoomTitleInput" type="text" class="field-input" placeholder="Judul Sesi (mis. Pertemuan 3 Metodologi)" />
+      <input id="newRoomCourseInput" type="text" class="field-input" placeholder="Mata Kuliah / Program Studi" />
+      <select id="newRoomTypeSelect" class="field-select">
+        <option value="KULIAH">Kuliah Tatap Muka Online</option>
+        <option value="BIMBINGAN">Bimbingan Skripsi / Tugas Akhir</option>
+      </select>
+      <select id="newRoomDeckSelect" class="field-select">
+        <option value="">-- Mulai Tanpa Deck / Slide Selamat Datang --</option>
+      </select>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="createRoomModal">Batal</button>
+        <button type="button" id="confirmCreateRoomBtn" class="btn-accent">Buat &amp; Masuk Kelas</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="joinCodeModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Gabung Ruang dengan Kode</h3>
+      <input id="joinCodeInput" type="text" class="field-input mono" placeholder="Contoh: SK-9K2MP" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="joinCodeModal">Tutup</button>
+        <button type="button" id="confirmJoinCodeBtn" class="btn-primary">Gabung Ruang</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="deckEditorModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:680px">
+      <h3 id="deckEditorTitle">Editor Slide Presentasi</h3>
+      <input id="deckCourseInput" type="text" class="field-input" placeholder="Nama Mata Kuliah / Konteks" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <input id="deckMeetingInput" type="number" min="1" max="16" value="1" class="field-input" placeholder="Pertemuan 1–16" />
+        <select id="deckStyleSelect" class="field-select">
+          <option value="CAMPURAN">Template Campuran Akademik</option>
+          <option value="TUJUAN_BELAJAR">Tujuan Belajar</option>
+          <option value="POIN_KONSEP">Poin Konsep</option>
+          <option value="STUDI_KASUS">Studi Kasus</option>
+          <option value="KUIS">Kuis Interaktif</option>
+          <option value="RINGKASAN">Ringkasan</option>
+          <option value="SEMPRO">Seminar Proposal (Mahasiswa)</option>
+          <option value="SIDANG">Sidang Skripsi (Mahasiswa)</option>
+          <option value="KELOMPOK">Presentasi Kelompok (Mahasiswa)</option>
+        </select>
+      </div>
+      <input id="deckTitleInput" type="text" class="field-input" placeholder="Judul Deck Presentasi" />
+      <label style="font-size:0.82rem;font-weight:700">Isi Slide (pisahkan tiap slide dengan baris <span class="code-inline">---</span>, baris pertama = Judul Slide, baris berikutnya = poin/catatan):</label>
+      <textarea id="deckSlidesRawInput" class="field-textarea" style="min-height:190px"></textarea>
+      <label id="deckPublishLabel" style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:600;margin-bottom:10px">
+        <input type="checkbox" id="deckPublishCheckbox" checked /> Publikasikan ke Mahasiswa (Bank Materi)
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="deckEditorModal">Batal</button>
+        <button type="button" id="saveDeckBtn" class="btn-accent">Simpan Slide</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="guidanceSubmitModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Ajukan Bimbingan &amp; ACC Naskah</h3>
+      <input id="guidanceTitleInput" type="text" class="field-input" placeholder="Judul Skripsi / Makalah / Jurnal" />
+      <input id="guidanceChapterInput" type="text" class="field-input" placeholder="Bab / Bagian Target (mis. BAB I–III)" />
+      <input id="guidanceDosenEmailInput" type="email" class="field-input" placeholder="Email Dosen Pembimbing (opsional)" />
+      <textarea id="guidanceNoteInput" class="field-textarea" placeholder="Catatan pertanyaan atau bagian yang perlu diperiksa dosen..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="guidanceSubmitModal">Batal</button>
+        <button type="button" id="confirmSubmitGuidanceBtn" class="btn-primary">Kirim ke Antrean</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="switchDeckModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Pilih Deck untuk Ditayangkan di Kelas</h3>
+      <div id="switchDeckOptions" style="display:grid;gap:8px;margin:10px 0"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="switchDeckModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./ruang-kuliah.js"></script>
+</body>
+</html>

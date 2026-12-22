@@ -64,7 +64,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.ai.GeminiAcademicRepository
 import com.example.data.ai.SkripsiAiAssistantRepository
+import com.example.data.ai.SlideGeneratorRepository
 import com.example.data.firebase.AdminCloudRepository
+import com.example.data.firebase.ClassroomRepository
 import com.example.data.firebase.PlatformRepository
 import com.example.data.firebase.SkripsiRepository
 import com.example.data.firebase.StorageManager
@@ -78,11 +80,17 @@ import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
+import com.example.data.model.GuidanceStatus
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.LaporanPenelitianHelper
 import com.example.data.model.LibraryTemplateItem
+import com.example.data.model.PresentationSlide
 import com.example.data.model.ReportStatus
+import com.example.data.model.RoomType
+import com.example.data.model.StudentSlideDeck
+import com.example.data.model.TeachingDeck
 import com.example.data.model.TemplateReportItem
+import com.example.data.model.UserRole
 import com.example.data.network.AcademicSearchRepository
 import com.example.data.prayer.AdzanPlaybackService
 import com.example.data.prayer.DailyPrayerSchedule
@@ -94,24 +102,29 @@ import com.example.data.update.AdminSettings
 import com.example.data.update.AdminSettingsStore
 import com.example.data.update.AppUpdateManager
 import com.example.data.update.isAdminUser
+import com.example.export.SlideDeckExporter
 import com.example.ui.AdminScreen
 import com.example.ui.AdminUserDocumentsScreen
 import com.example.ui.AppUpdateDialog
 import com.example.ui.AuthScreen
+import com.example.ui.ClassroomHubScreen
 import com.example.ui.DashboardScreen
 import com.example.ui.DocumentSetupScreen
+import com.example.ui.DosenSlideGeneratorScreen
 import com.example.ui.EditorScreen
 import com.example.ui.ElicitAutoWriterScreen
 import com.example.ui.ExportShareScreen
 import com.example.ui.GuideActionTarget
 import com.example.ui.IazMakalahScreen
 import com.example.ui.InteractiveGuideScreen
+import com.example.ui.LiveRoomPresenterScreen
 import com.example.ui.MaintenanceNoticeScreen
 import com.example.ui.PrayerScreen
 import com.example.ui.SkripsiAiMode
 import com.example.ui.SkripsiAiScreen
 import com.example.ui.SkripsiAiViewModel
 import com.example.ui.SkripsiViewModel
+import com.example.ui.StudentSlideGeneratorScreen
 import com.example.ui.StudioScreen
 import com.example.ui.StudioSubTab
 import com.example.ui.TemplateReportScreen
@@ -345,6 +358,10 @@ private fun AuthenticatedSkripsiApp(
     val platformRepo = remember(firestoreDbId) {
         PlatformRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
+    val classroomRepo = remember(firestoreDbId) {
+        ClassroomRepository(FirebaseFirestore.getInstance(firestoreDbId))
+    }
+    val slideGenRepo = remember { SlideGeneratorRepository() }
     val skripsiRepo = remember(firestoreDbId) {
         SkripsiRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
@@ -506,6 +523,32 @@ private fun AuthenticatedSkripsiApp(
     val allTemplateReports by platformRepo.observeAllReports(enabled = isAdmin)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val allUserActivityLogs by userActivityRepo.observeAllUserLogs(enabled = isAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    // RBAC Dosen Terverifikasi (Founder & Admin tetap bisa memanggil alur dosen/admin)
+    val myLecturerRole by classroomRepo.observeMyLecturerRole(userEmail)
+        .collectAsStateWithLifecycle(initialValue = null)
+    val userRole = remember(isAdmin, myLecturerRole?.status) {
+        when {
+            isAdmin -> UserRole.ADMIN
+            myLecturerRole?.isActive == true -> UserRole.DOSEN
+            else -> UserRole.MAHASISWA
+        }
+    }
+    var isUpdatingLecturerRole by remember(currentUserId) { mutableStateOf(false) }
+    val allLecturerRoles by classroomRepo.observeAllLecturerRoles(enabled = isAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val roleAuditLogs by classroomRepo.observeRoleAuditLogs(enabled = isAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val liveClassRooms by classroomRepo.observeLiveClassRooms()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val myTeachingDecks by classroomRepo.observeMyTeachingDecks(currentUserId, userRole.isDosenOrAdmin)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val publishedTeachingDecks by classroomRepo.observePublishedTeachingDecks()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val studentDecks by classroomRepo.observeStudentSlides(currentUserId)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val guidanceSubmissions by classroomRepo.observeGuidanceSubmissions(currentUserId, userRole.isDosenOrAdmin)
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Sinkronisasi sekali untuk email admin lama yang tersimpan lokal sebelum update ini
@@ -670,6 +713,37 @@ private fun AuthenticatedSkripsiApp(
     var openElicitInIazMakalahMode by remember { mutableStateOf(false) }
     var showReportScreen by remember { mutableStateOf(false) }
     var reportTargetTemplate by remember { mutableStateOf<LibraryTemplateItem?>(null) }
+    var showClassroomHub by remember { mutableStateOf(false) }
+    var showDosenPptGenerator by remember { mutableStateOf(false) }
+    var editingTeachingDeck by remember { mutableStateOf<TeachingDeck?>(null) }
+    var showStudentPptGenerator by remember { mutableStateOf(false) }
+    var editingStudentDeck by remember { mutableStateOf<StudentSlideDeck?>(null) }
+    var activeRoomId by remember { mutableStateOf<String?>(null) }
+    var inspectingVersionDeckId by remember { mutableStateOf("") }
+    var showCrossPlatformPortalDialog by remember { mutableStateOf(false) }
+
+    val activeClassRoom by remember(classroomRepo, activeRoomId) {
+        classroomRepo.observeClassRoom(activeRoomId.orEmpty())
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val activeRoomParticipants by remember(classroomRepo, activeRoomId) {
+        classroomRepo.observeRoomParticipants(activeRoomId.orEmpty())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeRoomMessages by remember(classroomRepo, activeRoomId) {
+        classroomRepo.observeRoomMessages(activeRoomId.orEmpty())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeSlideComments by remember(classroomRepo, activeRoomId) {
+        classroomRepo.observeSlideComments(activeRoomId.orEmpty())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val inspectingDeckVersions by remember(classroomRepo, inspectingVersionDeckId, userRole) {
+        classroomRepo.observeDeckVersions(inspectingVersionDeckId, userRole.isDosenOrAdmin)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    LaunchedEffect(userRole) {
+        if (!userRole.isDosenOrAdmin) {
+            showDosenPptGenerator = false
+            editingTeachingDeck = null
+        }
+    }
     LaunchedEffect(isAdmin) {
         viewModel.setUnlimitedWordQuota(isAdmin)
         if (!isAdmin) {
@@ -905,6 +979,20 @@ private fun AuthenticatedSkripsiApp(
         BackHandler { showGuideScreen = false }
     } else if (showIazMakalahScreen) {
         BackHandler { showIazMakalahScreen = false }
+    } else if (activeRoomId != null) {
+        BackHandler { activeRoomId = null }
+    } else if (showDosenPptGenerator) {
+        BackHandler {
+            showDosenPptGenerator = false
+            editingTeachingDeck = null
+        }
+    } else if (showStudentPptGenerator) {
+        BackHandler {
+            showStudentPptGenerator = false
+            editingStudentDeck = null
+        }
+    } else if (showClassroomHub) {
+        BackHandler { showClassroomHub = false }
     } else if (currentTab == TAB_AI && aiMode == SkripsiAiMode.AUTO_WRITER) {
         BackHandler {
             if (elicitState.showReportViewer) {
@@ -922,6 +1010,7 @@ private fun AuthenticatedSkripsiApp(
     }
 
     val isFullScreenReportViewer = currentTab == TAB_AI && aiMode == SkripsiAiMode.AUTO_WRITER && elicitState.showReportViewer
+    val isClassroomFocusActive = activeRoomId != null || showClassroomHub || showDosenPptGenerator || showStudentPptGenerator
 
     if (isSystemMaintenance) {
         MaintenanceNoticeScreen(
@@ -949,7 +1038,7 @@ private fun AuthenticatedSkripsiApp(
                 val isExpandedWidth = maxWidth >= 760.dp
 
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !isFullScreenReportViewer) {
+                    if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !isFullScreenReportViewer && !isClassroomFocusActive) {
                         NavigationRail(
                             containerColor = com.example.ui.theme.SurfacePureWhite,
                             modifier = Modifier.fillMaxHeight()
@@ -1258,6 +1347,28 @@ private fun AuthenticatedSkripsiApp(
                                             }
                                     }
                                 },
+                                lecturerRoles = allLecturerRoles,
+                                roleAuditLogs = roleAuditLogs,
+                                isUpdatingLecturerRole = isUpdatingLecturerRole,
+                                onSetLecturerRole = { email, name, inst, active, reason ->
+                                    coroutineScope.launch {
+                                        isUpdatingLecturerRole = true
+                                        classroomRepo.setLecturerRole(
+                                            targetEmail = email,
+                                            displayName = name,
+                                            institution = inst,
+                                            active = active,
+                                            reason = reason,
+                                            adminUid = currentUserId,
+                                            adminEmail = userEmail
+                                        ).onSuccess {
+                                            localSnackTrigger = if (active) "$email ditetapkan sebagai Dosen terverifikasi." else "Akses Dosen $email dicabut (otomatis turun ke Mahasiswa)."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal memperbarui role Dosen."
+                                        }
+                                        isUpdatingLecturerRole = false
+                                    }
+                                },
                                 onBack = { showAdminScreen = false }
                             )
                         } else if (showReportScreen) {
@@ -1421,6 +1532,352 @@ private fun AuthenticatedSkripsiApp(
                                 },
                                 onBack = { showIazMakalahScreen = false }
                             )
+                        } else if (activeRoomId != null && activeClassRoom != null) {
+                            val room = activeClassRoom!!
+                            val profile = (profileState as? UiState.Success)?.data
+                            val senderDisplay = profile?.displayName?.ifBlank { authUser?.displayName.orEmpty() }.orEmpty().ifBlank { userEmail.substringBefore("@").ifBlank { "Peserta" } }
+                            LiveRoomPresenterScreen(
+                                room = room,
+                                currentUserId = currentUserId,
+                                currentUserName = senderDisplay,
+                                userRole = userRole,
+                                participants = activeRoomParticipants,
+                                messages = activeRoomMessages,
+                                slideComments = activeSlideComments,
+                                availableTeachingDecks = myTeachingDecks,
+                                availableStudentDecks = studentDecks,
+                                onChangeSlideIndex = { nextIdx ->
+                                    coroutineScope.launch {
+                                        classroomRepo.updateRoomSlideState(room.id, nextIdx)
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal menyinkronkan slide." }
+                                    }
+                                },
+                                onSwitchRoomDeck = { deckId, deckTitle, slidesList ->
+                                    coroutineScope.launch {
+                                        classroomRepo.updateRoomSlideState(room.id, 0L, deckId, deckTitle, slidesList)
+                                            .onSuccess { localSnackTrigger = "Slide \"$deckTitle\" ditampilkan ke seluruh ruang." }
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal mengganti slide." }
+                                    }
+                                },
+                                onUpdateMyMedia = { cam, mic, hand, audioOnly ->
+                                    coroutineScope.launch {
+                                        classroomRepo.updateMyMediaState(room.id, currentUserId, senderDisplay, cam, mic, hand, audioOnly)
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal memperbarui status kamera/mic." }
+                                    }
+                                },
+                                onModerateParticipant = { targetUid, mute, remove, lowerHand ->
+                                    coroutineScope.launch {
+                                        classroomRepo.moderateParticipant(room.id, targetUid, mute, remove, lowerHand)
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal memoderasi peserta." }
+                                    }
+                                },
+                                onAssignPresenter = { targetUid, targetName ->
+                                    coroutineScope.launch {
+                                        classroomRepo.assignPresenter(room.id, targetUid, targetName)
+                                            .onSuccess { localSnackTrigger = "$targetName kini memiliki hak presentasi slide." }
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal memberikan hak presentasi." }
+                                    }
+                                },
+                                onToggleRoomLock = { lock ->
+                                    coroutineScope.launch {
+                                        classroomRepo.setRoomLockOrLive(room.id, isLocked = lock)
+                                            .onSuccess { localSnackTrigger = if (lock) "Ruang dikunci untuk peserta baru." else "Kunci ruang dibuka." }
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal mengubah kunci ruang." }
+                                    }
+                                },
+                                onEndRoom = {
+                                    coroutineScope.launch {
+                                        classroomRepo.setRoomLockOrLive(room.id, isLive = false)
+                                            .onSuccess {
+                                                localSnackTrigger = "Sesi ruang kuliah diakhiri."
+                                                activeRoomId = null
+                                            }
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal mengakhiri sesi." }
+                                    }
+                                },
+                                onSendChat = { txt ->
+                                    coroutineScope.launch {
+                                        classroomRepo.sendRoomMessage(room.id, currentUserId, senderDisplay, userRole.firestoreRole, txt)
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal mengirim pesan." }
+                                    }
+                                },
+                                onAddSlideComment = { slideNum, comment ->
+                                    coroutineScope.launch {
+                                        classroomRepo.addSlideComment(room.id, slideNum, currentUserId, senderDisplay, userRole.firestoreRole, comment)
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal mengirim komentar slide." }
+                                    }
+                                },
+                                onToggleSlideCommentResolved = { commentId, resolved ->
+                                    coroutineScope.launch {
+                                        classroomRepo.toggleSlideCommentStatus(room.id, commentId, resolved)
+                                    }
+                                },
+                                onNotify = { localSnackTrigger = it },
+                                onExitRoom = { activeRoomId = null }
+                            )
+                        } else if (showDosenPptGenerator && userRole.isDosenOrAdmin) {
+                            val profile = (profileState as? UiState.Success)?.data
+                            val ownerName = profile?.displayName?.ifBlank { authUser?.displayName.orEmpty() }.orEmpty().ifBlank { "Dosen" }
+                            DosenSlideGeneratorScreen(
+                                initialDeck = editingTeachingDeck,
+                                isGenerating = false,
+                                onGenerateWithAi = { cName, meet, topic, style ->
+                                    runCatching {
+                                        slideGenRepo.generateTeachingSlides(cName, meet, topic, style)
+                                    }
+                                },
+                                onSaveDeck = { deckDraft, slidesList, note, launchLive ->
+                                    coroutineScope.launch {
+                                        val readyDeck = deckDraft.copy(
+                                            ownerUid = deckDraft.ownerUid.ifBlank { currentUserId },
+                                            ownerEmail = deckDraft.ownerEmail.ifBlank { userEmail },
+                                            ownerName = deckDraft.ownerName.ifBlank { ownerName }
+                                        )
+                                        classroomRepo.saveTeachingDeck(readyDeck, slidesList, currentUserId, note)
+                                            .onSuccess { savedId ->
+                                                if (launchLive) {
+                                                    classroomRepo.createClassRoom(
+                                                        title = readyDeck.title,
+                                                        courseName = readyDeck.courseName,
+                                                        roomType = RoomType.KULIAH,
+                                                        hostUid = currentUserId,
+                                                        hostEmail = userEmail,
+                                                        hostName = ownerName,
+                                                        deckId = savedId,
+                                                        deckTitle = readyDeck.title,
+                                                        slides = slidesList
+                                                    ).onSuccess { createdRoom ->
+                                                        classroomRepo.joinClassRoom(createdRoom, currentUserId, ownerName, userEmail, userRole.firestoreRole)
+                                                        showDosenPptGenerator = false
+                                                        editingTeachingDeck = null
+                                                        showClassroomHub = true
+                                                        activeRoomId = createdRoom.id
+                                                        localSnackTrigger = "Kelas langsung dibuka! Kode: ${createdRoom.roomCode}"
+                                                    }.onFailure { err ->
+                                                        localSnackTrigger = err.localizedMessage ?: "Deck tersimpan, namun gagal membuat ruang."
+                                                    }
+                                                } else {
+                                                    showDosenPptGenerator = false
+                                                    editingTeachingDeck = null
+                                                    localSnackTrigger = "Bahan ajar tersimpan ke Bank Materi Pertemuan ${readyDeck.meetingNumber}."
+                                                }
+                                            }
+                                            .onFailure { err ->
+                                                localSnackTrigger = err.localizedMessage ?: "Gagal menyimpan bahan ajar."
+                                            }
+                                    }
+                                },
+                                onExportPptx = { title, course, slidesList ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportPptx(context, title, course, slidesList) }
+                                        }.onSuccess { file ->
+                                            shareExportedFile(context, file, "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+                                        }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor .pptx." }
+                                    }
+                                },
+                                onExportPdf = { title, course, slidesList ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportSlidesPdf(context, title, course, slidesList) }
+                                        }.onSuccess { file ->
+                                            shareExportedFile(context, file, "application/pdf")
+                                        }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor PDF slide." }
+                                    }
+                                },
+                                onNotify = { localSnackTrigger = it },
+                                onBack = {
+                                    showDosenPptGenerator = false
+                                    editingTeachingDeck = null
+                                }
+                            )
+                        } else if (showStudentPptGenerator) {
+                            StudentSlideGeneratorScreen(
+                                docs = docs,
+                                existingDeck = editingStudentDeck,
+                                onGenerateFromDoc = { doc, purpose ->
+                                    runCatching {
+                                        val docSections = skripsiRepo.getSectionsOnce(currentUserId, doc.id)
+                                        slideGenRepo.generateStudentSlides(doc, docSections, purpose)
+                                    }
+                                },
+                                onSaveStudentDeck = { deckDraft, slidesList ->
+                                    coroutineScope.launch {
+                                        classroomRepo.saveStudentSlideDeck(currentUserId, deckDraft, slidesList)
+                                            .onSuccess {
+                                                showStudentPptGenerator = false
+                                                editingStudentDeck = null
+                                                localSnackTrigger = "Slide presentasi mahasiswa berhasil disimpan!"
+                                            }
+                                            .onFailure { err ->
+                                                localSnackTrigger = err.localizedMessage ?: "Gagal menyimpan slide mahasiswa."
+                                            }
+                                    }
+                                },
+                                onExportPptx = { title, author, slidesList ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportPptx(context, title, author, slidesList) }
+                                        }.onSuccess { file ->
+                                            shareExportedFile(context, file, "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+                                        }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor .pptx." }
+                                    }
+                                },
+                                onExportPdf = { title, author, slidesList ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportSlidesPdf(context, title, author, slidesList) }
+                                        }.onSuccess { file ->
+                                            shareExportedFile(context, file, "application/pdf")
+                                        }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor PDF slide." }
+                                    }
+                                },
+                                onNotify = { localSnackTrigger = it },
+                                onBack = {
+                                    showStudentPptGenerator = false
+                                    editingStudentDeck = null
+                                }
+                            )
+                        } else if (showClassroomHub) {
+                            val profile = (profileState as? UiState.Success)?.data
+                            val displayUser = profile?.displayName?.ifBlank { authUser?.displayName.orEmpty() }.orEmpty().ifBlank { userEmail.substringBefore("@").ifBlank { "Pengguna" } }
+                            ClassroomHubScreen(
+                                userRole = userRole,
+                                currentUserId = currentUserId,
+                                docs = docs,
+                                liveRooms = liveClassRooms,
+                                myTeachingDecks = myTeachingDecks,
+                                publishedTeachingDecks = publishedTeachingDecks,
+                                studentDecks = studentDecks,
+                                guidanceSubmissions = guidanceSubmissions,
+                                inspectingDeckVersions = inspectingDeckVersions,
+                                onLoadDeckVersions = { deckId -> inspectingVersionDeckId = deckId },
+                                onOpenDosenPptGenerator = { deck ->
+                                    if (userRole.isDosenOrAdmin) {
+                                        editingTeachingDeck = deck
+                                        showDosenPptGenerator = true
+                                    } else {
+                                        localSnackTrigger = "Fitur bahan ajar hanya untuk akun Dosen Terverifikasi."
+                                    }
+                                },
+                                onOpenStudentPptGenerator = { deck ->
+                                    editingStudentDeck = deck
+                                    showStudentPptGenerator = true
+                                },
+                                onCreateClassRoom = { title, course, type, deck, saver, extUrl ->
+                                    coroutineScope.launch {
+                                        classroomRepo.createClassRoom(
+                                            title = title,
+                                            courseName = course,
+                                            roomType = type,
+                                            hostUid = currentUserId,
+                                            hostEmail = userEmail,
+                                            hostName = displayUser,
+                                            deckId = deck?.id.orEmpty(),
+                                            deckTitle = deck?.title.orEmpty(),
+                                            slides = deck?.parsedSlides.orEmpty(),
+                                            dataSaverDefault = saver,
+                                            externalCallUrl = extUrl
+                                        ).onSuccess { room ->
+                                            classroomRepo.joinClassRoom(room, currentUserId, displayUser, userEmail, userRole.firestoreRole)
+                                            activeRoomId = room.id
+                                            localSnackTrigger = "Ruang dibuka! Kode: ${room.roomCode}"
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal membuka ruang kelas."
+                                        }
+                                    }
+                                },
+                                onJoinRoom = { room ->
+                                    coroutineScope.launch {
+                                        classroomRepo.joinClassRoom(room, currentUserId, displayUser, userEmail, userRole.firestoreRole)
+                                            .onSuccess { activeRoomId = room.id }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Tidak dapat bergabung (ruang terkunci atau selesai)." }
+                                    }
+                                },
+                                onJoinRoomByCode = { code ->
+                                    coroutineScope.launch {
+                                        classroomRepo.findClassRoomByCode(code)
+                                            .onSuccess { found ->
+                                                if (found == null) {
+                                                    localSnackTrigger = "Kode ruang \"$code\" tidak ditemukan."
+                                                } else {
+                                                    classroomRepo.joinClassRoom(found, currentUserId, displayUser, userEmail, userRole.firestoreRole)
+                                                        .onSuccess { activeRoomId = found.id }
+                                                        .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Ruang tidak dapat dimasuki." }
+                                                }
+                                            }
+                                            .onFailure { err -> localSnackTrigger = err.localizedMessage ?: "Gagal mencari kode ruang." }
+                                    }
+                                },
+                                onDeleteTeachingDeck = { id ->
+                                    coroutineScope.launch {
+                                        classroomRepo.deleteTeachingDeck(id)
+                                            .onSuccess { localSnackTrigger = "Bahan ajar dihapus." }
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal menghapus bahan ajar." }
+                                    }
+                                },
+                                onDeleteStudentDeck = { id ->
+                                    coroutineScope.launch {
+                                        classroomRepo.deleteStudentSlideDeck(currentUserId, id)
+                                            .onSuccess { localSnackTrigger = "Slide mahasiswa dihapus." }
+                                            .onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal menghapus slide." }
+                                    }
+                                },
+                                onExportPptx = { title, subtitle, slidesList ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportPptx(context, title, subtitle, slidesList) }
+                                        }.onSuccess { file ->
+                                            shareExportedFile(context, file, "application/vnd.openxmlformats-officedocument.presentationml.presentation")
+                                        }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor .pptx." }
+                                    }
+                                },
+                                onExportSlidePdf = { title, subtitle, slidesList ->
+                                    coroutineScope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportSlidesPdf(context, title, subtitle, slidesList) }
+                                        }.onSuccess { file ->
+                                            shareExportedFile(context, file, "application/pdf")
+                                        }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor PDF slide." }
+                                    }
+                                },
+                                onSubmitGuidance = { doc, dosenEmail, chapter, note ->
+                                    coroutineScope.launch {
+                                        classroomRepo.submitGuidance(
+                                            studentUid = currentUserId,
+                                            studentName = displayUser,
+                                            studentEmail = userEmail,
+                                            dosenEmail = dosenEmail,
+                                            docId = doc.id,
+                                            docTitle = doc.title,
+                                            docType = doc.docType,
+                                            targetChapter = chapter,
+                                            studentNote = note
+                                        ).onSuccess {
+                                            localSnackTrigger = "Naskah dikirim ke antrean bimbingan Dosen."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal mengajukan bimbingan."
+                                        }
+                                    }
+                                },
+                                onReviewGuidance = { subId, status, feedback ->
+                                    coroutineScope.launch {
+                                        classroomRepo.reviewGuidanceSubmission(
+                                            submissionId = subId,
+                                            status = status,
+                                            feedback = feedback,
+                                            reviewerUid = currentUserId,
+                                            reviewerName = displayUser
+                                        ).onSuccess {
+                                            localSnackTrigger = "Status bimbingan diperbarui: ${status.label}."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal menyimpan review bimbingan."
+                                        }
+                                    }
+                                },
+                                onNotify = { localSnackTrigger = it },
+                                onBack = { showClassroomHub = false }
+                            )
                         } else {
                             when (currentTab) {
                                 TAB_HOME -> DashboardScreen(
@@ -1438,6 +1895,7 @@ private fun AuthenticatedSkripsiApp(
                                     onUpdateProfile = { n, u, p, nim, g -> viewModel.updateProfile(n, u, p, nim, g) },
                                     onSignOut = handleSignOut,
                                     isAdmin = isAdmin,
+                                    userRole = userRole,
                                     hasAppUpdate = hasAppUpdate,
                                     latestVersionName = latestVersion?.versionName,
                                     onOpenAppUpdate = { showUpdatePromptDialog = true },
@@ -1495,6 +1953,20 @@ private fun AuthenticatedSkripsiApp(
                                         )
                                         setupModeDocType = DocumentType.SKRIPSI
                                     },
+                                    onOpenClassroomHub = { showClassroomHub = true },
+                                    onOpenDosenPpt = {
+                                        if (userRole.isDosenOrAdmin) {
+                                            editingTeachingDeck = null
+                                            showDosenPptGenerator = true
+                                        } else {
+                                            localSnackTrigger = "Generator Bahan Ajar hanya tersedia untuk akun Dosen terverifikasi."
+                                        }
+                                    },
+                                    onOpenStudentPpt = {
+                                        editingStudentDeck = null
+                                        showStudentPptGenerator = true
+                                    },
+                                    onOpenCrossPlatformPortal = { showCrossPlatformPortalDialog = true },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )
@@ -1771,7 +2243,7 @@ private fun AuthenticatedSkripsiApp(
                                 )
                             }
 
-                            if (!isExpandedWidth && !isFullScreenReportViewer) {
+                            if (!isExpandedWidth && !isFullScreenReportViewer && !isClassroomFocusActive) {
                                 FloatingBottomDock(
                                     destinations = destinations,
                                     currentRoute = currentTab,
@@ -1784,5 +2256,52 @@ private fun AuthenticatedSkripsiApp(
                 }
             }
         }
+    }
+
+    if (showCrossPlatformPortalDialog) {
+        val portalUrl = "https://subhandeomukti.github.io/Skripsiku-new/"
+        val liveWebAppUrl = "https://subhandeomukti.github.io/Skripsiku-new/ruang-kuliah.html"
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCrossPlatformPortalDialog = false },
+            title = { Text("Akses di iPhone, Laptop & PC") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "File .apk hanya dapat dipasang langsung di Android. Untuk pengguna iPhone (Safari), iPad, Laptop Windows/Mac, dan Komputer Desktop, gunakan Portal Web App (PWA) resmi SkripsiKu — dapat diinstal ke layar utama tanpa Play Store dan sinkron langsung dengan Ruang Kuliah.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "Portal Unduh & Panduan:\n$portalUrl\n\nWeb App Ruang Kuliah:\n$liveWebAppUrl",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = com.example.ui.theme.AccentCobalt
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        showCrossPlatformPortalDialog = false
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(portalUrl)
+                                )
+                            )
+                        }
+                    }
+                ) { Text("Buka Portal Web") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cb?.setPrimaryClip(android.content.ClipData.newPlainText("Portal SkripsiKu", portalUrl))
+                        showCrossPlatformPortalDialog = false
+                        localSnackTrigger = "Tautan Portal Web (iPhone/Laptop/Android) disalin."
+                    }
+                ) { Text("Salin Link") }
+            }
+        )
     }
 }

@@ -288,6 +288,120 @@
         "releaseUrl", "sha256", "sizeBytes", "releaseNotes", "publishedAt",
         "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"
       ]
+    },
+    "LecturerRole": {
+      "title": "LecturerRole",
+      "description": "Status RBAC dosen terverifikasi yang hanya dikelola oleh Founder dan Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "institution": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+        "assignedByUid": { "type": "string" },
+        "assignedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "RoleAuditLog": {
+      "title": "RoleAuditLog",
+      "description": "Audit log perubahan role dosen oleh Founder/Admin.",
+      "type": "object",
+      "properties": {
+        "targetEmail": { "type": "string" },
+        "action": { "type": "string", "enum": ["GRANT_DOSEN", "REVOKE_DOSEN"] },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "TeachingDeck": {
+      "title": "TeachingDeck",
+      "description": "Bank materi PPT dosen per pertemuan 1-16 dengan versioning ringan.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "courseName": { "type": "string" },
+        "meetingNumber": { "type": "integer" },
+        "title": { "type": "string" },
+        "templateStyle": { "type": "string", "enum": ["TUJUAN_BELAJAR", "POIN_KONSEP", "STUDI_KASUS", "KUIS", "RINGKASAN", "CAMPURAN"] },
+        "version": { "type": "integer" },
+        "slidesJson": { "type": "string" },
+        "slideCount": { "type": "integer" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "StudentSlideDeck": {
+      "title": "StudentSlideDeck",
+      "description": "Slide presentasi otomatis mahasiswa (sempro/sidang/kelompok) terisolasi dari bank materi dosen.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceDocId": { "type": "string" },
+        "sourceDocTitle": { "type": "string" },
+        "deckPurpose": { "type": "string", "enum": ["SEMPRO", "SIDANG", "KELOMPOK"] },
+        "title": { "type": "string" },
+        "slidesJson": { "type": "string" },
+        "slideCount": { "type": "integer" },
+        "sharedInRoomId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Ruang kuliah online & bimbingan dengan synced slide presenter serta kontrol ruang.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "title": { "type": "string" },
+        "courseName": { "type": "string" },
+        "roomType": { "type": "string", "enum": ["KULIAH", "BIMBINGAN"] },
+        "hostUid": { "type": "string" },
+        "hostEmail": { "type": "string" },
+        "hostName": { "type": "string" },
+        "activeDeckId": { "type": "string" },
+        "activeDeckTitle": { "type": "string" },
+        "activeSlidesJson": { "type": "string" },
+        "currentSlideIndex": { "type": "integer" },
+        "presenterUid": { "type": "string" },
+        "presenterName": { "type": "string" },
+        "isLocked": { "type": "boolean" },
+        "isLive": { "type": "boolean" },
+        "dataSaverDefault": { "type": "boolean" },
+        "externalCallUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "GuidanceSubmission": {
+      "title": "GuidanceSubmission",
+      "description": "Antrean pengajuan bimbingan dan persetujuan ACC mahasiswa ke dosen.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string" },
+        "dosenEmail": { "type": "string" },
+        "docId": { "type": "string" },
+        "docTitle": { "type": "string" },
+        "docType": { "type": "string" },
+        "targetChapter": { "type": "string" },
+        "studentNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["MENUNGGU", "REVISI", "ACC"] },
+        "dosenFeedback": { "type": "string" },
+        "reviewedByUid": { "type": "string" },
+        "reviewedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "firestore": {
@@ -311,6 +425,10 @@
       "schema": { "$ref": "#/entities/DiagramItem" },
       "description": "Diagram kerangka pemikiran dan alur penelitian per dokumen"
     },
+    "/users/{userId}/student_slides/{deckId}": {
+      "schema": { "$ref": "#/entities/StudentSlideDeck" },
+      "description": "Slide presentasi otomatis mahasiswa terpisah dari bank materi dosen"
+    },
     "/users/{userId}/ai_chats/{chatId}": {
       "schema": { "$ref": "#/entities/AiChatConversation" },
       "description": "Riwayat sesi chat SkripsiKu AI milik pengguna"
@@ -330,6 +448,26 @@
     "/app_admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/AppAdmin" },
       "description": "Registrasi email Gmail admin aplikasi yang aktif di seluruh perangkat pengguna"
+    },
+    "/lecturer_roles/{lecturerEmail}": {
+      "schema": { "$ref": "#/entities/LecturerRole" },
+      "description": "Status RBAC akun dosen terverifikasi yang dikelola Founder & Admin"
+    },
+    "/role_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/RoleAuditLog" },
+      "description": "Jejak audit pemberian dan pencabutan role dosen"
+    },
+    "/teaching_decks/{deckId}": {
+      "schema": { "$ref": "#/entities/TeachingDeck" },
+      "description": "Bank materi PPT bahan ajar dosen per pertemuan 1-16"
+    },
+    "/class_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ClassRoom" },
+      "description": "Ruang kuliah online dan bimbingan live dengan synced presenter"
+    },
+    "/guidance_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/GuidanceSubmission" },
+      "description": "Antrean bimbingan dan ACC naskah mahasiswa"
     },
     "/user_activity_logs/{userId}": {
       "schema": { "$ref": "#/entities/UserActivityLog" },

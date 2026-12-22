@@ -659,3 +659,294 @@ test("app_config: admin can publish global update config; signed-in users can re
     })
   );
 });
+
+test("lecturer_roles, teaching_decks, student_slides & role_audit_logs: strict RBAC & isolation", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const dosenUid = "dosen_uid_1";
+  const dosenEmail = "dosen.uji@gmail.com";
+  const dosenDb = testEnv.authenticatedContext(dosenUid, { email: dosenEmail, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const ts = new Date(Date.now() - 3000);
+
+  // Mahasiswa cannot self-promote to dosen or write teaching_decks
+  await assertFails(
+    studentDb.collection("lecturer_roles").doc(USER_EMAIL).set({
+      email: USER_EMAIL,
+      displayName: "Mahasiswa Palsu",
+      institution: "STIS",
+      status: "ACTIVE",
+      assignedByUid: USER_UID,
+      assignedByEmail: USER_EMAIL,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    studentDb.collection("teaching_decks").doc("deck_fake").set({
+      ownerUid: USER_UID,
+      ownerEmail: USER_EMAIL,
+      ownerName: "Mahasiswa",
+      courseCode: "HKI101",
+      courseName: "Ilmu Hukum",
+      meetingNumber: 1,
+      title: "Slide Ilegal",
+      templateStyle: "POIN_KONSEP",
+      version: 1,
+      slidesJson: "[]",
+      slideCount: 1,
+      isPublished: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Owner grants dosen role + audit log
+  await assertSucceeds(
+    ownerDb.collection("lecturer_roles").doc(dosenEmail).set({
+      email: dosenEmail,
+      displayName: "Dr. Dosen Uji",
+      institution: "STIS Abu Zairi",
+      status: "ACTIVE",
+      assignedByUid: OWNER_UID,
+      assignedByEmail: OWNER_EMAIL,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("role_audit_logs").doc("log_1").set({
+      targetEmail: dosenEmail,
+      action: "GRANT_DOSEN",
+      actorUid: OWNER_UID,
+      actorEmail: OWNER_EMAIL,
+      reason: "Dosen tetap semester ganjil",
+      createdAt: ts,
+    })
+  );
+
+  // Verified dosen can read own status and create teaching_deck + version snapshot
+  await assertSucceeds(dosenDb.collection("lecturer_roles").doc(dosenEmail).get());
+  await assertSucceeds(
+    dosenDb.collection("teaching_decks").doc("deck_p1").set({
+      ownerUid: dosenUid,
+      ownerEmail: dosenEmail,
+      ownerName: "Dr. Dosen Uji",
+      courseCode: "HKI201",
+      courseName: "Hukum Perdata",
+      meetingNumber: 1,
+      title: "Pertemuan 1: Pengantar Hukum Perdata",
+      templateStyle: "CAMPURAN",
+      version: 1,
+      slidesJson: "[{\"slideNumber\":1,\"title\":\"Tujuan Belajar\"}]",
+      slideCount: 1,
+      isPublished: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    dosenDb.collection("teaching_decks").doc("deck_p1").collection("versions").doc("v1").set({
+      version: 1,
+      slidesJson: "[{\"slideNumber\":1,\"title\":\"Tujuan Belajar\"}]",
+      editedByUid: dosenUid,
+      note: "Versi awal RPS",
+      createdAt: ts,
+    })
+  );
+
+  // Mahasiswa saves own presentation slides strictly in student_slides
+  await assertSucceeds(
+    studentDb.collection("users").doc(USER_UID).collection("student_slides").doc("sempro_1").set({
+      userId: USER_UID,
+      sourceDocId: "doc_skripsi_1",
+      sourceDocTitle: "Perlindungan Anak",
+      deckPurpose: "SEMPRO",
+      title: "Slide Sempro Perlindungan Anak",
+      slidesJson: "[{\"slideNumber\":1,\"title\":\"Pendahuluan\"}]",
+      slideCount: 1,
+      sharedInRoomId: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // When owner revokes dosen status, dosen loses write permission immediately
+  await assertSucceeds(
+    ownerDb.collection("lecturer_roles").doc(dosenEmail).update({
+      status: "REVOKED",
+      assignedByUid: OWNER_UID,
+      assignedByEmail: OWNER_EMAIL,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    dosenDb.collection("teaching_decks").doc("deck_p2").set({
+      ownerUid: dosenUid,
+      ownerEmail: dosenEmail,
+      ownerName: "Dr. Dosen Uji",
+      courseCode: "HKI201",
+      courseName: "Hukum Perdata",
+      meetingNumber: 2,
+      title: "Tidak Boleh Lolos",
+      templateStyle: "POIN_KONSEP",
+      version: 1,
+      slidesJson: "[]",
+      slideCount: 1,
+      isPublished: true,
+      createdAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("class_rooms, participants, messages, slide_comments & guidance_submissions: live room control and ACC workflow", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const dosenUid = "dosen_uid_2";
+  const dosenEmail = "dosen.kelas@gmail.com";
+  const dosenDb = testEnv.authenticatedContext(dosenUid, { email: dosenEmail, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const ts = new Date(Date.now() - 3000);
+
+  await assertSucceeds(
+    ownerDb.collection("lecturer_roles").doc(dosenEmail).set({
+      email: dosenEmail,
+      displayName: "Dosen Kelas",
+      institution: "STIS",
+      status: "ACTIVE",
+      assignedByUid: OWNER_UID,
+      assignedByEmail: OWNER_EMAIL,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Mahasiswa cannot create class room
+  await assertFails(
+    studentDb.collection("class_rooms").doc("room_fail").set({
+      roomCode: "BAD123",
+      title: "Kelas Ilegal",
+      courseName: "Test",
+      roomType: "KULIAH",
+      hostUid: USER_UID,
+      hostEmail: USER_EMAIL,
+      hostName: "Mahasiswa",
+      activeDeckId: "",
+      activeDeckTitle: "",
+      activeSlidesJson: "[]",
+      currentSlideIndex: 0,
+      presenterUid: USER_UID,
+      presenterName: "Mahasiswa",
+      isLocked: false,
+      isLive: true,
+      dataSaverDefault: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Dosen creates room
+  await assertSucceeds(
+    dosenDb.collection("class_rooms").doc("room_1").set({
+      roomCode: "STIS01",
+      title: "Kuliah Hukum Ekonomi Syariah",
+      courseName: "HES",
+      roomType: "KULIAH",
+      hostUid: dosenUid,
+      hostEmail: dosenEmail,
+      hostName: "Dosen Kelas",
+      activeDeckId: "deck_p1",
+      activeDeckTitle: "Pertemuan 1",
+      activeSlidesJson: "[{\"slideNumber\":1,\"title\":\"Slide 1\"}]",
+      currentSlideIndex: 0,
+      presenterUid: dosenUid,
+      presenterName: "Dosen Kelas",
+      isLocked: false,
+      isLive: true,
+      dataSaverDefault: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Student joins unlocked room & sends chat + slide comment
+  await assertSucceeds(
+    studentDb.collection("class_rooms").doc("room_1").collection("participants").doc(USER_UID).set({
+      userId: USER_UID,
+      roomId: "room_1",
+      displayName: "Mahasiswa Uji",
+      email: USER_EMAIL,
+      role: "MAHASISWA",
+      cameraOn: false,
+      micOn: false,
+      handRaised: true,
+      audioOnlyMode: true,
+      canPresent: false,
+      isMutedByHost: false,
+      isRemoved: false,
+      joinedAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    studentDb.collection("class_rooms").doc("room_1").collection("messages").doc("msg_1").set({
+      roomId: "room_1",
+      userId: USER_UID,
+      senderName: "Mahasiswa Uji",
+      senderRole: "MAHASISWA",
+      text: "Assalamualaikum Prof, izin bertanya tentang slide 1.",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    dosenDb.collection("class_rooms").doc("room_1").collection("slide_comments").doc("cmt_1").set({
+      roomId: "room_1",
+      slideNumber: 1,
+      authorUid: dosenUid,
+      authorName: "Dosen Kelas",
+      authorRole: "DOSEN",
+      comment: "Tambahkan dasar hukum POJK terbaru pada slide ini.",
+      status: "TERBUKA",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Student cannot advance room slides without presenter permission
+  await assertFails(
+    studentDb.collection("class_rooms").doc("room_1").update({
+      currentSlideIndex: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Student submits guidance queue; dosen reviews & approves ACC
+  await assertSucceeds(
+    studentDb.collection("guidance_submissions").doc("sub_1").set({
+      studentUid: USER_UID,
+      studentName: "Mahasiswa Uji",
+      studentEmail: USER_EMAIL,
+      dosenEmail: dosenEmail,
+      docId: "doc_1",
+      docTitle: "Analisis Akad Murabahah",
+      docType: "SKRIPSI",
+      targetChapter: "BAB I Pendahuluan",
+      studentNote: "Mohon tinjauan rumusan masalah",
+      status: "MENUNGGU",
+      dosenFeedback: "",
+      reviewedByUid: "",
+      reviewedByName: "",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    dosenDb.collection("guidance_submissions").doc("sub_1").update({
+      status: "ACC",
+      dosenFeedback: "Bab I disetujui, lanjutkan Bab II.",
+      reviewedByUid: dosenUid,
+      reviewedByName: "Dosen Kelas",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});

@@ -1,7 +1,9 @@
-const CACHE_NAME = "skripsiku-portal-v2";
+const CACHE_NAME = "skripsiku-portal-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
+  "./ruang-kuliah.html",
+  "./ruang-kuliah.js",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
@@ -26,7 +28,11 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.pathname.endsWith(".apk") || event.request.method !== "GET") {
+  if (
+    event.request.method !== "GET" ||
+    url.origin !== self.location.origin ||
+    url.pathname.endsWith(".apk")
+  ) {
     return;
   }
 
@@ -34,13 +40,15 @@ self.addEventListener("fetch", (event) => {
     event.request.mode === "navigate" ||
     url.pathname.endsWith(".html") ||
     url.pathname.endsWith("download-config.js") ||
-    url.pathname.endsWith("version.json");
+    url.pathname.endsWith("version.json") ||
+    url.pathname.endsWith("ruang-kuliah.js") ||
+    url.pathname.endsWith("app.js");
 
   if (isDynamic) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          if (response.ok && url.origin === self.location.origin) {
+          if (response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           }
@@ -56,7 +64,7 @@ self.addEventListener("fetch", (event) => {
       return (
         cached ||
         fetch(event.request).then((response) => {
-          if (response.ok && url.origin === self.location.origin) {
+          if (response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           }

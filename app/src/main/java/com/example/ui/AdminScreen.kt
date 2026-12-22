@@ -77,10 +77,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.ui.platform.LocalUriHandler
+import com.example.data.model.LecturerRoleRecord
 import com.example.data.model.ReportStatus
 import com.example.data.model.ReportSubmissionType
+import com.example.data.model.RoleAuditLogItem
 import com.example.data.model.TemplateReportItem
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.History
 import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DockActivePill
@@ -158,6 +162,10 @@ fun AdminScreen(
     isMaintenanceActive: Boolean = false,
     initialMaintenanceMessage: String = "",
     onSaveMaintenanceMode: (Boolean, String) -> Unit = { _, _ -> },
+    lecturerRoles: List<LecturerRoleRecord> = emptyList(),
+    roleAuditLogs: List<RoleAuditLogItem> = emptyList(),
+    isUpdatingLecturerRole: Boolean = false,
+    onSetLecturerRole: (email: String, name: String, inst: String, active: Boolean, reason: String) -> Unit = { _, _, _, _, _ -> },
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -169,6 +177,11 @@ fun AdminScreen(
     var modNoteDraft by remember { mutableStateOf("") }
     var maintenanceActiveDraft by remember(isMaintenanceActive) { mutableStateOf(isMaintenanceActive) }
     var maintenanceMsgDraft by remember(initialMaintenanceMessage) { mutableStateOf(initialMaintenanceMessage) }
+    var lecturerEmailDraft by remember { mutableStateOf("") }
+    var lecturerNameDraft by remember { mutableStateOf("") }
+    var lecturerInstDraft by remember { mutableStateOf("") }
+    var lecturerReasonDraft by remember { mutableStateOf("") }
+    var lecturerInputError by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
     var urlDraft by remember(activeUpdateUrl) { mutableStateOf(activeUpdateUrl) }
@@ -586,6 +599,150 @@ fun AdminScreen(
                         Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
                         Text("Tambah Email Admin", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        item {
+            GlassDarkCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.School, contentDescription = null, tint = MintGlow, modifier = Modifier.size(20.dp))
+                    Text("Manajemen Role & RBAC Dosen (${lecturerRoles.count { it.isActive }} Aktif)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
+                }
+                Text(
+                    text = "Khusus Founder & Admin: tetapkan atau cabut akun Dosen di Cloud Firestore. Jika dicabut, UI akun terkait langsung turun ke mode Mahasiswa dan akses Bank Materi Dosen terkunci di backend.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMutedOnDark,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                )
+
+                lecturerRoles.forEach { lr ->
+                    Surface(
+                        color = SurfaceSubtle,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${lr.displayName.ifBlank { lr.email }} · ${lr.email}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = TextOnDark)
+                                Text(
+                                    text = "${lr.institution.ifBlank { "Institusi" }} · Status: ${if (lr.isActive) "AKTIF (DOSEN)" else "DICABUT"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (lr.isActive) AccentCobalt else CoralAlert
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    onSetLecturerRole(
+                                        lr.email,
+                                        lr.displayName,
+                                        lr.institution,
+                                        !lr.isActive,
+                                        if (lr.isActive) "Pencabutan hak dosen oleh admin" else "Pengaktifan kembali hak dosen"
+                                    )
+                                },
+                                enabled = !isUpdatingLecturerRole,
+                                shape = CircleShape,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text(if (lr.isActive) "Cabut" else "Aktifkan", color = if (lr.isActive) CoralAlert else AccentCobalt)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = lecturerEmailDraft,
+                    onValueChange = { lecturerEmailDraft = it; lecturerInputError = null },
+                    label = { Text("Email Gmail Dosen") },
+                    singleLine = true,
+                    colors = darkFieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("admin_lecturer_email_input")
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = lecturerNameDraft,
+                        onValueChange = { lecturerNameDraft = it },
+                        label = { Text("Nama & Gelar") },
+                        singleLine = true,
+                        colors = darkFieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = lecturerInstDraft,
+                        onValueChange = { lecturerInstDraft = it },
+                        label = { Text("Kampus / Prodi") },
+                        singleLine = true,
+                        colors = darkFieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = lecturerReasonDraft,
+                    onValueChange = { lecturerReasonDraft = it },
+                    label = { Text("Catatan Audit Role (mis. SK Mengajar 2026)") },
+                    singleLine = true,
+                    colors = darkFieldColors,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!lecturerInputError.isNullOrBlank()) {
+                    Text(lecturerInputError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = CoralAlert, modifier = Modifier.padding(top = 4.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val clean = lecturerEmailDraft.trim().lowercase()
+                        if (!Patterns.EMAIL_ADDRESS.matcher(clean).matches()) {
+                            lecturerInputError = "Format email dosen tidak valid."
+                        } else {
+                            onSetLecturerRole(
+                                clean,
+                                lecturerNameDraft.trim().ifBlank { clean.substringBefore("@") },
+                                lecturerInstDraft.trim().ifBlank { "Perguruan Tinggi" },
+                                true,
+                                lecturerReasonDraft.trim().ifBlank { "Penetapan akun Dosen oleh Admin" }
+                            )
+                            lecturerEmailDraft = ""
+                            lecturerNameDraft = ""
+                            lecturerInstDraft = ""
+                            lecturerReasonDraft = ""
+                        }
+                    },
+                    enabled = !isUpdatingLecturerRole,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_lecturer_role_button")
+                ) {
+                    Text(if (isUpdatingLecturerRole) "Menyimpan RBAC Dosen..." else "Tetapkan Akun Sebagai Dosen", fontWeight = FontWeight.Bold)
+                }
+
+                if (roleAuditLogs.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.History, contentDescription = null, tint = MintGlow, modifier = Modifier.size(16.dp))
+                        Text("Audit Log Perubahan Role (${roleAuditLogs.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = TextOnDark)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    roleAuditLogs.take(8).forEach { log ->
+                        Text(
+                            text = "• ${log.action} -> ${log.targetEmail} oleh ${log.actorEmail} (${log.reason})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMutedOnDark,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
                     }
                 }
             }

@@ -1,9 +1,11 @@
 {
-  "name": "SkripsiKu — Portal Unduh APK Resmi",
+  "name": "SkripsiKu — Ruang Kuliah & Penulisan Akademik",
   "short_name": "SkripsiKu",
-  "description": "Unduh aplikasi Android SkripsiKu untuk menyusun Makalah, Artikel Jurnal Ilmiah, dan Skripsi EYD V langsung tanpa Google Play Store.",
+  "description": "Aplikasi SkripsiKu untuk Android (.APK), iPhone (Safari PWA), dan Laptop/Komputer: Ruang Kuliah Online, Generator PPT Bahan Ajar, Bank Materi 1–16, dan Penulisan EYD V.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#18312D",
   "theme_color": "#26433E",
   "lang": "id",
@@ -12,7 +14,41 @@
       "src": "./assets/skripsiku-icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/skripsiku-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ruang Kuliah Online",
+      "short_name": "Ruang Kuliah",
+      "description": "Masuk ke kelas sinkron, presentasi slide, dan bimbingan",
+      "url": "./ruang-kuliah.html",
+      "icons": [
+        {
+          "src": "./assets/skripsiku-icon.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Unduh APK Android",
+      "short_name": "Unduh APK",
+      "description": "Unduh installer APK SkripsiKu terbaru untuk Android",
+      "url": "./#unduh",
+      "icons": [
+        {
+          "src": "./assets/skripsiku-icon.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

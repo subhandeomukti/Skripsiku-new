@@ -109,6 +109,11 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
+import androidx.compose.material.icons.rounded.CoPresent
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Slideshow
+import com.example.data.model.UserRole
+
 @Composable
 fun DashboardScreen(
     profileState: UiState<UserProfile?>,
@@ -122,6 +127,7 @@ fun DashboardScreen(
     onUpdateProfile: (String, String, String, String, Long) -> Unit,
     onSignOut: () -> Unit,
     isAdmin: Boolean = false,
+    userRole: UserRole = UserRole.MAHASISWA,
     hasAppUpdate: Boolean = false,
     latestVersionName: String? = null,
     onOpenAppUpdate: () -> Unit = {},
@@ -138,6 +144,10 @@ fun DashboardScreen(
     onOpenTemplateLibrary: () -> Unit = {},
     onOpenTemplateCopy: () -> Unit = {},
     onOpenLaporanPenelitian: () -> Unit = {},
+    onOpenClassroomHub: () -> Unit = {},
+    onOpenDosenPpt: () -> Unit = {},
+    onOpenStudentPpt: () -> Unit = {},
+    onOpenCrossPlatformPortal: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
@@ -213,7 +223,7 @@ fun DashboardScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Halo, ${profile?.displayName?.ifBlank { "Mahasiswa" } ?: "Mahasiswa"}",
+                            text = "Halo, ${profile?.displayName?.ifBlank { userRole.label } ?: userRole.label}",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = InkPrimary,
@@ -228,13 +238,13 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(SuccessGreen)
+                                    .background(if (userRole.isDosenOrAdmin) AccentCobalt else SuccessGreen)
                             )
                             Text(
-                                text = "${docs.size} NASKAH · ${formatter.format(totalWords)} KATA",
+                                text = "${userRole.label.uppercase()} · ${docs.size} NASKAH · ${formatter.format(totalWords)} KATA",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.6.sp,
+                                letterSpacing = 0.5.sp,
                                 color = InkSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -825,6 +835,119 @@ fun DashboardScreen(
                             imageVector = Icons.Rounded.NorthEast,
                             contentDescription = null,
                             tint = AccentCobalt,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Role-Based Classroom & PPT Quick Bento Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BentoActionCard(
+                        title = if (userRole.isDosenOrAdmin) "Ruang Kuliah\nDosen" else "Ruang Kuliah\n& Bimbingan",
+                        subtitle = if (userRole.isDosenOrAdmin) "Presenter & ACC" else "Gabung & Chat",
+                        featuredDark = true,
+                        onClick = onOpenClassroomHub,
+                        leadingBadge = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CharcoalTile),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CoPresent,
+                                    contentDescription = "Ruang Kuliah Online",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dashboard_classroom_hub_card")
+                    )
+
+                    BentoActionCard(
+                        title = if (userRole.isDosenOrAdmin) "Generator PPT\nBahan Ajar" else "PPT Skripsi /\nSempro",
+                        subtitle = if (userRole.isDosenOrAdmin) "RPS Pertemuan 1-16" else "Slide Otomatis",
+                        featuredDark = false,
+                        onClick = if (userRole.isDosenOrAdmin) onOpenDosenPpt else onOpenStudentPpt,
+                        leadingBadge = {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(AccentCobaltSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Slideshow,
+                                    contentDescription = "Generator PPT",
+                                    tint = AccentCobalt,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dashboard_ppt_generator_card")
+                    )
+                }
+
+                // Cross-Platform Access Pill (iPhone Safari PWA + Laptop/Komputer + APK)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenCrossPlatformPortal)
+                        .testTag("dashboard_cross_platform_portal_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(PillSurfaceNeutral),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Devices,
+                                contentDescription = "Akses iPhone, Laptop & APK",
+                                tint = InkPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Buka SkripsiKu di iPhone, Laptop & PC",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Portal Web App (PWA) tanpa Play Store & tautan unduh APK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.NorthEast,
+                            contentDescription = null,
+                            tint = InkPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                     }

@@ -2,6 +2,27 @@
   const cfg = window.SKRIPSIKU_CONFIG || {};
   const STORAGE_KEY = "skripsiku_custom_apk_url";
 
+  const DEVICE_GUIDES = {
+    android: [
+      { num: "1", title: "Unduh APK Resmi", desc: "Ketuk tombol Unduh SkripsiKu APK (Android) di atas." },
+      { num: "2", title: "Buka Berkas Unduhan", desc: "Buka SkripsiKu-v1.0.apk dari panel notifikasi atau folder Downloads." },
+      { num: "3", title: "Izinkan Sumber", desc: "Aktifkan opsi Izinkan dari sumber ini saat sistem Android meminta izin." },
+      { num: "4", title: "Pasang & Masuk Google", desc: "Instal APK atau pakai langsung Ruang Kuliah Web tanpa instalasi." }
+    ],
+    iphone: [
+      { num: "1", title: "Buka di Safari iPhone", desc: "File .apk tidak berjalan di iOS; buka portal SkripsiKu ini melalui browser Safari." },
+      { num: "2", title: "Ketuk Tombol Bagikan", desc: "Ketuk ikon Bagikan (kotak dengan panah ke atas) di bilah bawah Safari." },
+      { num: "3", title: "Tambah ke Layar Utama", desc: "Pilih Tambah ke Layar Utama (Add to Home Screen) lalu ketuk Tambah." },
+      { num: "4", title: "Buka Seperti Aplikasi", desc: "Ketuk ikon SkripsiKu di Home Screen iPhone dan masuk dengan akun Google Anda." }
+    ],
+    desktop: [
+      { num: "1", title: "Buka di Chrome / Edge", desc: "Buka halaman ini atau Ruang Kuliah Web melalui Google Chrome atau Microsoft Edge." },
+      { num: "2", title: "Klik Pasang / Install App", desc: "Klik tombol Pasang ke Layar / Desktop di atas atau ikon instal di ujung kanan bilah alamat." },
+      { num: "3", title: "Webcam & Mikrofon Laptop", desc: "Izinkan akses kamera dan mikrofon browser untuk kuliah tatap muka & presentasi slide." },
+      { num: "4", title: "Sinkron dengan HP Android", desc: "Gunakan akun Google yang sama agar kelas, chat, materi 1–16, dan ACC bimbingan selalu sinkron." }
+    ]
+  };
+
   const DOC_BLUEPRINTS = {
     makalah: {
       title: "Makalah Akademik (Tanpa Abstrak)",
@@ -32,7 +53,7 @@
     skripsi: {
       title: "Skripsi Lengkap (SN-Dikti & Kampus)",
       badge: "Preset SN-Dikti, UI, UGM, ITB, UB, IPB, atau Template Kustom",
-      summary: "Manajemen bab utuh dari Abstrak hingga Bab V Penutup lengkap dengan Studio Diagram SVG.",
+      summary: "Manajemen bab utuh dari Abstrak hingga Bab V Penutup lengkap dengan Studio Diagram SVG dan Antrean ACC.",
       sections: [
         "Abstrak, Kata Pengantar & Daftar Isi",
         "BAB I Pendahuluan & BAB II Tinjauan Pustaka",
@@ -43,6 +64,15 @@
       ]
     }
   };
+
+  function detectPlatform() {
+    const ua = navigator.userAgent || "";
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+    if (isIOS) return "iphone";
+    if (isAndroid) return "android";
+    return "desktop";
+  }
 
   function getGithubReleasesFallback() {
     const host = window.location.hostname;
@@ -75,12 +105,15 @@
   }
 
   const downloadBtn = document.getElementById("downloadApkBtn");
+  const installPwaBtn = document.getElementById("installPwaBtn");
   const copyLinkBtn = document.getElementById("copyLinkBtn");
   const shareBtn = document.getElementById("sharePortalBtn");
+  const deviceDetectedBanner = document.getElementById("deviceDetectedBanner");
   const statusBanner = document.getElementById("apkStatusBanner");
   const statusText = document.getElementById("apkStatusText");
   const sizeValue = document.getElementById("apkSizeValue");
   const directLinkText = document.getElementById("directLinkText");
+  const webAppLinkBox = document.getElementById("webAppLinkBox");
   const qrCaption = document.getElementById("qrCaption");
   const toastEl = document.getElementById("toast");
 
@@ -92,13 +125,60 @@
   const resetCustomUrlBtn = document.getElementById("resetCustomUrlBtn");
 
   let activeApkUrl = resolveInitialApkUrl();
+  let deferredPrompt = null;
+  const platform = detectPlatform();
 
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.add("show");
     clearTimeout(window.__toastTimer);
-    window.__toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+    window.__toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
   }
+
+  function renderDeviceDetection() {
+    if (webAppLinkBox) {
+      webAppLinkBox.textContent = toAbsoluteUrl("./ruang-kuliah.html");
+    }
+    if (platform === "iphone") {
+      deviceDetectedBanner.textContent =
+        "Perangkat terdeteksi: iPhone / iPad (iOS). Gunakan tombol Buka Ruang Kuliah Web atau pasang lewat Safari → Bagikan → Tambah ke Layar Utama (file .apk khusus Android).";
+      installPwaBtn.classList.remove("hidden");
+      installPwaBtn.textContent = "Cara Pasang di iPhone";
+    } else if (platform === "desktop") {
+      deviceDetectedBanner.textContent =
+        "Perangkat terdeteksi: Laptop / Komputer. Anda dapat langsung membuka Ruang Kuliah Web di browser atau memasangnya sebagai aplikasi desktop (PWA).";
+    } else {
+      deviceDetectedBanner.textContent =
+        "Perangkat terdeteksi: HP Android. Anda bisa langsung mengunduh file .apk di bawah atau masuk lewat Ruang Kuliah Web.";
+    }
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    installPwaBtn.classList.remove("hidden");
+    installPwaBtn.textContent = "Pasang Aplikasi Desktop / Web";
+  });
+
+  installPwaBtn.addEventListener("click", async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      try {
+        await deferredPrompt.userChoice;
+      } catch (_) {}
+      deferredPrompt = null;
+      return;
+    }
+    if (platform === "iphone") {
+      document.getElementById("perangkat")?.scrollIntoView({ behavior: "smooth" });
+      selectDeviceTab("iphone");
+      showToast("Di Safari iPhone: ketuk Bagikan lalu pilih Tambah ke Layar Utama");
+    } else {
+      document.getElementById("perangkat")?.scrollIntoView({ behavior: "smooth" });
+      selectDeviceTab("desktop");
+      showToast("Di Chrome/Edge laptop: klik ikon Install di bilah alamat");
+    }
+  });
 
   async function refreshApkState(url) {
     activeApkUrl = url;
@@ -109,12 +189,12 @@
     if (qrCaption) qrCaption.textContent = absUrl;
 
     statusBanner.className = "status-banner";
-    statusText.textContent = "Memeriksa ketersediaan file APK...";
+    statusText.textContent = "Memeriksa ketersediaan file APK Android...";
     sizeValue.textContent = "Mengecek...";
 
     if (window.location.protocol === "file:") {
       statusBanner.className = "status-banner pending";
-      statusText.textContent = "Mode lokal: host folder web/ ke HTTPS untuk tautan publik.";
+      statusText.textContent = "Mode lokal: host folder web/ ke HTTPS agar login Google & unduhan publik aktif.";
       sizeValue.textContent = "Lokal";
       return;
     }
@@ -125,14 +205,14 @@
         const len = Number(res.headers.get("Content-Length") || 0);
         const sizeLabel = len ? formatBytes(len) : "Siap";
         statusBanner.className = "status-banner ready";
-        statusText.textContent = `APK resmi tersedia dan siap diunduh langsung (${sizeLabel}).`;
+        statusText.textContent = `APK Android resmi tersedia dan siap diunduh langsung (${sizeLabel}).`;
         sizeValue.textContent = sizeLabel;
         return;
       }
     } catch (_) {
       if (/^https?:\/\//i.test(url) && !url.startsWith(window.location.origin)) {
         statusBanner.className = "status-banner ready";
-        statusText.textContent = "Tautan unduhan eksternal aktif.";
+        statusText.textContent = "Tautan unduhan APK eksternal aktif.";
         sizeValue.textContent = "Eksternal";
         return;
       }
@@ -145,13 +225,13 @@
       directLinkText.textContent = ghFallback;
       if (qrCaption) qrCaption.textContent = ghFallback;
       statusBanner.className = "status-banner ready";
-      statusText.textContent = "Tersambung ke GitHub Releases terbaru.";
+      statusText.textContent = "APK Android tersambung ke GitHub Releases terbaru.";
       sizeValue.textContent = "Release";
       return;
     }
 
     statusBanner.className = "status-banner pending";
-    statusText.textContent = "File APK belum terpasang. Atur tautan melalui tombol Atur Link APK.";
+    statusText.textContent = "File APK belum terpasang. Atur tautan via Atur Link APK atau pakai Ruang Kuliah Web.";
     sizeValue.textContent = "Menunggu APK";
   }
 
@@ -167,12 +247,16 @@
     const shareUrl = window.location.href;
     if (navigator.share) {
       try {
-        await navigator.share({ title: "Unduh SkripsiKu APK", url: shareUrl });
+        await navigator.share({
+          title: "SkripsiKu — Android, iPhone & Laptop",
+          text: "Unduh APK Android atau buka Ruang Kuliah Online SkripsiKu dari iPhone dan Laptop:",
+          url: shareUrl
+        });
       } catch (_) {}
     } else {
       try {
         await navigator.clipboard.writeText(shareUrl);
-        showToast("Link halaman web disalin");
+        showToast("Link portal SkripsiKu disalin");
       } catch { showToast(shareUrl); }
     }
   });
@@ -200,6 +284,18 @@
     showToast("Tautan dikembalikan ke default");
   });
 
+  const deviceTabBtns = document.querySelectorAll("[data-device-tab]");
+  const deviceStepsEl = document.getElementById("deviceGuideSteps");
+
+  function selectDeviceTab(key) {
+    const steps = DEVICE_GUIDES[key] || DEVICE_GUIDES.android;
+    deviceTabBtns.forEach((btn) => btn.classList.toggle("active", btn.dataset.deviceTab === key));
+    deviceStepsEl.innerHTML = steps
+      .map((s) => `<article class="step-card"><span class="step-num">${s.num}</span><div><h3>${s.title}</h3><p>${s.desc}</p></div></article>`)
+      .join("");
+  }
+  deviceTabBtns.forEach((btn) => btn.addEventListener("click", () => selectDeviceTab(btn.dataset.deviceTab)));
+
   const tabBtns = document.querySelectorAll("[data-doc-tab]");
   const docTitleEl = document.getElementById("docTabTitle");
   const docBadgeEl = document.getElementById("docTabBadge");
@@ -215,6 +311,9 @@
     docOutlineEl.innerHTML = bp.sections.map((s) => `<li>${s}</li>`).join("");
   }
   tabBtns.forEach((btn) => btn.addEventListener("click", () => selectDocTab(btn.dataset.docTab)));
+
+  renderDeviceDetection();
+  selectDeviceTab(platform);
   selectDocTab("makalah");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {

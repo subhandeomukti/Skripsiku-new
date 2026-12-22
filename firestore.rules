@@ -668,5 +668,413 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    function isVerifiedLecturer() {
+      return isCloudAdmin() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        callerEmail() != '' &&
+        exists(/databases/$(database)/documents/lecturer_roles/$(callerEmail())) &&
+        get(/databases/$(database)/documents/lecturer_roles/$(callerEmail())).data.status == 'ACTIVE'
+      );
+    }
+
+    function isValidLecturerRole(data, lecturerEmail) {
+      return isValidAdminEmail(lecturerEmail) &&
+        data.email is string && data.email == lecturerEmail &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.institution is string && data.institution.size() <= 150 &&
+        data.status in ['ACTIVE', 'REVOKED'] &&
+        data.assignedByUid is string && data.assignedByUid == request.auth.uid && data.assignedByUid.size() <= 128 &&
+        data.assignedByEmail is string && data.assignedByEmail == callerEmail() && data.assignedByEmail.size() <= 150;
+    }
+
+    match /lecturer_roles/{lecturerEmail} {
+      allow get: if isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (lecturerEmail == callerEmail() || isCloudAdmin());
+      allow list: if isCloudAdmin();
+
+      allow create: if isCloudAdmin() &&
+        incoming().keys().hasAll(['email', 'displayName', 'institution', 'status', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['email', 'displayName', 'institution', 'status', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt']) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidLecturerRole(incoming(), lecturerEmail);
+
+      allow update: if isCloudAdmin() &&
+        isValidLecturerRole(incoming(), lecturerEmail) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'institution', 'status', 'assignedByUid', 'assignedByEmail', 'updatedAt']);
+
+      allow delete: if isCloudAdmin();
+    }
+
+    match /role_audit_logs/{logId} {
+      allow get, list: if isCloudAdmin();
+      allow create: if isCloudAdmin() && isValidId(logId) &&
+        incoming().keys().hasAll(['targetEmail', 'action', 'actorUid', 'actorEmail', 'reason', 'createdAt']) &&
+        incoming().keys().hasOnly(['targetEmail', 'action', 'actorUid', 'actorEmail', 'reason', 'createdAt']) &&
+        isValidAdminEmail(incoming().targetEmail) &&
+        incoming().action in ['GRANT_DOSEN', 'REVOKE_DOSEN'] &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().actorEmail == callerEmail() &&
+        incoming().reason is string && incoming().reason.size() <= 300 &&
+        isValidTimestamp(incoming().createdAt);
+      allow update, delete: if false;
+    }
+
+    function isValidTeachingDeck(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.ownerEmail is string && data.ownerEmail.size() <= 150 &&
+        data.ownerName is string && data.ownerName.size() <= 120 &&
+        data.courseCode is string && data.courseCode.size() <= 40 &&
+        data.courseName is string && data.courseName.size() >= 1 && data.courseName.size() <= 150 &&
+        data.meetingNumber is int && data.meetingNumber >= 1 && data.meetingNumber <= 16 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.templateStyle in ['TUJUAN_BELAJAR', 'POIN_KONSEP', 'STUDI_KASUS', 'KUIS', 'RINGKASAN', 'CAMPURAN'] &&
+        data.version is int && data.version >= 1 && data.version <= 1000 &&
+        data.slidesJson is string && data.slidesJson.size() >= 2 && data.slidesJson.size() <= 300000 &&
+        data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 60 &&
+        data.isPublished is bool;
+    }
+
+    match /teaching_decks/{deckId} {
+      allow get: if isSignedIn() && isValidId(deckId) &&
+        (existing().ownerUid == request.auth.uid || existing().isPublished == true || isCloudAdmin());
+      allow list: if isSignedIn() &&
+        (isVerifiedLecturer() || resource.data.isPublished == true);
+
+      allow create: if isVerifiedLecturer() && isValidId(deckId) &&
+        incoming().keys().hasAll([
+          'ownerUid', 'ownerEmail', 'ownerName', 'courseCode', 'courseName', 'meetingNumber',
+          'title', 'templateStyle', 'version', 'slidesJson', 'slideCount', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'ownerUid', 'ownerEmail', 'ownerName', 'courseCode', 'courseName', 'meetingNumber',
+          'title', 'templateStyle', 'version', 'slidesJson', 'slideCount', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().ownerUid == request.auth.uid &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidTeachingDeck(incoming());
+
+      allow update: if isVerifiedLecturer() && isValidId(deckId) &&
+        (existing().ownerUid == request.auth.uid || isCloudAdmin()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidTeachingDeck(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'courseCode', 'courseName', 'meetingNumber', 'title', 'templateStyle',
+          'version', 'slidesJson', 'slideCount', 'isPublished', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedLecturer() && isValidId(deckId) &&
+        (existing().ownerUid == request.auth.uid || isCloudAdmin());
+
+      match /versions/{versionId} {
+        allow get, list: if isVerifiedLecturer() && isValidId(deckId) &&
+          (get(/databases/$(database)/documents/teaching_decks/$(deckId)).data.ownerUid == request.auth.uid || isCloudAdmin());
+
+        allow create: if isVerifiedLecturer() && isValidId(deckId) && isValidId(versionId) &&
+          (get(/databases/$(database)/documents/teaching_decks/$(deckId)).data.ownerUid == request.auth.uid || isCloudAdmin()) &&
+          incoming().keys().hasAll(['version', 'slidesJson', 'editedByUid', 'note', 'createdAt']) &&
+          incoming().keys().hasOnly(['version', 'slidesJson', 'editedByUid', 'note', 'createdAt']) &&
+          incoming().version is int && incoming().version >= 1 && incoming().version <= 1000 &&
+          incoming().slidesJson is string && incoming().slidesJson.size() >= 2 && incoming().slidesJson.size() <= 300000 &&
+          incoming().editedByUid == request.auth.uid &&
+          incoming().note is string && incoming().note.size() <= 200 &&
+          isValidTimestamp(incoming().createdAt);
+
+        allow update, delete: if false;
+      }
+    }
+
+    function isValidStudentSlideDeck(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.sourceDocId is string && data.sourceDocId.size() <= 128 &&
+        data.sourceDocTitle is string && data.sourceDocTitle.size() <= 300 &&
+        data.deckPurpose in ['SEMPRO', 'SIDANG', 'KELOMPOK'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.slidesJson is string && data.slidesJson.size() >= 2 && data.slidesJson.size() <= 300000 &&
+        data.slideCount is int && data.slideCount >= 1 && data.slideCount <= 60 &&
+        data.sharedInRoomId is string && data.sharedInRoomId.size() <= 128;
+    }
+
+    match /users/{userId}/student_slides/{deckId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(deckId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(deckId) &&
+        incoming().keys().hasAll([
+          'userId', 'sourceDocId', 'sourceDocTitle', 'deckPurpose', 'title',
+          'slidesJson', 'slideCount', 'sharedInRoomId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'sourceDocId', 'sourceDocTitle', 'deckPurpose', 'title',
+          'slidesJson', 'slideCount', 'sharedInRoomId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidStudentSlideDeck(incoming(), userId);
+
+      allow update: if isOwner(userId) && isValidId(userId) && isValidId(deckId) &&
+        isValidStudentSlideDeck(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'deckPurpose', 'title', 'slidesJson', 'slideCount', 'sharedInRoomId', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(deckId);
+    }
+
+    function isValidClassRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 16 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.courseName is string && data.courseName.size() <= 150 &&
+        data.roomType in ['KULIAH', 'BIMBINGAN'] &&
+        data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.hostEmail is string && data.hostEmail.size() <= 150 &&
+        data.hostName is string && data.hostName.size() <= 120 &&
+        data.activeDeckId is string && data.activeDeckId.size() <= 128 &&
+        data.activeDeckTitle is string && data.activeDeckTitle.size() <= 200 &&
+        data.activeSlidesJson is string && data.activeSlidesJson.size() <= 300000 &&
+        data.currentSlideIndex is int && data.currentSlideIndex >= 0 && data.currentSlideIndex <= 100 &&
+        data.presenterUid is string && data.presenterUid.size() <= 128 &&
+        data.presenterName is string && data.presenterName.size() <= 120 &&
+        data.isLocked is bool &&
+        data.isLive is bool &&
+        data.dataSaverDefault is bool &&
+        (!('externalCallUrl' in data) || (data.externalCallUrl is string && data.externalCallUrl.size() <= 300));
+    }
+
+    match /class_rooms/{roomId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isVerifiedLecturer() && isValidId(roomId) &&
+        incoming().keys().hasAll([
+          'roomCode', 'title', 'courseName', 'roomType', 'hostUid', 'hostEmail', 'hostName',
+          'activeDeckId', 'activeDeckTitle', 'activeSlidesJson', 'currentSlideIndex',
+          'presenterUid', 'presenterName', 'isLocked', 'isLive', 'dataSaverDefault',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'roomCode', 'title', 'courseName', 'roomType', 'hostUid', 'hostEmail', 'hostName',
+          'activeDeckId', 'activeDeckTitle', 'activeSlidesJson', 'currentSlideIndex',
+          'presenterUid', 'presenterName', 'isLocked', 'isLive', 'dataSaverDefault',
+          'externalCallUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().hostUid == request.auth.uid &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidClassRoom(incoming());
+
+      allow update: if isSignedIn() && isValidId(roomId) &&
+        isValidClassRoom(incoming()) &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) && (
+          ((existing().hostUid == request.auth.uid && isVerifiedLecturer()) || isCloudAdmin()) ||
+          (existing().isLive == true &&
+            existing().presenterUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentSlideIndex', 'activeDeckId', 'activeDeckTitle', 'activeSlidesJson', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(roomId) && ((existing().hostUid == request.auth.uid && isVerifiedLecturer()) || isCloudAdmin());
+
+      match /participants/{participantUid} {
+        allow get, list: if isSignedIn() && isValidId(roomId);
+
+        allow create: if isOwner(participantUid) && isValidId(roomId) && isValidId(participantUid) &&
+          incoming().keys().hasAll([
+            'userId', 'roomId', 'displayName', 'email', 'role', 'cameraOn', 'micOn',
+            'handRaised', 'audioOnlyMode', 'canPresent', 'isMutedByHost', 'isRemoved',
+            'joinedAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'roomId', 'displayName', 'email', 'role', 'cameraOn', 'micOn',
+            'handRaised', 'audioOnlyMode', 'canPresent', 'isMutedByHost', 'isRemoved',
+            'joinedAt', 'updatedAt'
+          ]) &&
+          get(/databases/$(database)/documents/class_rooms/$(roomId)).data.isLive == true &&
+          (get(/databases/$(database)/documents/class_rooms/$(roomId)).data.isLocked == false ||
+            get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+            isCloudAdmin()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().roomId == roomId &&
+          incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 120 &&
+          incoming().email is string && incoming().email.size() <= 150 &&
+          incoming().role in ['DOSEN', 'MAHASISWA', 'ADMIN'] &&
+          incoming().cameraOn is bool &&
+          incoming().micOn is bool &&
+          incoming().handRaised is bool &&
+          incoming().audioOnlyMode is bool &&
+          incoming().canPresent == (get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid) &&
+          incoming().isMutedByHost == false &&
+          incoming().isRemoved == false &&
+          isValidTimestamp(incoming().joinedAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() && isValidId(roomId) && isValidId(participantUid) &&
+          incoming().userId == existing().userId &&
+          incoming().roomId == existing().roomId &&
+          incoming().joinedAt == existing().joinedAt &&
+          isValidTimestamp(incoming().updatedAt) && (
+            (isOwner(participantUid) &&
+              existing().isRemoved == false &&
+              (!existing().isMutedByHost || incoming().micOn == false) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'cameraOn', 'micOn', 'handRaised', 'audioOnlyMode', 'updatedAt'
+              ])) ||
+            (get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid && isVerifiedLecturer()) ||
+            isCloudAdmin()
+          );
+
+        allow delete: if isValidId(roomId) && (
+          isOwner(participantUid) ||
+          (get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid && isVerifiedLecturer()) ||
+          isCloudAdmin()
+        );
+      }
+
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn() && isValidId(roomId);
+
+        allow create: if isSignedIn() && isValidId(roomId) && isValidId(messageId) &&
+          incoming().keys().hasAll(['roomId', 'userId', 'senderName', 'senderRole', 'text', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['roomId', 'userId', 'senderName', 'senderRole', 'text', 'createdAt', 'updatedAt']) &&
+          incoming().roomId == roomId &&
+          incoming().userId == request.auth.uid &&
+          incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 120 &&
+          incoming().senderRole in ['DOSEN', 'MAHASISWA', 'ADMIN'] &&
+          incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 2000 &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt) && (
+            get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+            isCloudAdmin() ||
+            (exists(/databases/$(database)/documents/class_rooms/$(roomId)/participants/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/class_rooms/$(roomId)/participants/$(request.auth.uid)).data.isRemoved == false)
+          );
+
+        allow update: if false;
+        allow delete: if isValidId(roomId) && (
+          existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid ||
+          isCloudAdmin()
+        );
+      }
+
+      match /slide_comments/{commentId} {
+        allow get, list: if isSignedIn() && isValidId(roomId);
+
+        allow create: if isSignedIn() && isValidId(roomId) && isValidId(commentId) &&
+          incoming().keys().hasAll([
+            'roomId', 'slideNumber', 'authorUid', 'authorName', 'authorRole',
+            'comment', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'roomId', 'slideNumber', 'authorUid', 'authorName', 'authorRole',
+            'comment', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().roomId == roomId &&
+          incoming().slideNumber is int && incoming().slideNumber >= 1 && incoming().slideNumber <= 100 &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 120 &&
+          incoming().authorRole in ['DOSEN', 'MAHASISWA', 'ADMIN'] &&
+          incoming().comment is string && incoming().comment.size() >= 1 && incoming().comment.size() <= 1500 &&
+          incoming().status in ['TERBUKA', 'SELESAI'] &&
+          isValidTimestamp(incoming().createdAt) &&
+          isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isSignedIn() && isValidId(roomId) && isValidId(commentId) &&
+          (existing().authorUid == request.auth.uid ||
+            (get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid && isVerifiedLecturer()) ||
+            isCloudAdmin()) &&
+          incoming().roomId == existing().roomId &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().status in ['TERBUKA', 'SELESAI'] &&
+          incoming().comment is string && incoming().comment.size() >= 1 && incoming().comment.size() <= 1500 &&
+          isValidTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['comment', 'status', 'updatedAt']);
+
+        allow delete: if isValidId(roomId) && (
+          existing().authorUid == request.auth.uid ||
+          (get(/databases/$(database)/documents/class_rooms/$(roomId)).data.hostUid == request.auth.uid && isVerifiedLecturer()) ||
+          isCloudAdmin()
+        );
+      }
+    }
+
+    function isValidGuidanceSubmission(data) {
+      return data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.studentEmail is string && data.studentEmail.size() <= 150 &&
+        data.dosenEmail is string && data.dosenEmail.size() <= 150 &&
+        data.docId is string && data.docId.size() <= 128 &&
+        data.docTitle is string && data.docTitle.size() >= 1 && data.docTitle.size() <= 300 &&
+        data.docType is string && data.docType.size() <= 40 &&
+        data.targetChapter is string && data.targetChapter.size() <= 150 &&
+        data.studentNote is string && data.studentNote.size() <= 2000 &&
+        data.status in ['MENUNGGU', 'REVISI', 'ACC'] &&
+        data.dosenFeedback is string && data.dosenFeedback.size() <= 2000 &&
+        data.reviewedByUid is string && data.reviewedByUid.size() <= 128 &&
+        data.reviewedByName is string && data.reviewedByName.size() <= 120;
+    }
+
+    match /guidance_submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) &&
+        (existing().studentUid == request.auth.uid || isVerifiedLecturer());
+      allow list: if isSignedIn() &&
+        (isVerifiedLecturer() || resource.data.studentUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(submissionId) &&
+        incoming().keys().hasAll([
+          'studentUid', 'studentName', 'studentEmail', 'dosenEmail', 'docId', 'docTitle',
+          'docType', 'targetChapter', 'studentNote', 'status', 'dosenFeedback',
+          'reviewedByUid', 'reviewedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'studentUid', 'studentName', 'studentEmail', 'dosenEmail', 'docId', 'docTitle',
+          'docType', 'targetChapter', 'studentNote', 'status', 'dosenFeedback',
+          'reviewedByUid', 'reviewedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().status == 'MENUNGGU' &&
+        incoming().dosenFeedback == '' &&
+        incoming().reviewedByUid == '' &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidGuidanceSubmission(incoming());
+
+      allow update: if isSignedIn() && isValidId(submissionId) &&
+        isValidGuidanceSubmission(incoming()) &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) && (
+          (isVerifiedLecturer() &&
+            incoming().reviewedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'dosenFeedback', 'reviewedByUid', 'reviewedByName', 'updatedAt'
+            ])) ||
+          (existing().studentUid == request.auth.uid &&
+            existing().status == 'REVISI' &&
+            incoming().status == 'MENUNGGU' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'docTitle', 'targetChapter', 'studentNote', 'status', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isSignedIn() && isValidId(submissionId) &&
+        ((existing().studentUid == request.auth.uid && existing().status == 'MENUNGGU') || isCloudAdmin());
+    }
   }
 }
