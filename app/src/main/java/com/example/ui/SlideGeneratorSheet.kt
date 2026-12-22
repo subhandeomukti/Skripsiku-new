@@ -4,8 +4,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +24,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,7 +66,10 @@ import com.example.data.model.SlideTemplateStyle
 import com.example.data.model.StudentDeckPurpose
 import com.example.data.model.StudentSlideDeck
 import com.example.data.model.TeachingDeck
+import androidx.compose.ui.draw.clip
 import com.example.export.FileImportHelper
+import com.example.export.PptxTemplateTheme
+import com.example.export.SlideDeckExporter
 import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.AccentCobaltSoft
 import com.example.ui.theme.CoralAlert
@@ -415,17 +423,42 @@ fun StudentSlideGeneratorScreen(
     existingDeck: StudentSlideDeck? = null,
     onGenerateFromDoc: suspend (AcademicDocument, StudentDeckPurpose) -> Result<Pair<String, List<PresentationSlide>>>,
     onSaveStudentDeck: (StudentSlideDeck, List<PresentationSlide>) -> Unit,
-    onExportPptx: (title: String, author: String, slides: List<PresentationSlide>) -> Unit,
-    onExportPdf: (title: String, author: String, slides: List<PresentationSlide>) -> Unit,
+    onExportPptx: (title: String, author: String, slides: List<PresentationSlide>, theme: PptxTemplateTheme) -> Unit,
+    onExportPdf: (title: String, author: String, slides: List<PresentationSlide>, theme: PptxTemplateTheme) -> Unit,
     onNotify: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedDoc by remember(docs) { mutableStateOf(docs.firstOrNull { it.id == existingDeck?.sourceDocId } ?: docs.firstOrNull()) }
     var purpose by remember(existingDeck?.id) { mutableStateOf(existingDeck?.parsedPurpose ?: StudentDeckPurpose.SEMPRO) }
     var deckTitle by remember(existingDeck?.id) { mutableStateOf(existingDeck?.title.orEmpty()) }
     var slides by remember(existingDeck?.id) { mutableStateOf(existingDeck?.parsedSlides.orEmpty()) }
     var busyAi by remember { mutableStateOf(false) }
+    var uploadedTheme by remember { mutableStateOf<PptxTemplateTheme?>(null) }
+    var readingTemplate by remember { mutableStateOf(false) }
+
+    val activeTheme = uploadedTheme ?: PptxTemplateTheme.Default
+
+    val pptxTemplatePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                readingTemplate = true
+                val extracted = withContext(Dispatchers.IO) {
+                    SlideDeckExporter.extractTemplateThemeFromUri(context, uri)
+                }
+                readingTemplate = false
+                if (extracted != null) {
+                    uploadedTheme = extracted
+                    onNotify("Template \"${extracted.templateName}\" diterapkan (${extracted.fontFamily}).")
+                } else {
+                    onNotify("File bukan template .pptx yang valid atau ukurannya melebihi 12 MB.")
+                }
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -438,8 +471,116 @@ fun StudentSlideGeneratorScreen(
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = InkPrimary)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Generator PPT Mahasiswa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    Text("Terpisah dari Bank Materi Dosen · Sempro, Sidang, Kelompok", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Text("PPT Otomatis Mahasiswa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Text("Otomatis dari naskah + unggah template .pptx sendiri", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                }
+            }
+        }
+
+        // Upload Template PPTX Card
+        item {
+            FrostedLightCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Template PowerPoint (.pptx)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
+                            Text(
+                                text = "Unggah template kampus agar warna & font slide otomatis mengikuti.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                val custom = uploadedTheme
+                if (custom != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SurfacePureWhite,
+                        border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(custom.headerBgHex, custom.accentHex, custom.slideBgHex).forEach { hex ->
+                                    val c = remember(hex) {
+                                        runCatching { Color(android.graphics.Color.parseColor("#$hex")) }
+                                            .getOrDefault(AccentCobalt)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(c)
+                                            .border(1.dp, HairlineBorder, CircleShape)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = custom.templateName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Font: ${custom.fontFamily} · Tema aktif",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AccentCobalt
+                                )
+                            }
+                            IconButton(
+                                onClick = { uploadedTheme = null },
+                                modifier = Modifier.testTag("student_clear_pptx_template_button")
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Hapus template", tint = InkSecondary)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                OutlinedButton(
+                    onClick = {
+                        pptxTemplatePicker.launch(
+                            arrayOf(
+                                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                "application/octet-stream"
+                            )
+                        )
+                    },
+                    enabled = !readingTemplate,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("student_upload_pptx_template_button")
+                ) {
+                    if (readingTemplate) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = InkPrimary)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Membaca Template .pptx...", color = InkPrimary)
+                    } else {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp), tint = InkPrimary)
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = if (custom == null) "Unggah Template PPT (.pptx)" else "Ganti Template PPT (.pptx)",
+                            fontWeight = FontWeight.SemiBold,
+                            color = InkPrimary
+                        )
+                    }
                 }
             }
         }
@@ -544,18 +685,18 @@ fun StudentSlideGeneratorScreen(
                 FrostedLightCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
-                            onClick = { onExportPptx(deckTitle.ifBlank { selectedDoc?.title.orEmpty() }, selectedDoc?.authorName.orEmpty(), slides) },
+                            onClick = { onExportPptx(deckTitle.ifBlank { selectedDoc?.title.orEmpty() }, selectedDoc?.authorName.orEmpty(), slides, activeTheme) },
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("student_export_pptx_button")
                         ) {
-                            Text(".PPTX", color = InkPrimary)
+                            Text(if (activeTheme.isCustom) ".PPTX (Template)" else ".PPTX", color = InkPrimary, maxLines = 1)
                         }
                         OutlinedButton(
-                            onClick = { onExportPdf(deckTitle.ifBlank { selectedDoc?.title.orEmpty() }, selectedDoc?.authorName.orEmpty(), slides) },
+                            onClick = { onExportPdf(deckTitle.ifBlank { selectedDoc?.title.orEmpty() }, selectedDoc?.authorName.orEmpty(), slides, activeTheme) },
                             shape = CircleShape,
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("student_export_pdf_button")
                         ) {
-                            Text("PDF Slide", color = InkPrimary)
+                            Text("PDF Slide", color = InkPrimary, maxLines = 1)
                         }
                     }
                     Spacer(Modifier.height(8.dp))

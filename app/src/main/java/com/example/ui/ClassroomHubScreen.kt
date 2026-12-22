@@ -89,7 +89,7 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessGreenSoft
 import com.example.ui.theme.SurfacePureWhite
 
-private enum class ClassroomTab(val label: String) {
+enum class ClassroomTab(val label: String) {
     RUANG("Ruang Live"),
     MATERI("Bank Materi & PPT"),
     BIMBINGAN("Bimbingan & ACC")
@@ -100,6 +100,7 @@ fun ClassroomHubScreen(
     userRole: UserRole,
     currentUserId: String,
     docs: List<AcademicDocument>,
+    initialTab: ClassroomTab = ClassroomTab.RUANG,
     liveRooms: List<ClassRoom>,
     myTeachingDecks: List<TeachingDeck>,
     publishedTeachingDecks: List<TeachingDeck>,
@@ -123,7 +124,7 @@ fun ClassroomHubScreen(
 ) {
     BackHandler { onBack() }
 
-    var activeTab by remember { mutableStateOf(ClassroomTab.RUANG) }
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     var roomCodeDraft by remember { mutableStateOf("") }
     var showCreateRoomDialog by remember { mutableStateOf(false) }
     var versionDialogDeck by remember { mutableStateOf<TeachingDeck?>(null) }
@@ -150,13 +151,17 @@ fun ClassroomHubScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (userRole.isDosenOrAdmin) "Ruang Dosen & Bahan Ajar" else "Ruang Kuliah & Bimbingan",
+                        text = if (userRole.isDosenOrAdmin) "Ruang Dosen & Bahan Ajar" else "Gabung Ruang Kelas",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
-                        text = "Presentasi Sync, Kamera/Mic, Chat, PPT Otomatis & ACC",
+                        text = if (userRole.isDosenOrAdmin) {
+                            "Buat room kelas, PPT RPS, presenter live & ACC bimbingan"
+                        } else {
+                            "Akses room yang dibuat Dosen, lihat materi & PPT otomatis"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )
@@ -239,7 +244,20 @@ fun ClassroomHubScreen(
 
                 item {
                     FrostedLightCard {
-                        Text("Gabung Ruang via Kode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
+                        Text(
+                            text = if (userRole.isDosenOrAdmin) "Gabung Ruang via Kode" else "Masuk Ruang Kelas Dosen",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary
+                        )
+                        if (!userRole.isDosenOrAdmin) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Ruang kelas dibuat oleh Dosen. Masukkan kode ruang dari Dosen atau pilih sesi aktif di bawah.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary
+                            )
+                        }
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(

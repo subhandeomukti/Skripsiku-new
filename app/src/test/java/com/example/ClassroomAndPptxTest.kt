@@ -129,6 +129,59 @@ class ClassroomAndPptxTest {
         assertEquals(3, ShadowClassroomPdfDocument.renderedPageCount)
     }
 
+    @Test
+    fun `SlideDeckExporter parses custom pptx template theme and applies it on export`() {
+        val baos = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(baos).use { zip ->
+            val themeXml = """
+                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+                <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="KampusBiru">
+                  <a:themeElements>
+                    <a:clrScheme name="KampusBiru">
+                      <a:dk1><a:srgbClr val="102A43"/></a:dk1>
+                      <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+                      <a:dk2><a:srgbClr val="0B3D91"/></a:dk2>
+                      <a:lt2><a:srgbClr val="F0F4F8"/></a:lt2>
+                      <a:accent1><a:srgbClr val="D97706"/></a:accent1>
+                      <a:accent2><a:srgbClr val="0284C7"/></a:accent2>
+                    </a:clrScheme>
+                    <a:fontScheme name="KampusFonts">
+                      <a:majorFont><a:latin typeface="Georgia"/></a:majorFont>
+                      <a:minorFont><a:latin typeface="Calibri"/></a:minorFont>
+                    </a:fontScheme>
+                  </a:themeElements>
+                </a:theme>
+            """.trimIndent()
+            zip.putNextEntry(java.util.zip.ZipEntry("ppt/theme/theme1.xml"))
+            zip.write(themeXml.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        val parsed = SlideDeckExporter.parseThemeFromPptxBytes(baos.toByteArray(), "Template_Sidang_Kampus.pptx")
+        assertNotNull(parsed)
+        assertEquals("Template_Sidang_Kampus", parsed!!.templateName)
+        assertEquals("0B3D91", parsed.headerBgHex)
+        assertEquals("D97706", parsed.accentHex)
+        assertEquals("F0F4F8", parsed.slideBgHex)
+        assertEquals("Georgia", parsed.fontFamily)
+        assertTrue(parsed.isCustom)
+
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val outFile = SlideDeckExporter.exportPptx(
+            context = ctx,
+            deckTitle = "Sempro Mahasiswa",
+            subtitleOrAuthor = "Subhan",
+            slides = listOf(PresentationSlide(1, SlideTemplateStyle.POIN_KONSEP.name, "Latar Belakang", listOf("Poin utama"))),
+            theme = parsed
+        )
+        ZipFile(outFile).use { zip ->
+            val slideXml = zip.getInputStream(zip.getEntry("ppt/slides/slide1.xml")).bufferedReader().readText()
+            assertTrue(slideXml.contains("0B3D91"))
+            assertTrue(slideXml.contains("D97706"))
+            assertTrue(slideXml.contains("typeface=\"Georgia\""))
+        }
+    }
+
     @org.robolectric.annotation.Implements(android.graphics.pdf.PdfDocument::class)
     class ShadowClassroomPdfDocument {
         private var pageCount = 0

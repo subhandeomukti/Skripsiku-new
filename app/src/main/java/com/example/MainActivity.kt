@@ -108,6 +108,7 @@ import com.example.ui.AdminUserDocumentsScreen
 import com.example.ui.AppUpdateDialog
 import com.example.ui.AuthScreen
 import com.example.ui.ClassroomHubScreen
+import com.example.ui.ClassroomTab
 import com.example.ui.DashboardScreen
 import com.example.ui.DocumentSetupScreen
 import com.example.ui.DosenSlideGeneratorScreen
@@ -714,6 +715,7 @@ private fun AuthenticatedSkripsiApp(
     var showReportScreen by remember { mutableStateOf(false) }
     var reportTargetTemplate by remember { mutableStateOf<LibraryTemplateItem?>(null) }
     var showClassroomHub by remember { mutableStateOf(false) }
+    var classroomHubInitialTab by remember { mutableStateOf(ClassroomTab.RUANG) }
     var showDosenPptGenerator by remember { mutableStateOf(false) }
     var editingTeachingDeck by remember { mutableStateOf<TeachingDeck?>(null) }
     var showStudentPptGenerator by remember { mutableStateOf(false) }
@@ -1714,19 +1716,19 @@ private fun AuthenticatedSkripsiApp(
                                             }
                                     }
                                 },
-                                onExportPptx = { title, author, slidesList ->
+                                onExportPptx = { title, author, slidesList, theme ->
                                     coroutineScope.launch {
                                         runCatching {
-                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportPptx(context, title, author, slidesList) }
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportPptx(context, title, author, slidesList, theme) }
                                         }.onSuccess { file ->
                                             shareExportedFile(context, file, "application/vnd.openxmlformats-officedocument.presentationml.presentation")
                                         }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor .pptx." }
                                     }
                                 },
-                                onExportPdf = { title, author, slidesList ->
+                                onExportPdf = { title, author, slidesList, theme ->
                                     coroutineScope.launch {
                                         runCatching {
-                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportSlidesPdf(context, title, author, slidesList) }
+                                            withContext(Dispatchers.IO) { SlideDeckExporter.exportSlidesPdf(context, title, author, slidesList, theme) }
                                         }.onSuccess { file ->
                                             shareExportedFile(context, file, "application/pdf")
                                         }.onFailure { localSnackTrigger = it.localizedMessage ?: "Gagal ekspor PDF slide." }
@@ -1745,6 +1747,7 @@ private fun AuthenticatedSkripsiApp(
                                 userRole = userRole,
                                 currentUserId = currentUserId,
                                 docs = docs,
+                                initialTab = classroomHubInitialTab,
                                 liveRooms = liveClassRooms,
                                 myTeachingDecks = myTeachingDecks,
                                 publishedTeachingDecks = publishedTeachingDecks,
@@ -1953,7 +1956,14 @@ private fun AuthenticatedSkripsiApp(
                                         )
                                         setupModeDocType = DocumentType.SKRIPSI
                                     },
-                                    onOpenClassroomHub = { showClassroomHub = true },
+                                    onOpenClassroomHub = {
+                                        classroomHubInitialTab = ClassroomTab.RUANG
+                                        showClassroomHub = true
+                                    },
+                                    onOpenClassroomHubTab = { tab ->
+                                        classroomHubInitialTab = tab
+                                        showClassroomHub = true
+                                    },
                                     onOpenDosenPpt = {
                                         if (userRole.isDosenOrAdmin) {
                                             editingTeachingDeck = null
@@ -1967,6 +1977,10 @@ private fun AuthenticatedSkripsiApp(
                                         showStudentPptGenerator = true
                                     },
                                     onOpenCrossPlatformPortal = { showCrossPlatformPortalDialog = true },
+                                    liveRoomsCount = liveClassRooms.count { it.isLive },
+                                    activeLiveRoomTitle = liveClassRooms.firstOrNull { it.isLive }?.title.orEmpty(),
+                                    myTeachingDecks = myTeachingDecks,
+                                    pendingGuidanceCount = guidanceSubmissions.count { it.parsedStatus == GuidanceStatus.MENUNGGU },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )

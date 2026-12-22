@@ -48,6 +48,7 @@ data class TemplateCopyUiState(
     val pastedArticleText: String = "",
     val extraInstructions: String = "",
     val isProcessing: Boolean = false,
+    val statusLabel: String = "",
     val result: TemplateCopyResult? = null,
     val errorMessage: String? = null
 )
@@ -515,24 +516,33 @@ class SkripsiAiViewModel(
     fun runTemplateCopy() {
         val st = _templateCopyState.value
         if (st.isProcessing) return
-        _templateCopyState.value = st.copy(isProcessing = true, errorMessage = null)
+        _templateCopyState.value = st.copy(
+            isProcessing = true,
+            statusLabel = "Memulai pemrosesan dokumen...",
+            errorMessage = null
+        )
         viewModelScope.launch {
             val res = aiAssistant.mapArticleIntoTemplate(
                 templateBundle = st.templateBundle,
                 libraryTemplate = st.selectedLibraryTemplate,
                 articleBundle = st.articleBundle,
                 pastedArticleText = st.pastedArticleText,
-                extraInstructions = st.extraInstructions
+                extraInstructions = st.extraInstructions,
+                onProgress = { label ->
+                    _templateCopyState.value = _templateCopyState.value.copy(statusLabel = label)
+                }
             )
             res.onSuccess { mapped ->
                 _templateCopyState.value = _templateCopyState.value.copy(
                     isProcessing = false,
+                    statusLabel = "",
                     result = mapped,
                     errorMessage = null
                 )
             }.onFailure { err ->
                 _templateCopyState.value = _templateCopyState.value.copy(
                     isProcessing = false,
+                    statusLabel = "",
                     errorMessage = err.localizedMessage ?: "Gagal merapikan artikel ke template."
                 )
             }

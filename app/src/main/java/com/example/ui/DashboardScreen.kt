@@ -109,9 +109,14 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
+import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.CoPresent
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.Videocam
+import com.example.data.model.TeachingDeck
 import com.example.data.model.UserRole
 
 @Composable
@@ -145,14 +150,20 @@ fun DashboardScreen(
     onOpenTemplateCopy: () -> Unit = {},
     onOpenLaporanPenelitian: () -> Unit = {},
     onOpenClassroomHub: () -> Unit = {},
+    onOpenClassroomHubTab: (ClassroomTab) -> Unit = { onOpenClassroomHub() },
     onOpenDosenPpt: () -> Unit = {},
     onOpenStudentPpt: () -> Unit = {},
     onOpenCrossPlatformPortal: () -> Unit = {},
+    liveRoomsCount: Int = 0,
+    activeLiveRoomTitle: String = "",
+    myTeachingDecks: List<TeachingDeck> = emptyList(),
+    pendingGuidanceCount: Int = 0,
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var selectedFilterType by remember { mutableStateOf<DocumentType?>(null) }
+    var showBahanAjarFilter by remember { mutableStateOf(false) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(prayerSchedule, wordUsage.windowStartMillis, wordUsage.usedWords) {
@@ -186,9 +197,19 @@ fun DashboardScreen(
         (activeDoc.wordCount.toFloat() / activeDoc.targetWords.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    val isDosenView = userRole.isDosenOrAdmin
+    val filteredDecks = remember(myTeachingDecks, query) {
+        myTeachingDecks.filter { d ->
+            query.isBlank() ||
+                d.title.contains(query, ignoreCase = true) ||
+                d.courseName.contains(query, ignoreCase = true)
+        }
+    }
+    val latestDeck = myTeachingDecks.firstOrNull()
     val formatter = remember { NumberFormat.getNumberInstance(Locale("id", "ID")) }
     val usedWords = wordUsage.effectiveUsedWords(nowMillis)
     val docRows = remember(filtered) { filtered.chunked(2) }
+    val deckRows = remember(filteredDecks) { filteredDecks.chunked(2) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -241,7 +262,11 @@ fun DashboardScreen(
                                     .background(if (userRole.isDosenOrAdmin) AccentCobalt else SuccessGreen)
                             )
                             Text(
-                                text = "${userRole.label.uppercase()} · ${docs.size} NASKAH · ${formatter.format(totalWords)} KATA",
+                                text = if (isDosenView) {
+                                    "${userRole.label.uppercase()} · TERVERIFIKASI · ${myTeachingDecks.size} PPT"
+                                } else {
+                                    "MAHASISWA · ${docs.size} NASKAH · ${formatter.format(totalWords)} KATA"
+                                },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.5.sp,
@@ -257,6 +282,14 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(0.dp)
                 ) {
+                    if (!isDosenView) {
+                        HeaderIconAction(
+                            icon = Icons.Rounded.Videocam,
+                            contentDescription = "Gabung Kelas",
+                            onClick = { onOpenClassroomHubTab(ClassroomTab.RUANG) },
+                            testTag = "header_join_class_button"
+                        )
+                    }
                     HeaderIconAction(
                         icon = Icons.Rounded.HelpOutline,
                         contentDescription = "Panduan Aplikasi",
@@ -351,20 +384,126 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Hero Showcase Card (Active Document + Black Pill CTA + 3-Column Metrics Strip)
-        item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = SurfacePureWhite,
-                border = BorderStroke(1.dp, HairlineBorder),
-                shadowElevation = 3.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (activeDoc != null) onOpenEditor(activeDoc.id)
-                        else onOpenNewDoc(DocumentType.MAKALAH)
+        // 2. Hero Showcase Card — Role-Based (Versi Dosen vs Versi Mahasiswa)
+        if (isDosenView) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenClassroomHubTab(ClassroomTab.RUANG) }
+                        .testTag("dosen_hero_live_card")
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(shape = CircleShape, color = ObsidianBlack) {
+                                    Text(
+                                        text = "${userRole.label.uppercase()} · LIVE KELAS",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = activeLiveRoomTitle.ifBlank {
+                                        latestDeck?.courseName?.ifBlank { latestDeck.title }
+                                            ?: "Ruang Kuliah & Bimbingan"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = when {
+                                        activeLiveRoomTitle.isNotBlank() -> "$liveRoomsCount ruang sedang aktif · Siap mengajar"
+                                        latestDeck != null -> "Pertemuan ${latestDeck.meetingNumber}: ${latestDeck.title}"
+                                        else -> "Buat room kelas & bahan ajar Pertemuan 1–16"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = { onOpenClassroomHubTab(ClassroomTab.RUANG) },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ObsidianBlack,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.height(48.dp).testTag("dosen_hero_start_class_button")
+                            ) {
+                                Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Mulai Kelas", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = PillSurfaceNeutral, thickness = 1.dp)
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HeroMetricItem(
+                                icon = Icons.Rounded.MeetingRoom,
+                                label = "Ruang Live",
+                                value = "$liveRoomsCount Aktif",
+                                showDot = liveRoomsCount > 0,
+                                onClick = { onOpenClassroomHubTab(ClassroomTab.RUANG) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(color = HairlineBorder, modifier = Modifier.height(32.dp))
+                            HeroMetricItem(
+                                icon = Icons.Rounded.Slideshow,
+                                label = "Bahan Ajar",
+                                value = "${myTeachingDecks.size} PPT",
+                                onClick = { onOpenClassroomHubTab(ClassroomTab.MATERI) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(color = HairlineBorder, modifier = Modifier.height(32.dp))
+                            HeroMetricItem(
+                                icon = Icons.Rounded.AssignmentTurnedIn,
+                                label = "Bimbingan",
+                                value = "$pendingGuidanceCount Review",
+                                showDot = pendingGuidanceCount > 0,
+                                onClick = { onOpenClassroomHubTab(ClassroomTab.BIMBINGAN) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-            ) {
+                }
+            }
+        } else {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, HairlineBorder),
+                    shadowElevation = 3.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (activeDoc != null) onOpenEditor(activeDoc.id)
+                            else onOpenNewDoc(DocumentType.MAKALAH)
+                        }
+                ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -568,20 +707,25 @@ fun DashboardScreen(
                 }
             }
         }
+        }
 
         // 3. Clean Pill Search Bar
         item {
             MinimalistSearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = "Cari judul makalah, jurnal, atau skripsi...",
+                placeholder = if (isDosenView) {
+                    "Cari materi, bahan ajar, atau judul naskah..."
+                } else {
+                    "Cari judul makalah, jurnal, atau skripsi..."
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("search_docs_input")
             )
         }
 
-        // 4. AKSI CEPAT — 2x2 Bento Grid (1 Obsidian Featured + 3 Pure White)
+        // 4. AKSI CEPAT — Role-Based 2x2 Bento Grid (Versi Mahasiswa vs Versi Dosen)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -590,83 +734,323 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "AKSI CEPAT",
+                        text = if (isDosenView) "AKSI CEPAT DOSEN" else "AKSI CEPAT",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp,
                         color = InkPrimary
                     )
                     Text(
-                        text = "Satu Ketuk",
+                        text = if (isDosenView) "Khusus Dosen / Admin" else "Satu Ketuk",
                         style = MaterialTheme.typography.labelSmall,
                         color = InkSecondary
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Featured Dark Card (SkripsiKu AI)
-                    BentoActionCard(
-                        title = "SkripsiKu\nAI",
-                        subtitle = "Chat & Riset",
-                        featuredDark = true,
-                        onClick = onOpenAiAssistant,
-                        leadingBadge = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(CharcoalTile),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "SkripsiKu AI",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_skripsiku_ai_card")
-                    )
+                if (isDosenView) {
+                    // Versi Dosen: Row 1 (Buat PPT Bahan Ajar + Mulai Kelas Live)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoActionCard(
+                            title = "Buat PPT\nBahan Ajar",
+                            subtitle = "RPS & AI Otomatis",
+                            featuredDark = true,
+                            onClick = onOpenDosenPpt,
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CharcoalTile),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Slideshow,
+                                        contentDescription = "Buat PPT Bahan Ajar",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_ppt_generator_card")
+                        )
 
-                    // Light Card (Perpustakaan Template & Report)
-                    BentoActionCard(
-                        title = "Template\n& Report",
-                        subtitle = "Perpustakaan",
-                        featuredDark = false,
-                        onClick = onOpenTemplateLibrary,
-                        leadingBadge = {
+                        BentoActionCard(
+                            title = "Mulai Kelas\nLive",
+                            subtitle = "Buka Room & Sync",
+                            featuredDark = false,
+                            onClick = { onOpenClassroomHubTab(ClassroomTab.RUANG) },
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(PillSurfaceNeutral),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CoPresent,
+                                        contentDescription = "Mulai Kelas Live",
+                                        tint = InkPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_classroom_hub_card")
+                        )
+                    }
+
+                    // Versi Dosen: Row 2 (Bank Bahan Ajar + Review Bimbingan)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoActionCard(
+                            title = "Bank Bahan\nAjar",
+                            subtitle = "Pertemuan 1–16",
+                            featuredDark = false,
+                            onClick = { onOpenClassroomHubTab(ClassroomTab.MATERI) },
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AccentCobaltSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FolderCopy,
+                                        contentDescription = "Bank Bahan Ajar",
+                                        tint = AccentCobalt,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_dosen_bank_materi_card")
+                        )
+
+                        BentoActionCard(
+                            title = "Review\nBimbingan",
+                            subtitle = if (pendingGuidanceCount > 0) "$pendingGuidanceCount menunggu ACC" else "Antrean ACC",
+                            featuredDark = false,
+                            onClick = { onOpenClassroomHubTab(ClassroomTab.BIMBINGAN) },
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(PillSurfaceNeutral),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AssignmentTurnedIn,
+                                        contentDescription = "Review Bimbingan",
+                                        tint = InkPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_dosen_review_guidance_card")
+                        )
+                    }
+
+                    // Dosen Banner: AI Generator Bahan Ajar (RPS)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfacePureWhite,
+                        border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenDosenPpt)
+                            .testTag("dashboard_dosen_rps_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(PillSurfaceNeutral),
+                                    .background(AccentCobaltSoft),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LibraryBooks,
-                                    contentDescription = "Perpustakaan Template",
-                                    tint = InkPrimary,
-                                    modifier = Modifier.size(19.dp)
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(18.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "AI Generator Bahan Ajar (RPS)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Unggah RPS/silabus, otomatis susun draf slide PPT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_latest_features_card")
-                    )
+                            Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    // Secondary row for Dosen: SkripsiKu AI + Template & Report
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CompactQuickTile(
+                            title = "SkripsiKu AI",
+                            subtitle = "Chat & Riset",
+                            icon = Icons.Rounded.AutoAwesome,
+                            onClick = onOpenAiAssistant,
+                            modifier = Modifier.weight(1f).testTag("dashboard_skripsiku_ai_card")
+                        )
+                        CompactQuickTile(
+                            title = "Template & Report",
+                            subtitle = "Perpustakaan",
+                            icon = Icons.Rounded.LibraryBooks,
+                            onClick = onOpenTemplateLibrary,
+                            modifier = Modifier.weight(1f).testTag("dashboard_latest_features_card")
+                        )
+                    }
+                } else {
+                    // Versi Mahasiswa (sesuai contoh UI kiri): SkripsiKu AI + Template & Report | Gabung Kelas + PPT Otomatis
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoActionCard(
+                            title = "SkripsiKu\nAI",
+                            subtitle = "Asisten & Riset",
+                            featuredDark = true,
+                            onClick = onOpenAiAssistant,
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(CharcoalTile),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = "SkripsiKu AI",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_skripsiku_ai_card")
+                        )
+
+                        BentoActionCard(
+                            title = "Template\n& Report",
+                            subtitle = "Format Kampus",
+                            featuredDark = false,
+                            onClick = onOpenTemplateLibrary,
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(PillSurfaceNeutral),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LibraryBooks,
+                                        contentDescription = "Perpustakaan Template",
+                                        tint = InkPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_latest_features_card")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        BentoActionCard(
+                            title = "Gabung\nKelas",
+                            subtitle = "Akses Room Dosen",
+                            featuredDark = false,
+                            onClick = { onOpenClassroomHubTab(ClassroomTab.RUANG) },
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(PillSurfaceNeutral),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MeetingRoom,
+                                        contentDescription = "Gabung Kelas Dosen",
+                                        tint = InkPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_classroom_hub_card")
+                        )
+
+                        BentoActionCard(
+                            title = "PPT\nOtomatis",
+                            subtitle = "Slide & Template PPT",
+                            featuredDark = false,
+                            onClick = onOpenStudentPpt,
+                            leadingBadge = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AccentCobaltSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Slideshow,
+                                        contentDescription = "PPT Otomatis Mahasiswa",
+                                        tint = AccentCobalt,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_ppt_generator_card")
+                        )
+                    }
                 }
 
+                // Shared Template Kampus Quick Row (Makalah Wajib IAZ + Jurnal Baitul Hikmah)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Light Card (Makalah Wajib IAZ)
                     BentoActionCard(
                         title = "Makalah\nWajib IAZ",
                         subtitle = "Cover & BAB I-III",
@@ -700,7 +1084,6 @@ fun DashboardScreen(
                             .testTag("open_iaz_makalah_button")
                     )
 
-                    // Light Card (Jurnal Baitul Hikmah IAZ)
                     BentoActionCard(
                         title = "Jurnal\nBaitul Hikmah",
                         subtitle = "Template IAZ",
@@ -840,64 +1223,6 @@ fun DashboardScreen(
                     }
                 }
 
-                // Role-Based Classroom & PPT Quick Bento Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    BentoActionCard(
-                        title = if (userRole.isDosenOrAdmin) "Ruang Kuliah\nDosen" else "Ruang Kuliah\n& Bimbingan",
-                        subtitle = if (userRole.isDosenOrAdmin) "Presenter & ACC" else "Gabung & Chat",
-                        featuredDark = true,
-                        onClick = onOpenClassroomHub,
-                        leadingBadge = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(CharcoalTile),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CoPresent,
-                                    contentDescription = "Ruang Kuliah Online",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_classroom_hub_card")
-                    )
-
-                    BentoActionCard(
-                        title = if (userRole.isDosenOrAdmin) "Generator PPT\nBahan Ajar" else "PPT Skripsi /\nSempro",
-                        subtitle = if (userRole.isDosenOrAdmin) "RPS Pertemuan 1-16" else "Slide Otomatis",
-                        featuredDark = false,
-                        onClick = if (userRole.isDosenOrAdmin) onOpenDosenPpt else onOpenStudentPpt,
-                        leadingBadge = {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AccentCobaltSoft),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Slideshow,
-                                    contentDescription = "Generator PPT",
-                                    tint = AccentCobalt,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_ppt_generator_card")
-                    )
-                }
-
                 // Cross-Platform Access Pill (iPhone Safari PWA + Laptop/Komputer + APK)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -966,25 +1291,61 @@ fun DashboardScreen(
                 ) {
                     FilterPill(
                         label = "Semua",
-                        selected = selectedFilterType == null,
-                        onClick = { selectedFilterType = null }
+                        selected = !showBahanAjarFilter && selectedFilterType == null,
+                        onClick = {
+                            showBahanAjarFilter = false
+                            selectedFilterType = null
+                        }
                     )
+                    if (isDosenView) {
+                        FilterPill(
+                            label = "Bahan Ajar",
+                            selected = showBahanAjarFilter,
+                            onClick = {
+                                showBahanAjarFilter = !showBahanAjarFilter
+                                if (showBahanAjarFilter) selectedFilterType = null
+                            }
+                        )
+                    }
                     DocumentType.entries.forEach { type ->
                         FilterPill(
                             label = type.shortLabel,
-                            selected = selectedFilterType == type,
+                            selected = !showBahanAjarFilter && selectedFilterType == type,
                             onClick = {
+                                showBahanAjarFilter = false
                                 selectedFilterType = if (selectedFilterType == type) null else type
                             }
                         )
                     }
                 }
 
-                // Quick Create New Document Row
+                // Quick Create New Document / PPT Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isDosenView) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = ObsidianBlack,
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable(onClick = onOpenDosenPpt)
+                                .testTag("quick_new_ppt_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Buat PPT", tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Buat PPT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                            }
+                        }
+                    }
                     DocumentType.entries.forEach { type ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -1026,7 +1387,109 @@ fun DashboardScreen(
             }
         }
 
+        // Dosen Bahan Ajar Preview Cards (shown in Semua or Bahan Ajar filter)
+        if (isDosenView && (showBahanAjarFilter || selectedFilterType == null)) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "BAHAN AJAR DOSEN",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = InkPrimary
+                    )
+                    Text(
+                        text = "${filteredDecks.size} slide deck",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkSecondary
+                    )
+                }
+            }
+            if (filteredDecks.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = SurfacePureWhite,
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenDosenPpt)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Slideshow, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(24.dp))
+                            Text(
+                                text = "Belum ada bahan ajar PPT. Ketuk + Buat PPT untuk membuat slide kuliah dari RPS.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InkPrimary)
+                        }
+                    }
+                }
+            } else {
+                items(deckRows, key = { row -> "deck_${row.joinToString("_") { it.id }}" }) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { deck ->
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = SurfacePureWhite,
+                                border = BorderStroke(1.dp, HairlineBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(140.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .clickable { onOpenClassroomHubTab(ClassroomTab.MATERI) }
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(14.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Surface(shape = CircleShape, color = AccentCobaltSoft) {
+                                        Text(
+                                            text = "P${deck.meetingNumber} · Bahan Ajar",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AccentCobalt,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = deck.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${deck.slideCount} Slide · v${deck.version}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InkSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
         // 6. DAFTAR NASKAH — 2-Column Editorial Card Grid
+        if (!showBahanAjarFilter) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1034,7 +1497,7 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "DAFTAR NASKAH",
+                    text = if (isDosenView) "MATERI & NASKAH" else "DAFTAR NASKAH",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.8.sp,
@@ -1129,6 +1592,46 @@ fun DashboardScreen(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun CompactQuickTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfacePureWhite,
+        border = BorderStroke(1.dp, HairlineBorder),
+        modifier = modifier
+            .height(60.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PillSurfaceNeutral),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = title, tint = InkPrimary, modifier = Modifier.size(18.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = InkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

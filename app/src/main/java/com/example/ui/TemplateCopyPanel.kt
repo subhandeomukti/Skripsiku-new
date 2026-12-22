@@ -337,6 +337,36 @@ fun TemplateCopyPanel(
             }
         }
 
+        // Live Progress Banner
+        if (state.isProcessing) {
+            item {
+                Surface(
+                    color = AccentCobaltSoft,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            color = AccentCobalt,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = state.statusLabel.ifBlank { "Menyalin & merapikan artikel ke template..." },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AccentCobalt
+                        )
+                    }
+                }
+            }
+        }
+
         // Error Banner
         state.errorMessage?.let { err ->
             item {
