@@ -1410,7 +1410,7 @@ internal fun LiveDiscussionMessageRow(
                 val isFounderSender = senderName.contains("subhandeomukti@gmail.com", ignoreCase = true) || senderRole.equals("FOUNDER", true)
                 val isAdminSender = !isFounderSender && (senderRole.equals("ADMIN", true) || senderRole.equals("Admin", true))
                 val roleLabel = when {
-                    isFounderSender -> " (Founder)"
+                    isFounderSender -> " (FOUNDER)"
                     isAdminSender -> " (Admin)"
                     isHostOrDosen -> " (Dosen)"
                     else -> ""
@@ -1425,7 +1425,7 @@ internal fun LiveDiscussionMessageRow(
                         Image(
                             painter = painterResource(R.drawable.ic_founder_crown),
                             contentDescription = "Mahkota Founder",
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                     Text(
