@@ -412,11 +412,117 @@ class GeminiAcademicRepository {
         val lowerTitle = section.sectionTitle.lowercase()
         val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
         val isIazMakalah = com.example.data.model.IazMakalahHelper.isIazMakalah(doc)
+        val isLaporanPenelitian = com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)
         val isAbdiUnisap = com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc)
         val isIches = com.example.data.model.IchesJournalHelper.isIches(doc)
         val isJournalAbstract = isJournal && (lowerTitle.contains("abstrak") || lowerTitle.contains("abstract"))
         val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion") || lowerTitle.contains("penutup"))
-        val sectionSpecificGuidance = if (isIazMakalah) {
+        val sectionSpecificGuidance = if (isLaporanPenelitian) {
+            val authorRev = com.example.data.model.LaporanPenelitianHelper.formatAuthorReverse(doc.authorName)
+            val docYear = doc.year.ifBlank { com.example.data.model.LaporanPenelitianHelper.DEFAULT_YEAR }
+            val campus = doc.campusName.ifBlank { com.example.data.model.LaporanPenelitianHelper.DEFAULT_INSTITUTION }
+            when {
+                lowerTitle.contains("kata pengantar") -> """
+                    - Tulis **KATA PENGANTAR** persis mengikuti format Template Laporan Penelitian LP2M ($campus) — TANPA mengulang judul "KATA PENGANTAR":
+                      Assalamu'alaikum Warahmatullahi Wabarakatuh
+
+                      Penulis ucapkan hamdan wa syukron lillah atas limpahan rahmat dan bimbingan Allah SWT, penelitian yang berjudul "${doc.title}" dapat selesai dengan baik. Semoga hasil penelitian ini bermanfaat bagi semuanya. Sholawat dan salam semoga tetap tercurahkan kepada junjungan kita Nabi Agung Muhammad SAW yang telah membimbing kita minadz al dzulum ila an-nur.
+
+                      Penulis menyampaikan rasa hormat serta ucapan terima kasih kepada berbagai pihak yang telah memberikan kontribusi baik secara moril maupun materiil, baik langsung maupun tidak langsung, di antaranya:
+                      1. Ketua $campus, [Nama Pimpinan & Gelar].
+                      2. Pimpinan, rekan-rekan dosen, dan segenap civitas akademika $campus.
+                      3. Lembaga Penelitian dan Pengabdian kepada Masyarakat (LP2M) $campus yang telah membantu penulis.
+
+                      Semoga semua kebaikan dan keikhlasan yang telah membantu mendapat balasan dari Allah SWT. Akhir kata kami berharap semoga hasil penelitian ini bermanfaat bagi para pembaca. Amin...
+                    - ATURAN WAJIB: JANGAN menambahkan sitasi akademik dan JANGAN menambahkan blok tanda tangan (tanda tangan otomatis dirender di sisi kanan halaman).
+                """.trimIndent()
+                lowerTitle.contains("abstrak") || lowerTitle.contains("abstract") -> """
+                    - Tulis bagian **ABSTRAK & ABSTRACT** dwibahasa sesuai Template Laporan Penelitian dengan urutan PERSIS:
+                      Abstrak:
+                      $authorRev, $docYear, ${doc.title}
+                      [Satu paragraf 150–250 kata memuat latar belakang masalah, tujuan penelitian, metode penelitian (pendekatan dan sumber data), hasil/temuan utama, serta kesimpulan dan rekomendasi singkat.]
+                      Kata Kunci: [kata kunci 1], [kata kunci 2], [kata kunci 3], [kata kunci 4]
+
+                      Abstract:
+                      $authorRev, $docYear, [English translation of "${doc.title}"]
+                      [One paragraph English translation of 150–250 words covering background, research purpose, methodology, main findings, and brief recommendations.]
+                      Keywords: [keyword 1], [keyword 2], [keyword 3], [keyword 4]
+                    - ATURAN KETAT: DILARANG mencantumkan sitasi atau daftar pustaka di dalam Abstrak/Abstract.
+                """.trimIndent()
+                lowerTitle.contains("latar belakang") -> """
+                    - Tulis **A. Latar Belakang** (4–6 paragraf sistematis) menguraikan fenomena/masalah secara global hingga nasional/lokal, fakta atau regulasi pendukung, serta urgensi mengapa penelitian "${doc.title}" penting dilakukan.
+                    - DILARANG mengulang judul subbab di baris pertama. Gunakan sitasi APA 7 hanya dari daftar referensi terverifikasi di atas (sertakan hlm. jika tersedia di metadata).
+                """.trimIndent()
+                lowerTitle.contains("rumusan masalah") -> """
+                    - Tulis **B. Rumusan Masalah** langsung berupa 3 poin pertanyaan bernomor:
+                      1. Bagaimana [pertanyaan penelitian 1 terkait "${doc.title}"]?
+                      2. Bagaimana [pertanyaan penelitian 2]?
+                      3. Bagaimana [pertanyaan penelitian 3]?
+                    - DILARANG mengulang judul subbab dan DILARANG menambahkan sitasi apa pun.
+                """.trimIndent()
+                lowerTitle.contains("tujuan penelitian") -> """
+                    - Tulis **C. Tujuan Penelitian** langsung berupa 3 poin bernomor sejajar dengan Rumusan Masalah:
+                      1. Untuk mengetahui ...
+                      2. Untuk memahami ...
+                      3. Untuk menganalisis ...
+                    - DILARANG mengulang judul subbab dan DILARANG menambahkan sitasi apa pun.
+                """.trimIndent()
+                lowerTitle.contains("kajian terdahulu") -> """
+                    - Tulis **D. Kajian Terdahulu** diawali kalimat pengantar:
+                      Pada bagian ini penulis menyajikan beberapa penelitian terdahulu sebagai pembanding dengan penelitian ini.
+                    - Lalu sajikan tepat di bawahnya tabel Markdown baku berjudul:
+                      Tabel 1.1 Kajian Terdahulu
+                      | No | Penulis, Tahun, Judul | Hasil Penelitian | Persamaan | Perbedaan |
+                      | --- | --- | --- | --- | --- |
+                      (Isi 3–5 baris studi terbaik yang BENAR-BENAR berasal dari daftar referensi terverifikasi di atas — JANGAN mengarang nama penulis atau tahun!)
+                    - Tepat di bawah tabel, tulis baris sumber:
+                      Sumber: data diolah oleh peneliti, $docYear.
+                """.trimIndent()
+                lowerTitle.contains("kerangka berfikir") -> """
+                    - Tulis **E. Kerangka Berfikir Penelitian** berupa 1–2 paragraf penjelasan alur pikir penelitian yang menghubungkan topik, perspektif teori/hukum, hingga temuan solusi.
+                    - Kemudian wajib tulis diagram konseptual format persis agar dirender sebagai bagan alur:
+                      Gambar 1. Bagan Kerangka Berfikir Penelitian
+                      (Ilustrasi Konseptual: Fenomena & Masalah -> Kajian Pustaka & Regulasi -> Analisis Normatif/Empiris -> Temuan & Solusi)
+                      Sumber: data diolah oleh peneliti, $docYear.
+                """.trimIndent()
+                section.chapterGroup.contains("KAJIAN PUSTAKA", ignoreCase = true) -> """
+                    - Tulis uraian subbab **${section.sectionTitle}** pada **BAB II KAJIAN PUSTAKA** secara mendalam (3–5 paragraf mengalir), menjelaskan pengertian, konsep dasar, atau perspektif hukum/teori terkait "${doc.title}".
+                    - DILARANG mengulang judul subbab di baris pertama. Gunakan sitasi APA 7 hanya dari daftar referensi terverifikasi.
+                """.trimIndent()
+                section.chapterGroup.contains("METODOLOGI", ignoreCase = true) -> """
+                    - Tulis subbab **${section.sectionTitle}** pada **BAB III METODOLOGI PENELITIAN** (1–3 paragraf ringkas, jujur, metodologis) tanpa mengulang judul subbab dan tanpa mengarang responden, informan, tanggal wawancara, atau nomor surat fiktif.
+                """.trimIndent()
+                section.chapterGroup.contains("BAB IV", ignoreCase = true) -> {
+                    if (lowerTitle.contains("hasil penelitian")) {
+                        """
+                        - Tulis **B. Hasil Penelitian** pada **BAB IV HASIL DAN PEMBAHASAN** memuat keempat butir bernomor:
+                          1. Upaya [Solusi/Perlindungan]: [Penjelasan temuan mendalam didukung referensi terverifikasi].
+                          2. Bentuk [Perlindungan/Analisis]: [Penjelasan temuan mendalam].
+                          3. Tantangan dalam Implementasi: [Penjelasan kendala faktual].
+                          4. Upaya dan Solusi Penguatan: [Penjelasan solusi konkret].
+                        - DILARANG mengulang judul subbab di baris pertama. Gunakan sitasi APA 7 hanya dari referensi terverifikasi.
+                        """.trimIndent()
+                    } else {
+                        """
+                        - Tulis **A. Dampak dan Kondisi Aktual** pada **BAB IV HASIL DAN PEMBAHASAN** (3–5 paragraf analitis) menguraikan dampak hukum, sosial, atau kondisi faktual berdasarkan temuan penelitian dan referensi terverifikasi.
+                        - DILARANG mengulang judul subbab di baris pertama.
+                        """.trimIndent()
+                    }
+                }
+                section.chapterGroup.contains("BAB V", ignoreCase = true) -> """
+                    - Tulis subbab **${section.sectionTitle}** pada **BAB V PEMBAHASAN** secara analitis, kritis, dan mendalam (3–5 paragraf) mengaitkan temuan penelitian dengan konsep, perspektif hukum/teori, problematika, dan solusi dalam "${doc.title}".
+                    - DILARANG mengulang judul subbab di baris pertama. Gunakan sitasi APA 7 hanya dari referensi terverifikasi.
+                """.trimIndent()
+                lowerTitle.contains("kesimpulan") -> """
+                    - Tulis **A. Kesimpulan** pada **BAB VI PENUTUP** berupa kesimpulan padat yang menjawab langsung seluruh Rumusan Masalah pada BAB I.
+                    - DILARANG mengulang judul subbab dan **DILARANG KERAS** menambahkan pembahasan baru atau sitasi baru.
+                """.trimIndent()
+                lowerTitle.contains("saran") -> """
+                    - Tulis **B. Saran** pada **BAB VI PENUTUP** berupa poin saran konkret bagi pemerintah/instansi terkait, masyarakat, pembuat kebijakan, akademisi/peneliti selanjutnya, dan lembaga terkait (tanpa mengulang judul subbab dan tanpa referensi fiktif).
+                """.trimIndent()
+                else -> "- Susun bagian ini sesuai Template Laporan Penelitian (EYD V, sitasi APA 7, tanpa mengulang judul subbab)."
+            }
+        } else if (isIazMakalah) {
             when {
                 lowerTitle.contains("kata pengantar") -> """
                     - Tulis **KATA PENGANTAR** sesuai Buku Pedoman Penulisan Skripsi dan Makalah **Institut KH. Abu Zairi** (Bondowoso) dengan bahasa Indonesia akademik yang mudah dipahami mahasiswa (3 paragraf ringkas):
@@ -757,6 +863,7 @@ class GeminiAcademicRepository {
         }
 
         val journalHeaderNote = when {
+            isLaporanPenelitian -> "Naskah ini WAJIB mengikuti Template Laporan Penelitian (STIS Abu Zairi / LP2M): Times New Roman 12 pt spasi 1,5, Margin 4-3-3-3 cm, Cover Tim Peneliti, Halaman Pengesahan, Kata Pengantar, Daftar Isi, Abstrak & Abstract, BAB I–VI, Daftar Pustaka APA 7, Lampiran 1."
             isIazMakalah -> "Naskah ini WAJIB mengikuti Template Makalah Institut KH. Abu Zairi (Bondowoso): Times New Roman 12 pt spasi 1,5, tanpa Abstrak, struktur Kata Pengantar, Daftar Isi, BAB I Pendahuluan, BAB II Pembahasan, BAB III Penutup, Daftar Pustaka APA 7."
             isAbdiUnisap -> "Naskah ini WAJIB mengikuti template resmi ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat (Volume 4, Nomor 2, Desember 2026) dengan Times New Roman 11 pt spasi 1,15, sitasi APA 7th Edition, dan judul Bahasa Indonesia maksimal 15 kata."
             isIches -> "Naskah ini WAJIB mengikuti template resmi ICHES (International Conference on Humanity Education and Social) dengan sitasi innote APA (Penulis, Tahun), transliterasi Arab Library of Congress (jika ada), font Cambria 12 pt, dan target total artikel 4.000–6.000 kata."
@@ -764,6 +871,9 @@ class GeminiAcademicRepository {
             else -> ""
         }
         val journalBibliographyNote = when {
+            isLaporanPenelitian && !(lowerTitle.contains("kata pengantar") || lowerTitle.contains("abstrak") || lowerTitle.contains("rumusan masalah") || lowerTitle.contains("tujuan penelitian") || lowerTitle.contains("kesimpulan") || lowerTitle.contains("saran")) -> """
+                - Ketentuan rujukan Laporan Penelitian: gunakan sitasi APA 7 hanya dari daftar referensi terverifikasi di atas; seluruh rujukan yang dikutip akan otomatis masuk ke Daftar Pustaka APA 7 secara alfabetis.
+            """.trimIndent()
             isAbdiUnisap && !isJournalAbstract && !isJournalConclusion -> """
                 - Ketentuan rujukan ABDI UNISAP: minimal 10–15 sumber referensi, minimal 80% sumber primer (artikel jurnal ilmiah) dengan prioritas publikasi 10 tahun terakhir. Setiap sumber yang dikutip wajib tercantum di Daftar Pustaka APA 7th Edition secara alfabetis (A–Z) beserta DOI aktif bila tersedia.
             """.trimIndent()
@@ -776,8 +886,10 @@ class GeminiAcademicRepository {
             else -> ""
         }
 
-        val isNonCitedMakalahSection = doc.parsedDocType == com.example.data.model.DocumentType.MAKALAH && (
+        val isNonCitedMakalahSection = (doc.parsedDocType == com.example.data.model.DocumentType.MAKALAH || isLaporanPenelitian) && (
             lowerTitle.contains("kata pengantar") ||
+                lowerTitle.contains("abstrak") ||
+                lowerTitle.contains("abstract") ||
                 lowerTitle.contains("rumusan masalah") ||
                 lowerTitle.contains("tujuan penulisan") ||
                 lowerTitle.contains("tujuan penelitian") ||

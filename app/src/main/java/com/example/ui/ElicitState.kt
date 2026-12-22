@@ -129,7 +129,7 @@ fun extractAcademicKeywords(title: String): String {
         "menurut", "antara", "serta", "oleh", "adalah", "yaitu", "era", "suatu",
         "tinjauan", "kajian", "evaluasi", "penerapan", "implementasi", "efektivitas",
         "faktor", "faktornya", "dampak", "upaya", "strategi", "model", "pendekatan",
-        "buatkan", "buat", "tolong", "saya", "makalah", "jurnal", "artikel", "berjudul", "judul",
+        "buatkan", "buat", "tolong", "saya", "makalah", "jurnal", "artikel", "laporan", "penelitian", "berjudul", "judul",
         "the", "of", "in", "on", "to", "for", "and", "or", "with", "using", "study", "analysis"
     )
     val cleaned = title
@@ -146,6 +146,7 @@ fun parseElicitPrompt(rawInput: String, fallbackDocType: DocumentType): ElicitPa
     val trimmed = rawInput.replace(Regex("\\s+"), " ").trim()
     val lower = trimmed.lowercase()
     val detectedType = when {
+        lower.contains("laporan penelitian") || lower.contains("laporan lp2m") -> DocumentType.SKRIPSI
         lower.contains("jurnal") || lower.contains("artikel") -> DocumentType.JURNAL
         lower.contains("makalah") || lower.contains("paper") -> DocumentType.MAKALAH
         else -> fallbackDocType
@@ -153,8 +154,8 @@ fun parseElicitPrompt(rawInput: String, fallbackDocType: DocumentType): ElicitPa
 
     var titlePart = trimmed
     val prefixPatterns = listOf(
-        Regex("(?i)^(?:tolong\\s+|coba\\s+|bisa\\s+)?(?:buatkan|buatin|buat|susunkan|susun|tuliskan|tulis)(?:\\s+saya|\\s+aku)?(?:\\s+sebuah)?(?:\\s+makalah|\\s+artikel\\s+jurnal|\\s+jurnal|\\s+artikel|\\s+paper|\\s+karya\\s+ilmiah)?(?:\\s+yang)?(?:\\s+berjudul|\\s+judulnya|\\s+judul|\\s+tentang|\\s+mengenai|\\s+topik)?[:\\s]+"),
-        Regex("(?i)^(?:makalah|artikel\\s+jurnal|jurnal|artikel)(?:\\s+yang)?(?:\\s+berjudul|\\s+tentang|\\s+mengenai)?[:\\s]+")
+        Regex("(?i)^(?:tolong\\s+|coba\\s+|bisa\\s+)?(?:buatkan|buatin|buat|susunkan|susun|tuliskan|tulis)(?:\\s+saya|\\s+aku)?(?:\\s+sebuah)?(?:\\s+laporan\\s+penelitian|\\s+laporan|\\s+makalah|\\s+artikel\\s+jurnal|\\s+jurnal|\\s+artikel|\\s+paper|\\s+karya\\s+ilmiah)?(?:\\s+yang)?(?:\\s+berjudul|\\s+judulnya|\\s+judul|\\s+tentang|\\s+mengenai|\\s+topik)?[:\\s]+"),
+        Regex("(?i)^(?:laporan\\s+penelitian|laporan|makalah|artikel\\s+jurnal|jurnal|artikel)(?:\\s+yang)?(?:\\s+berjudul|\\s+tentang|\\s+mengenai)?[:\\s]+")
     )
     for (pattern in prefixPatterns) {
         val replaced = titlePart.replaceFirst(pattern, "").trim()

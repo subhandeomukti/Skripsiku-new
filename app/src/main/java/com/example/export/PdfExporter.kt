@@ -38,6 +38,11 @@ object PdfExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.pdf")
 
+        // Routing template resmi Laporan Penelitian (STIS / LP2M)
+        if (com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)) {
+            return LaporanPenelitianPdfRenderer.export(context, outFile, doc, sections, references)
+        }
+
         // Routing template wajib Makalah Institut KH. Abu Zairi
         if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
             return IazMakalahPdfRenderer.export(context, outFile, doc, sections, references)

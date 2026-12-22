@@ -13,6 +13,7 @@ import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.IchesJournalHelper
+import com.example.data.model.LaporanPenelitianHelper
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.CitationFormatter
@@ -31,6 +32,7 @@ object HtmlShareExporter {
         val outFile = File(dir, "$safeName.html")
 
         val html = when {
+            LaporanPenelitianHelper.isLaporanPenelitian(doc) -> buildLaporanPenelitianHtml(context, doc, sections, references)
             IazMakalahHelper.isIazMakalah(doc) -> buildIazMakalahHtml(context, doc, sections, references)
             AbdiUnisapJournalHelper.isAbdiUnisap(doc) -> buildAbdiUnisapHtml(doc, sections, references)
             IchesJournalHelper.isIches(doc) -> buildIchesHtml(doc, sections, references)
@@ -352,6 +354,194 @@ object HtmlShareExporter {
                     }
                 }
             }
+            appendLine("</body></html>")
+        }
+    }
+
+    private fun buildLaporanPenelitianHtml(
+        context: Context,
+        doc: AcademicDocument,
+        sections: List<DocumentSection>,
+        references: List<ReferenceItem>
+    ): String {
+        val norm = LaporanPenelitianHelper.enforceDefaults(doc)
+        val logoB64 = runCatching {
+            val customBytes = norm.logoLocalPath.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it).readBytes() }
+            val bytes = customBytes ?: IazMakalahLogoProvider.loadPngBytes(context)
+            Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrDefault("")
+        val timRows = LaporanPenelitianHelper.parseTimPeneliti(norm)
+        val meta = LaporanPenelitianHelper.parsePengesahanMetadata(norm)
+        val kpSec = sections.firstOrNull { LaporanPenelitianHelper.isKataPengantarSection(it) }
+        val kpParts = LaporanPenelitianHelper.splitKataPengantar(kpSec?.content.orEmpty(), norm)
+        val absSec = sections.firstOrNull { LaporanPenelitianHelper.isAbstrakSection(it) }
+        val absParts = LaporanPenelitianHelper.splitAbstrakAndAbstract(absSec?.content.orEmpty(), norm)
+        val bab1 = sections.filter { it.chapterGroup.equals(LaporanPenelitianHelper.GROUP_BAB_I, ignoreCase = true) }
+        val bab2 = sections.filter { it.chapterGroup.equals(LaporanPenelitianHelper.GROUP_BAB_II, ignoreCase = true) }
+        val bab3 = sections.filter { it.chapterGroup.equals(LaporanPenelitianHelper.GROUP_BAB_III, ignoreCase = true) }
+        val bab4 = sections.filter { it.chapterGroup.equals(LaporanPenelitianHelper.GROUP_BAB_IV, ignoreCase = true) }
+        val bab5 = sections.filter { it.chapterGroup.equals(LaporanPenelitianHelper.GROUP_BAB_V, ignoreCase = true) }
+        val bab6 = sections.filter { it.chapterGroup.equals(LaporanPenelitianHelper.GROUP_BAB_VI, ignoreCase = true) }
+        val lampiran = sections.filter { LaporanPenelitianHelper.isLampiranSection(it) }
+        val sortedRefs = BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
+            .ifEmpty { references }
+
+        return buildString {
+            appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
+            appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
+            appendLine("""<title>${esc(norm.title)}</title>""")
+            appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:790px;margin:28px auto;padding:0 28px;color:#000;line-height:1.5;font-size:12pt}.cover{text-align:center;padding:36px 12px 54px;border-bottom:1px solid #cbd5e1;margin-bottom:32px}.cover h1{font-size:14pt;margin:10px 0}.cover img{width:130px;height:auto;margin:22px auto;display:block}table.tim{width:100%;border-collapse:collapse;margin:12px 0 28px;font-size:11pt}table.tim th,table.tim td{border:1px solid #000;padding:6px 10px}table.tim th{text-align:center;font-weight:bold}table.meta{width:100%;border-collapse:collapse;margin:12px 0 24px;font-size:11.5pt}table.meta td{padding:3px 4px;vertical-align:top}.sig-grid{display:flex;justify-content:space-between;gap:24px;margin:24px 0 36px;page-break-inside:avoid}.sig-col{width:46%}h2.chap{text-align:center;font-size:13pt;margin:34px 0 16px;page-break-before:always}h3{font-size:12pt;margin:14px 0 6px}p{text-align:justify;text-indent:1.1cm;margin:0 0 8px}p.noind{text-indent:0}p.cap{text-align:center;text-indent:0;font-weight:bold;margin:12px 0 4px}p.src{text-align:left;text-indent:0;font-style:italic;font-size:10.5pt;margin:4px 0 12px}p.hang{text-indent:-0.8cm;margin-left:0.8cm}p.bib-apa7{text-indent:-1.27cm;margin:0 0 0 1.27cm;line-height:2.0;text-align:left}.toc-row{display:flex;justify-content:space-between;gap:8px;margin:3px 0}.toc-dots{flex:1;border-bottom:1px dotted #333;margin-bottom:5px}.dash-box{border:1px dashed #64748b;padding:32px 16px;text-align:center;color:#475569;margin:12px 0}table.acad{width:100%;border-collapse:collapse;margin:8px 0 10px;font-size:10.5pt}table.acad th,table.acad td{border:1px solid #000;padding:6px 8px;text-align:left;vertical-align:top;color:#000}table.acad th{background:#F8FAFC;font-weight:bold}$FIGURE_CSS</style></head><body>""")
+
+            // Cover
+            val quotedTitle = "\"${norm.title.trim().ifBlank { "[TULIS JUDUL PENELITIAN ANDA DI SINI]" }.uppercase()}\""
+            appendLine("""<div class="cover"><h1>LAPORAN PENELITIAN</h1><h1>${esc(quotedTitle)}</h1>""")
+            if (logoB64.isNotBlank()) {
+                appendLine("""<img src="data:image/png;base64,$logoB64" alt="Logo STIS Abu Zairi Bondowoso"/>""")
+            } else {
+                appendLine("""<div class="dash-box" style="width:160px;margin:18px auto">[Logo Institusi / Kampus]</div>""")
+            }
+            appendLine("""<p class="noind" style="text-align:center;font-weight:bold;margin:10px 0 4px">TIM PENELITI:</p>""")
+            appendLine("""<table class="tim"><thead><tr><th>NAMA</th><th>NIDN / NIM / NPM</th><th>JABATAN</th></tr></thead><tbody>""")
+            timRows.forEach { row ->
+                appendLine("""<tr><td>${esc(row.nama)}</td><td style="text-align:center">${esc(row.idNumber)}</td><td style="text-align:center">${esc(row.jabatan)}</td></tr>""")
+            }
+            appendLine("""</tbody></table>""")
+            appendLine("""<p class="noind" style="text-align:center;font-weight:bold;margin-top:24px">${esc(norm.campusName.uppercase())}<br/>${esc(norm.year)}</p></div>""")
+
+            // Halaman Pengesahan
+            appendLine("""<h2 class="chap">HALAMAN PENGESAHAN</h2><table class="meta">""")
+            listOf(
+                "Judul Penelitian" to meta.judulPenelitian,
+                "Peneliti" to meta.peneliti,
+                "Tempat, Tanggal Lahir" to meta.tempatTanggalLahir,
+                "NIDN / NUPTK / NIM" to meta.nidnOrNim,
+                "Jabatan Fungsional" to meta.jabatanFungsional,
+                "Institusi / Prodi" to meta.institusiProdi,
+                "Alamat" to meta.alamat,
+                "Nomor HP" to meta.nomorHp,
+                "E-mail" to meta.email,
+                "Lama Penelitian" to meta.lamaPenelitian,
+                "Biaya yang diperlukan" to meta.biayaDiperlukan,
+                "Sumber dari luar PT" to meta.sumberLuarPt,
+                "Sumber dari PT" to meta.sumberPt
+            ).forEach { (k, v) ->
+                appendLine("""<tr><td style="width:190px">${esc(k)}</td><td style="width:16px">:</td><td>${esc(v)}</td></tr>""")
+            }
+            appendLine("""</table><div class="sig-grid"><div class="sig-col"><p class="noind">Mengetahui,<br/>Ketua LP2M</p><p class="noind" style="margin-top:56px"><strong>${esc(meta.namaKetuaLp2m)}</strong><br/>NIDN. ${esc(meta.nidnKetuaLp2m)}</p></div><div class="sig-col"><p class="noind">${esc("${meta.kota}, ${meta.bulanTahun}")}<br/>Ketua Peneliti</p><p class="noind" style="margin-top:56px"><strong>${esc(meta.peneliti)}</strong><br/>NIDN. ${esc(meta.nidnOrNim)}</p></div></div>""")
+
+            // Kata Pengantar
+            appendLine("""<h2 class="chap">KATA PENGANTAR</h2>""")
+            AcademicTextFormatter.parseBlocks(kpParts.bodyParagraphs).forEach { b ->
+                when (b) {
+                    is AcademicBlock.Subheading -> appendLine("""<h3>${esc(b.text)}</h3>""")
+                    is AcademicBlock.ListItem -> appendLine("""<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>""")
+                    is AcademicBlock.Table -> appendLine(buildHtmlTable(b))
+                    is AcademicBlock.Paragraph -> {
+                        val isSalam = b.text.trim().startsWith("Assalamu", ignoreCase = true)
+                        appendLine(if (isSalam) """<p class="noind">${esc(b.text)}</p>""" else """<p>${esc(b.text)}</p>""")
+                    }
+                }
+            }
+            appendLine("""<div style="text-align:right;margin-top:24px"><p class="noind" style="text-align:right;margin-bottom:48px">${esc(kpParts.placeDateLine)}</p><p class="noind" style="text-align:right"><strong>${esc(kpParts.authorLine)}</strong></p></div>""")
+
+            // Daftar Isi
+            appendLine("""<h2 class="chap">DAFTAR ISI</h2>""")
+            fun tocRow(label: String, bold: Boolean, indentPx: Int = 0, pg: String = "[hal]") {
+                val st = if (bold) "font-weight:bold;" else ""
+                appendLine("""<div class="toc-row" style="margin-left:${indentPx}px;$st"><span>${esc(label)}</span><span class="toc-dots"></span><span>${esc(pg)}</span></div>""")
+            }
+            tocRow("LAPORAN PENELITIAN", false, 0, "i")
+            tocRow("HALAMAN PENGESAHAN", false, 0, "ii")
+            tocRow("KATA PENGANTAR", false, 0, "iii")
+            tocRow("DAFTAR ISI", false, 0, "iv")
+            tocRow("ABSTRAK / ABSTRACT", false, 0, "v")
+            tocRow("BAB I PENDAHULUAN", true, 0, "1")
+            bab1.forEach { tocRow(it.sectionTitle.trimEnd('.'), false, 24) }
+            tocRow("BAB II KAJIAN PUSTAKA", true, 0)
+            bab2.forEach { tocRow(it.sectionTitle.trimEnd('.'), false, 24) }
+            tocRow("BAB III METODOLOGI PENELITIAN", true, 0)
+            bab3.forEach { tocRow(it.sectionTitle.trimEnd('.'), false, 24) }
+            tocRow("BAB IV HASIL DAN PEMBAHASAN", true, 0)
+            tocRow("BAB V PEMBAHASAN", true, 0)
+            tocRow("BAB VI PENUTUP", true, 0)
+            bab6.forEach { tocRow(it.sectionTitle.trimEnd('.'), false, 24) }
+            if (sortedRefs.isNotEmpty()) tocRow("DAFTAR PUSTAKA", false, 0)
+            tocRow("LAMPIRAN", false, 0)
+
+            // Abstrak & Abstract
+            appendLine("""<h2 class="chap">ABSTRAK</h2>""")
+            appendLine("""<p class="noind"><strong>${esc(absParts.idHeader)}</strong></p>""")
+            appendLine("""<p>${esc(absParts.idBody)}</p>""")
+            appendLine("""<p class="noind"><strong>Kata Kunci:</strong> ${esc(absParts.idKeywords)}</p>""")
+            appendLine("""<h2 style="margin-top:28px;font-size:13pt">ABSTRACT</h2>""")
+            appendLine("""<p class="noind"><strong>${esc(absParts.enHeader)}</strong></p>""")
+            appendLine("""<p>${esc(absParts.enBody)}</p>""")
+            appendLine("""<p class="noind"><strong>Keywords:</strong> ${esc(absParts.enKeywords)}</p>""")
+
+            // Chapters I..VI
+            fun renderChap(titleHtml: String, list: List<DocumentSection>) {
+                appendLine("""<h2 class="chap">$titleHtml</h2>""")
+                list.forEach { sec ->
+                    appendLine("""<h3>${esc(sec.sectionTitle.trimEnd('.'))}</h3>""")
+                    val stripped = LaporanPenelitianHelper.stripLeadingDuplicateTitle(sec.sectionTitle, sec.content)
+                    val blocks = AcademicTextFormatter.filterOutDuplicateHeading(
+                        sec.sectionTitle,
+                        AcademicTextFormatter.parseBlocks(stripped)
+                    )
+                    if (blocks.isEmpty() && sec.sectionTitle.contains("kerangka berfikir", ignoreCase = true)) {
+                        appendLine("""<div class="dash-box">[Sisipkan Bagan / Alur Kerangka Berpikir Penelitian di Sini]</div>""")
+                    } else {
+                        append(renderBlocksWithFiguresHtml(blocks) { b ->
+                            when (b) {
+                                is AcademicBlock.Subheading ->
+                                    if (b.text.startsWith("Tabel ", ignoreCase = true)) """<p class="cap">${esc(b.text)}</p>"""
+                                    else """<h3>${esc(b.text)}</h3>"""
+                                is AcademicBlock.ListItem -> """<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>"""
+                                is AcademicBlock.Table -> buildHtmlTable(b)
+                                is AcademicBlock.Paragraph -> {
+                                    val t = b.text.trim()
+                                    when {
+                                        t.startsWith("Tabel ", ignoreCase = true) && t.length < 140 -> """<p class="cap">${esc(t)}</p>"""
+                                        t.startsWith("Sumber:", ignoreCase = true) -> """<p class="src">${esc(t)}</p>"""
+                                        else -> """<p>${esc(t)}</p>"""
+                                    }
+                                }
+                            }
+                        })
+                    }
+                }
+            }
+            renderChap("BAB I<br/>PENDAHULUAN", bab1)
+            renderChap("BAB II<br/>KAJIAN PUSTAKA", bab2)
+            renderChap("BAB III<br/>METODOLOGI PENELITIAN", bab3)
+            renderChap("BAB IV<br/>HASIL DAN PEMBAHASAN", bab4)
+            renderChap("BAB V<br/>PEMBAHASAN", bab5)
+            renderChap("BAB VI<br/>PENUTUP", bab6)
+
+            if (sortedRefs.isNotEmpty()) {
+                appendLine("""<h2 class="chap">DAFTAR PUSTAKA</h2>""")
+                sortedRefs.forEachIndexed { idx, ref ->
+                    appendLine("""<p class="bib-apa7">${renderBibSpansHtml(CitationFormatter.formatBibliographySpans(ref, CitationStyle.APA7, idx + 1))}</p>""")
+                }
+            }
+
+            appendLine("""<h2 class="chap">LAMPIRAN 1<br/>DOKUMENTASI PENELITIAN</h2>""")
+            val nonEmptyLamp = lampiran.filter { it.content.isNotBlank() }
+            if (nonEmptyLamp.isNotEmpty()) {
+                nonEmptyLamp.forEach { sec ->
+                    append(renderBlocksWithFiguresHtml(AcademicTextFormatter.parseBlocks(sec.content)) { b ->
+                        when (b) {
+                            is AcademicBlock.Subheading -> """<h3>${esc(b.text)}</h3>"""
+                            is AcademicBlock.ListItem -> """<p class="hang">${esc(b.marker)} ${esc(b.text)}</p>"""
+                            is AcademicBlock.Table -> buildHtmlTable(b)
+                            is AcademicBlock.Paragraph -> """<p class="noind">${esc(b.text)}</p>"""
+                        }
+                    })
+                }
+            } else {
+                appendLine("""<div class="dash-box">[Tempel Foto / Dokumentasi Kegiatan Penelitian di Sini]</div>""")
+            }
+
             appendLine("</body></html>")
         }
     }

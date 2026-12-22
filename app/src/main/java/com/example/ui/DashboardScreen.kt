@@ -137,6 +137,7 @@ fun DashboardScreen(
     onOpenAiAssistant: () -> Unit = {},
     onOpenTemplateLibrary: () -> Unit = {},
     onOpenTemplateCopy: () -> Unit = {},
+    onOpenLaporanPenelitian: () -> Unit = {},
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
     onCheckWordUsageReset: () -> Unit = {}
 ) {
@@ -769,6 +770,61 @@ fun DashboardScreen(
                             imageVector = Icons.Rounded.NorthEast,
                             contentDescription = null,
                             tint = InkPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Compact Laporan Penelitian Banner Pill (STIS / LP2M 7-Page Format)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenLaporanPenelitian)
+                        .testTag("dashboard_laporan_penelitian_card")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AccentCobaltSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Description,
+                                contentDescription = "Template Laporan Penelitian",
+                                tint = AccentCobalt,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Template Laporan Penelitian",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Cover Tim Peneliti · Pengesahan LP2M · Abstrak · BAB I–VI",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.NorthEast,
+                            contentDescription = null,
+                            tint = AccentCobalt,
                             modifier = Modifier.size(18.dp)
                         )
                     }

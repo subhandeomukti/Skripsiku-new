@@ -70,6 +70,7 @@ import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.IchesJournalHelper
+import com.example.data.model.LaporanPenelitianHelper
 import com.example.data.model.LogoPosition
 import com.example.export.ImportedTemplateResult
 import androidx.compose.foundation.BorderStroke
@@ -309,6 +310,77 @@ fun DocumentSetupScreen(
                         },
                         modifier = Modifier.height(48.dp).testTag("toggle_kata_pengantar_setup")
                     )
+                }
+            }
+        }
+
+        if (docType == DocumentType.SKRIPSI) {
+            item {
+                val isLaporanSelected = LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate)
+                FrostedLightCard(padding = 14.dp) {
+                    Text(
+                        text = "Pilih Template Skripsi / Laporan",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = InkDarkTeal
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = !isLaporanSelected,
+                            onClick = {
+                                if (isLaporanSelected) campusTemplate = "SN-Dikti"
+                            },
+                            label = { Text("Skripsi Standar", maxLines = 1) },
+                            modifier = Modifier.height(48.dp)
+                        )
+                        FilterChip(
+                            selected = isLaporanSelected,
+                            onClick = {
+                                campusTemplate = LaporanPenelitianHelper.TEMPLATE_ID
+                                if (campusName.isBlank()) campusName = LaporanPenelitianHelper.DEFAULT_INSTITUTION
+                                if (studyProgram.isBlank()) studyProgram = LaporanPenelitianHelper.DEFAULT_PRODI
+                            },
+                            label = { Text("Laporan Penelitian (STIS / LP2M)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_laporan_penelitian")
+                        )
+                    }
+                    if (isLaporanSelected) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                            if (logoBmp != null) {
+                                Image(
+                                    bitmap = logoBmp,
+                                    contentDescription = "Logo Institusi Laporan Penelitian",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Template Laporan Penelitian (Format PDF Resmi)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1E3A8A)
+                                )
+                                Text(
+                                    text = "Cover Tabel Tim Peneliti · Halaman Pengesahan LP2M · Kata Pengantar · Daftar Isi Romawi/Arab · Abstrak & Abstract · BAB I–VI · Daftar Pustaka & Lampiran.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Black
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -644,19 +716,24 @@ fun DocumentSetupScreen(
 
         item {
             FrostedLightCard {
-                SetupField("Judul Naskah *", title) { title = it }
+                val isLaporanActive = docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate)
+                SetupField(if (isLaporanActive) "Judul Penelitian *" else "Judul Naskah *", title) { title = it }
                 if (docType == DocumentType.MAKALAH) {
                     SetupField("Mata Kuliah", courseName) { courseName = it }
                     SetupField("Dosen Pengampu", lecturerName) { lecturerName = it }
                 }
-                SetupField("Nama Mahasiswa / Penulis", authorName) { authorName = it }
-                if (docType == DocumentType.JURNAL) {
-                    SetupField("Email Korespondensi", authorEmail) { authorEmail = it }
+                if (isLaporanActive) {
+                    SetupField("Anggota Tim (Nama | NIDN/NIM | Jabatan)", courseName) { courseName = it }
+                    SetupField("Ketua LP2M (Nama, Gelar | NIDN)", lecturerName) { lecturerName = it }
                 }
-                SetupField("NIM", nim) { nim = it }
-                SetupField("Program Studi", studyProgram) { studyProgram = it }
-                SetupField("Fakultas", faculty) { faculty = it }
-                SetupField("Kampus / Universitas", campusName) { campusName = it }
+                SetupField(if (isLaporanActive) "Nama Ketua Peneliti, Gelar" else "Nama Mahasiswa / Penulis", authorName) { authorName = it }
+                if (docType == DocumentType.JURNAL || isLaporanActive) {
+                    SetupField(if (isLaporanActive) "Email Peneliti" else "Email Korespondensi", authorEmail) { authorEmail = it }
+                }
+                SetupField(if (isLaporanActive) "NIDN / NUPTK / NIM Ketua" else "NIM", nim) { nim = it }
+                SetupField(if (isLaporanActive) "Institusi / Program Studi" else "Program Studi", studyProgram) { studyProgram = it }
+                SetupField(if (isLaporanActive) "Jabatan Fungsional / Status" else "Fakultas", faculty) { faculty = it }
+                SetupField(if (isLaporanActive) "Nama Sekolah Tinggi / Universitas" else "Kampus / Universitas", campusName) { campusName = it }
                 SetupField("Tahun", year) { year = it }
 
                 if (docType == DocumentType.MAKALAH || docType == DocumentType.SKRIPSI) {
@@ -679,7 +756,7 @@ fun DocumentSetupScreen(
                     )
                 }
 
-                if (docType == DocumentType.SKRIPSI) {
+                if (docType == DocumentType.SKRIPSI && !isLaporanActive) {
                     Text("Pedoman Kampus", style = MaterialTheme.typography.labelLarge, color = InkDarkTeal)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DefaultTemplates.campusPresets.take(3).forEach { preset ->
@@ -808,6 +885,8 @@ fun DocumentSetupScreen(
                             val doc = when {
                                 docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
                                     IazMakalahHelper.enforceDefaults(rawDoc, authorEmail)
+                                docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate) ->
+                                    LaporanPenelitianHelper.enforceDefaults(rawDoc, authorEmail)
                                 docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
                                     AbdiUnisapJournalHelper.enforceDefaults(rawDoc, authorEmail)
                                 docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate) ->

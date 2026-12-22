@@ -339,6 +339,29 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
         recomputeDocumentStats(uid, docId)
     }
 
+    suspend fun updateSectionFull(
+        uid: String,
+        docId: String,
+        sectionId: String,
+        sectionTitle: String,
+        content: String,
+        completed: Boolean
+    ) {
+        val safeTitle = sectionTitle.trim().ifBlank { "Bagian" }.take(150)
+        val trimmed = content.take(150000)
+        val words = countWords(trimmed).coerceIn(0L, 100000L)
+        sectionsRef(uid, docId).document(sectionId).update(
+            hashMapOf<String, Any>(
+                "sectionTitle" to safeTitle,
+                "content" to trimmed,
+                "wordCount" to words,
+                "completed" to completed,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        recomputeDocumentStats(uid, docId)
+    }
+
     suspend fun replaceDocumentSections(
         uid: String,
         docId: String,
@@ -428,6 +451,20 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun deleteDocument(uid: String, docId: String) {
+        val childCollections = listOf(
+            sectionsRef(uid, docId),
+            refsRef(uid, docId),
+            diagramsRef(uid, docId)
+        )
+        for (col in childCollections) {
+            val snap = runCatching { col.get().await() }.getOrNull() ?: continue
+            val docsToDelete = snap.documents
+            for (chunk in docsToDelete.chunked(450)) {
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+        }
         docsRef(uid).document(docId).delete().await()
     }
 

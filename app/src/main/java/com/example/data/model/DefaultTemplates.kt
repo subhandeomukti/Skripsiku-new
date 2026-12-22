@@ -63,6 +63,17 @@ object DefaultTemplates {
             fontSizePt = IazMakalahHelper.DEFAULT_FONT_SIZE_PT,
             lineSpacing = IazMakalahHelper.DEFAULT_LINE_SPACING
         ),
+        CampusPreset(
+            id = LaporanPenelitianHelper.TEMPLATE_ID,
+            name = LaporanPenelitianHelper.DISPLAY_NAME,
+            marginTopCm = LaporanPenelitianHelper.MARGIN_TOP_CM,
+            marginLeftCm = LaporanPenelitianHelper.MARGIN_LEFT_CM,
+            marginRightCm = LaporanPenelitianHelper.MARGIN_RIGHT_CM,
+            marginBottomCm = LaporanPenelitianHelper.MARGIN_BOTTOM_CM,
+            fontName = LaporanPenelitianHelper.DEFAULT_FONT,
+            fontSizePt = LaporanPenelitianHelper.DEFAULT_FONT_SIZE_PT,
+            lineSpacing = LaporanPenelitianHelper.DEFAULT_LINE_SPACING
+        ),
         CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UGM", "Universitas Gadjah Mada", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 2.0),
@@ -149,6 +160,9 @@ object DefaultTemplates {
         SectionTemplate(IazMakalahHelper.LAMPIRAN_GROUP, "Lampiran")
     )
 
+    fun laporanPenelitianSections(): List<SectionTemplate> =
+        LaporanPenelitianHelper.sectionsList().map { SectionTemplate(it.first, it.second) }
+
     fun sectionsForDocument(
         docType: DocumentType,
         campusTemplate: String,
@@ -157,6 +171,8 @@ object DefaultTemplates {
         val base = when {
             docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
                 iazMakalahSections()
+            docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate) ->
+                laporanPenelitianSections()
             docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
                 abdiUnisapJournalSections()
             docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate) ->

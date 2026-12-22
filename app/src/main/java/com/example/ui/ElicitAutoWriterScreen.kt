@@ -82,6 +82,7 @@ import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
+import com.example.data.model.LaporanPenelitianHelper
 import com.example.data.network.AcademicSourceFilter
 import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.AccentCobalt
@@ -191,7 +192,9 @@ fun ElicitAutoWriterScreen(
     val isIazMakalahSelected = docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
     val isAbdiSelected = docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
     val isIchesSelected = docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(journalTemplateId)
+    val isLaporanPenelitianSelected = docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
     val effectiveCampus = when {
+        isLaporanPenelitianSelected -> defaultCampus.ifBlank { LaporanPenelitianHelper.DEFAULT_INSTITUTION }
         isIazMakalahSelected -> IazMakalahHelper.AFFILIATION_DEFAULT
         isAbdiSelected && defaultCampus.isBlank() -> AbdiUnisapJournalHelper.AFFILIATION_DEFAULT
         isIchesSelected && defaultCampus.isBlank() -> IchesJournalHelper.AFFILIATION_DEFAULT
@@ -215,8 +218,13 @@ fun ElicitAutoWriterScreen(
         selectedLabelColor = Color.White
     )
 
-    val quickPrompts = remember(defaultIazJournalMode, docType, isIazMakalahSelected) {
+    val quickPrompts = remember(defaultIazJournalMode, docType, isIazMakalahSelected, isLaporanPenelitianSelected) {
         when {
+            isLaporanPenelitianSelected -> listOf(
+                "Buatkan laporan penelitian berjudul Perlindungan Hukum Anak di Era Digital",
+                "Buatkan laporan penelitian berjudul Efektivitas Mediasi Perkara Ekonomi Syariah di Pengadilan Agama",
+                "Buatkan laporan penelitian berjudul Implementasi Pengelolaan Zakat Produktif Berbasis Pemberdayaan UMKM"
+            )
             defaultIazJournalMode || docType == DocumentType.JURNAL -> listOf(
                 "Buatkan artikel jurnal hukum ekonomi syariah tentang transaksi paylater di kalangan mahasiswa",
                 "Buatkan artikel jurnal fikih kontemporer tentang akad murabahah pada perbankan syariah",
@@ -349,7 +357,9 @@ fun ElicitAutoWriterScreen(
                                         if (t == DocumentType.JURNAL) {
                                             citationStyle = CitationStyle.APA7
                                             if (refCount < 10) refCount = 10
-                                            if (IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)) {
+                                            if (IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId) ||
+                                                LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+                                            ) {
                                                 journalTemplateId = BaitulHikmahJournalHelper.TEMPLATE_ID
                                             }
                                         } else {
@@ -369,11 +379,61 @@ fun ElicitAutoWriterScreen(
                                 )
                             }
                             FilterChip(
+                                selected = isLaporanPenelitianSelected,
+                                onClick = {
+                                    docType = DocumentType.SKRIPSI
+                                    journalTemplateId = LaporanPenelitianHelper.TEMPLATE_ID
+                                    citationStyle = CitationStyle.APA7
+                                    includeKataPengantar = true
+                                    if (refCount < 10) refCount = 10
+                                },
+                                colors = chipColors,
+                                label = { Text("Laporan Penelitian", maxLines = 1) },
+                                modifier = Modifier.testTag("elicit_template_laporan_penelitian")
+                            )
+                            FilterChip(
                                 selected = reviewFirst,
                                 onClick = { reviewFirst = !reviewFirst },
                                 colors = chipColors,
                                 label = { Text("Pilih Sumber Dulu", maxLines = 1) }
                             )
+                        }
+                        if (isLaporanPenelitianSelected) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = Color.White.copy(alpha = 0.96f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                    if (logoBmp != null) {
+                                        Image(
+                                            bitmap = logoBmp,
+                                            contentDescription = "Logo STIS Abu Zairi Bondowoso",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Template Laporan Penelitian (STIS / LP2M)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0B6B2E)
+                                        )
+                                        Text(
+                                            text = "Cover Tim Peneliti, Halaman Pengesahan LP2M, Kata Pengantar, Daftar Isi (Romawi & Arab), Abstrak & Abstract, BAB I–VI (Tabel 1.1 & Bagan Kerangka Berfikir), APA 7 & Lampiran 1.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.Black
+                                        )
+                                    }
+                                }
+                            }
                         }
                         if (docType == DocumentType.MAKALAH) {
                             Spacer(Modifier.height(6.dp))
@@ -601,7 +661,7 @@ fun ElicitAutoWriterScreen(
                                     label = { Text("$cnt sumber", maxLines = 1) }
                                 )
                             }
-                            if (docType != DocumentType.JURNAL) {
+                            if (docType != DocumentType.JURNAL && !isLaporanPenelitianSelected) {
                                 CitationStyle.entries.forEach { style ->
                                     FilterChip(
                                         selected = citationStyle == style,
@@ -766,9 +826,13 @@ fun ElicitAutoWriterScreen(
                         }
                         val isIazMakalahReport = msg.reportDocType == DocumentType.MAKALAH &&
                             IazMakalahHelper.isIazMakalahTemplateId(state.journalTemplateId)
-                        if ((msg.reportDocType == DocumentType.JURNAL || isIazMakalahReport) && state.createdDocId.isNotBlank()) {
+                        val isLaporanReport = msg.reportDocType == DocumentType.SKRIPSI &&
+                            LaporanPenelitianHelper.isLaporanTemplateId(state.journalTemplateId)
+                        if ((msg.reportDocType == DocumentType.JURNAL || isIazMakalahReport || isLaporanReport) && state.createdDocId.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
                             val readyLabel = when {
+                                isLaporanReport ->
+                                    "Template Laporan Penelitian (STIS / LP2M) siap diekspor:"
                                 isIazMakalahReport ->
                                     "Template Wajib Makalah Institut KH. Abu Zairi siap diekspor:"
                                 AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(state.journalTemplateId) ->

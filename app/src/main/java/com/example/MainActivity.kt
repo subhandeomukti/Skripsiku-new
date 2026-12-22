@@ -68,6 +68,7 @@ import com.example.data.firebase.AdminCloudRepository
 import com.example.data.firebase.PlatformRepository
 import com.example.data.firebase.SkripsiRepository
 import com.example.data.firebase.StorageManager
+import com.example.data.firebase.UserActivityLog
 import com.example.data.firebase.UserActivityRepository
 import com.example.data.firebase.attemptAutoSignIn
 import com.example.data.firebase.authStateFlow
@@ -75,8 +76,10 @@ import com.example.data.firebase.configureAppCheck
 import com.example.data.firebase.signOut
 import com.example.data.model.AcademicDocument
 import com.example.data.model.BaitulHikmahJournalHelper
+import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.LaporanPenelitianHelper
 import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.ReportStatus
 import com.example.data.model.TemplateReportItem
@@ -92,6 +95,7 @@ import com.example.data.update.AdminSettingsStore
 import com.example.data.update.AppUpdateManager
 import com.example.data.update.isAdminUser
 import com.example.ui.AdminScreen
+import com.example.ui.AdminUserDocumentsScreen
 import com.example.ui.AppUpdateDialog
 import com.example.ui.AuthScreen
 import com.example.ui.DashboardScreen
@@ -120,6 +124,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -338,6 +344,9 @@ private fun AuthenticatedSkripsiApp(
     }
     val platformRepo = remember(firestoreDbId) {
         PlatformRepository(FirebaseFirestore.getInstance(firestoreDbId))
+    }
+    val skripsiRepo = remember(firestoreDbId) {
+        SkripsiRepository(FirebaseFirestore.getInstance(firestoreDbId))
     }
     val storageManager = remember { StorageManager() }
     val aiAssistantRepo = remember { SkripsiAiAssistantRepository(AcademicSearchRepository()) }
@@ -650,6 +659,10 @@ private fun AuthenticatedSkripsiApp(
     var aiMode by remember { mutableStateOf(SkripsiAiMode.CHAT) }
     var studioSubTab by remember { mutableStateOf(StudioSubTab.PERPUSTAKAAN) }
     var showAdminScreen by remember { mutableStateOf(false) }
+    var adminInspectedUser by remember { mutableStateOf<UserActivityLog?>(null) }
+    var adminInspectedDocId by remember { mutableStateOf<String?>(null) }
+    var adminUserDocsError by remember { mutableStateOf<String?>(null) }
+    var adminSavingDoc by remember { mutableStateOf(false) }
     var showPrayerScreen by remember { mutableStateOf(false) }
     var showGuideScreen by remember { mutableStateOf(false) }
     var openElicitInIazMode by remember { mutableStateOf(false) }
@@ -659,7 +672,56 @@ private fun AuthenticatedSkripsiApp(
     var reportTargetTemplate by remember { mutableStateOf<LibraryTemplateItem?>(null) }
     LaunchedEffect(isAdmin) {
         viewModel.setUnlimitedWordQuota(isAdmin)
-        if (!isAdmin) showAdminScreen = false
+        if (!isAdmin) {
+            showAdminScreen = false
+            adminInspectedUser = null
+            adminInspectedDocId = null
+        }
+    }
+
+    val inspectedUid = if (showAdminScreen && isAdmin) adminInspectedUser?.userId.orEmpty() else ""
+    var isLoadingAdminDocs by remember(inspectedUid) { mutableStateOf(inspectedUid.isNotBlank()) }
+    val adminUserDocs by remember(skripsiRepo, inspectedUid) {
+        if (inspectedUid.isBlank()) {
+            flowOf(emptyList())
+        } else {
+            skripsiRepo.observeDocuments(inspectedUid)
+                .catch { err ->
+                    isLoadingAdminDocs = false
+                    adminUserDocsError = err.localizedMessage ?: "Gagal memuat naskah pengguna."
+                    emit(emptyList())
+                }
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    LaunchedEffect(inspectedUid, adminUserDocs) {
+        if (inspectedUid.isNotBlank()) {
+            isLoadingAdminDocs = false
+        }
+    }
+    val adminInspectedDoc = remember(adminUserDocs, adminInspectedDocId) {
+        val targetId = adminInspectedDocId
+        if (targetId.isNullOrBlank()) null else adminUserDocs.firstOrNull { it.id == targetId }
+    }
+    val activeInspectedDocId = adminInspectedDoc?.id.orEmpty()
+    var isLoadingAdminSections by remember(inspectedUid, activeInspectedDocId) {
+        mutableStateOf(inspectedUid.isNotBlank() && activeInspectedDocId.isNotBlank())
+    }
+    val adminInspectedSections by remember(skripsiRepo, inspectedUid, activeInspectedDocId) {
+        if (inspectedUid.isBlank() || activeInspectedDocId.isBlank()) {
+            flowOf(emptyList())
+        } else {
+            skripsiRepo.observeSections(inspectedUid, activeInspectedDocId)
+                .catch { err ->
+                    isLoadingAdminSections = false
+                    adminUserDocsError = err.localizedMessage ?: "Gagal memuat isi bab naskah."
+                    emit(emptyList())
+                }
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    LaunchedEffect(activeInspectedDocId, adminInspectedSections) {
+        if (activeInspectedDocId.isNotBlank()) {
+            isLoadingAdminSections = false
+        }
     }
 
     fun installDownloadedApk(path: String, launchSettingsIfNeeded: Boolean) {
@@ -827,7 +889,16 @@ private fun AuthenticatedSkripsiApp(
             reportTargetTemplate = null
         }
     } else if (showAdminScreen) {
-        BackHandler { showAdminScreen = false }
+        BackHandler {
+            when {
+                adminInspectedDocId != null -> adminInspectedDocId = null
+                adminInspectedUser != null -> {
+                    adminInspectedUser = null
+                    adminUserDocsError = null
+                }
+                else -> showAdminScreen = false
+            }
+        }
     } else if (showPrayerScreen) {
         BackHandler { showPrayerScreen = false }
     } else if (showGuideScreen) {
@@ -933,6 +1004,87 @@ private fun AuthenticatedSkripsiApp(
                                     editingSetupDoc = null
                                 }
                             )
+                        } else if (showAdminScreen && isAdmin && adminInspectedUser != null) {
+                            val targetUser = adminInspectedUser!!
+                            AdminUserDocumentsScreen(
+                                userLog = targetUser,
+                                documents = adminUserDocs,
+                                isLoading = isLoadingAdminDocs,
+                                inspectedDoc = adminInspectedDoc,
+                                inspectedSections = adminInspectedSections,
+                                isLoadingSections = isLoadingAdminSections,
+                                isSaving = adminSavingDoc,
+                                errorMessage = adminUserDocsError,
+                                onSelectDocForEdit = { doc ->
+                                    adminUserDocsError = null
+                                    adminInspectedDocId = doc.id
+                                },
+                                onCloseDocEditor = {
+                                    adminInspectedDocId = null
+                                    adminUserDocsError = null
+                                },
+                                onSaveDocMetadata = { uid, updatedDoc ->
+                                    coroutineScope.launch {
+                                        adminSavingDoc = true
+                                        adminUserDocsError = null
+                                        runCatching { skripsiRepo.updateDocumentMetadata(uid, updatedDoc) }
+                                            .onSuccess {
+                                                localSnackTrigger = "Judul & identitas naskah berhasil diperbarui."
+                                            }
+                                            .onFailure { err ->
+                                                val msg = err.localizedMessage ?: "Gagal memperbarui judul/metadata naskah."
+                                                adminUserDocsError = msg
+                                                localSnackTrigger = msg
+                                            }
+                                        adminSavingDoc = false
+                                    }
+                                },
+                                onSaveSection = { uid, dId, secId, secTitle, content, completed ->
+                                    coroutineScope.launch {
+                                        adminSavingDoc = true
+                                        adminUserDocsError = null
+                                        runCatching {
+                                            skripsiRepo.updateSectionFull(
+                                                uid = uid,
+                                                docId = dId,
+                                                sectionId = secId,
+                                                sectionTitle = secTitle,
+                                                content = content,
+                                                completed = completed
+                                            )
+                                        }.onSuccess {
+                                            localSnackTrigger = "Isi bab \"$secTitle\" disimpan."
+                                        }.onFailure { err ->
+                                            val msg = err.localizedMessage ?: "Gagal menyimpan perubahan bab."
+                                            adminUserDocsError = msg
+                                            localSnackTrigger = msg
+                                        }
+                                        adminSavingDoc = false
+                                    }
+                                },
+                                onDeleteDocument = { uid, dId ->
+                                    coroutineScope.launch {
+                                        adminSavingDoc = true
+                                        adminUserDocsError = null
+                                        runCatching { skripsiRepo.deleteDocument(uid, dId) }
+                                            .onSuccess {
+                                                if (adminInspectedDocId == dId) adminInspectedDocId = null
+                                                localSnackTrigger = "Naskah pengguna dihapus permanen."
+                                            }
+                                            .onFailure { err ->
+                                                val msg = err.localizedMessage ?: "Gagal menghapus naskah pengguna."
+                                                adminUserDocsError = msg
+                                                localSnackTrigger = msg
+                                            }
+                                        adminSavingDoc = false
+                                    }
+                                },
+                                onBack = {
+                                    adminInspectedDocId = null
+                                    adminInspectedUser = null
+                                    adminUserDocsError = null
+                                }
+                            )
                         } else if (showAdminScreen && isAdmin) {
                             AdminScreen(
                                 currentUserEmail = userEmail,
@@ -978,6 +1130,11 @@ private fun AuthenticatedSkripsiApp(
                                         }
                                         resettingQuotaUserId = null
                                     }
+                                },
+                                onOpenUserDocuments = { targetLog ->
+                                    adminUserDocsError = null
+                                    adminInspectedDocId = null
+                                    adminInspectedUser = targetLog
                                 },
                                 onDeleteUserLog = { targetUid ->
                                     coroutineScope.launch {
@@ -1063,9 +1220,13 @@ private fun AuthenticatedSkripsiApp(
                                         val docType = when (rep.parsedCategory) {
                                             com.example.data.model.TemplateCategory.JURNAL,
                                             com.example.data.model.TemplateCategory.ARTIKEL_ILMIAH -> DocumentType.JURNAL
-                                            com.example.data.model.TemplateCategory.SKRIPSI -> DocumentType.SKRIPSI
+                                            com.example.data.model.TemplateCategory.SKRIPSI,
+                                            com.example.data.model.TemplateCategory.LAPORAN_PENELITIAN -> DocumentType.SKRIPSI
                                             else -> DocumentType.MAKALAH
                                         }
+                                        val tplCampus = if (rep.parsedCategory == com.example.data.model.TemplateCategory.LAPORAN_PENELITIAN) {
+                                            LaporanPenelitianHelper.TEMPLATE_ID
+                                        } else "SN-Dikti"
                                         val newTpl = LibraryTemplateItem(
                                             name = rep.templateName.ifBlank { "Template Komunitas" },
                                             category = rep.category,
@@ -1073,7 +1234,7 @@ private fun AuthenticatedSkripsiApp(
                                             creatorOrSource = rep.submittedByName.ifBlank { rep.submittedByEmail.substringBefore("@").ifBlank { "Kontributor" } },
                                             institution = rep.institution.ifBlank { "Umum / Nasional" },
                                             docType = docType.name,
-                                            campusTemplate = "SN-Dikti",
+                                            campusTemplate = tplCampus,
                                             rulesSummary = rep.reasonOrDetail.take(800),
                                             fileUrl = rep.attachmentUrl,
                                             storagePath = rep.attachmentStoragePath,
@@ -1319,6 +1480,21 @@ private fun AuthenticatedSkripsiApp(
                                         aiMode = SkripsiAiMode.TEMPLATE_COPY
                                         currentTab = TAB_AI
                                     },
+                                    onOpenLaporanPenelitian = {
+                                        val profile = (profileState as? UiState.Success)?.data
+                                        editingSetupDoc = LaporanPenelitianHelper.enforceDefaults(
+                                            AcademicDocument(
+                                                docType = DocumentType.SKRIPSI.name,
+                                                authorName = profile?.displayName.orEmpty(),
+                                                authorEmail = userEmail,
+                                                nim = profile?.nim.orEmpty(),
+                                                studyProgram = profile?.studyProgram.orEmpty().ifBlank { LaporanPenelitianHelper.DEFAULT_PRODI },
+                                                campusName = profile?.university.orEmpty().ifBlank { LaporanPenelitianHelper.DEFAULT_INSTITUTION }
+                                            ),
+                                            fallbackEmail = userEmail
+                                        )
+                                        setupModeDocType = DocumentType.SKRIPSI
+                                    },
                                     wordUsage = wordUsage,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )
@@ -1524,6 +1700,20 @@ private fun AuthenticatedSkripsiApp(
                                         when {
                                             IazMakalahHelper.isIazMakalahTemplateId(tpl.campusTemplate) -> {
                                                 showIazMakalahScreen = true
+                                            }
+                                            LaporanPenelitianHelper.isLaporanTemplateId(tpl.campusTemplate) -> {
+                                                val profile = (profileState as? UiState.Success)?.data
+                                                editingSetupDoc = LaporanPenelitianHelper.enforceDefaults(
+                                                    tpl.toPrefilledDocument().copy(
+                                                        authorName = profile?.displayName.orEmpty(),
+                                                        authorEmail = userEmail,
+                                                        nim = profile?.nim.orEmpty(),
+                                                        studyProgram = profile?.studyProgram.orEmpty().ifBlank { LaporanPenelitianHelper.DEFAULT_PRODI },
+                                                        campusName = profile?.university.orEmpty().ifBlank { LaporanPenelitianHelper.DEFAULT_INSTITUTION }
+                                                    ),
+                                                    fallbackEmail = userEmail
+                                                )
+                                                setupModeDocType = DocumentType.SKRIPSI
                                             }
                                             tpl.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID -> {
                                                 openElicitInIazMode = true

@@ -490,9 +490,13 @@ class SkripsiViewModel(
                     latest = it
                     _draftAiState.value = AiTaskState.Streaming("Menulis EYD V...", it)
                 }
-                val finalOutput = if (doc.parsedDocType == DocumentType.MAKALAH) {
-                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(section.sectionTitle, latest)
-                } else latest
+                val finalOutput = when {
+                    doc.parsedDocType == DocumentType.MAKALAH ->
+                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(section.sectionTitle, latest)
+                    com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc) ->
+                        com.example.data.model.LaporanPenelitianHelper.stripLeadingDuplicateTitle(section.sectionTitle, latest)
+                    else -> latest
+                }
                 if (finalOutput.isNotBlank()) {
                     recordAiWords(finalOutput)
                     _draftAiState.value = AiTaskState.Success(finalOutput)
@@ -533,8 +537,10 @@ class SkripsiViewModel(
                         idx++
                         continue
                     }
-                    if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc) &&
-                        com.example.data.model.IazMakalahHelper.isLampiranSection(sec)
+                    if ((com.example.data.model.IazMakalahHelper.isIazMakalah(doc) &&
+                            com.example.data.model.IazMakalahHelper.isLampiranSection(sec)) ||
+                        (com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc) &&
+                            com.example.data.model.LaporanPenelitianHelper.isLampiranSection(sec))
                     ) {
                         idx++
                         continue
@@ -563,9 +569,13 @@ class SkripsiViewModel(
                         latest = it
                         _draftAiState.value = AiTaskState.Streaming(sec.sectionTitle, it)
                     }
-                    val finalOutput = if (doc.parsedDocType == DocumentType.MAKALAH) {
-                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, latest)
-                    } else latest
+                    val finalOutput = when {
+                        doc.parsedDocType == DocumentType.MAKALAH ->
+                            com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, latest)
+                        com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc) ->
+                            com.example.data.model.LaporanPenelitianHelper.stripLeadingDuplicateTitle(sec.sectionTitle, latest)
+                        else -> latest
+                    }
                     if (finalOutput.isNotBlank()) {
                         recordAiWords(finalOutput)
                         repository.saveSection(currentUserId, doc.id, sec.id, finalOutput, true)
@@ -727,7 +737,9 @@ class SkripsiViewModel(
             lower.startsWith("susunkan") ||
             lower.contains("judul baru") ||
             lower.contains("makalah baru") ||
-            lower.contains("jurnal baru")
+            lower.contains("jurnal baru") ||
+            lower.contains("laporan baru") ||
+            lower.contains("laporan penelitian")
 
         if (!looksLikeNewPaper && current.createdDocId.isNotBlank() && current.savedReferences.isNotEmpty()) {
             refineElicitReport(trimmed)
@@ -735,18 +747,29 @@ class SkripsiViewModel(
         }
 
         val rawParsed = parseElicitPrompt(trimmed, fallbackDocType)
-        val parsed = if (metadataDoc != null && com.example.data.model.IazMakalahHelper.isIazMakalah(metadataDoc)) {
-            rawParsed.copy(
+        val isLaporanMeta = metadataDoc != null && com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(metadataDoc)
+        val effectiveTemplateId = if (rawParsed.detectedDocType == DocumentType.SKRIPSI &&
+            !com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+        ) {
+            com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID
+        } else {
+            journalTemplateId
+        }
+        val parsed = when {
+            isLaporanMeta -> rawParsed.copy(
+                cleanTitle = metadataDoc!!.title.trim().ifBlank { rawParsed.cleanTitle },
+                detectedDocType = DocumentType.SKRIPSI
+            )
+            metadataDoc != null && com.example.data.model.IazMakalahHelper.isIazMakalah(metadataDoc) -> rawParsed.copy(
                 cleanTitle = metadataDoc.title.trim().ifBlank { rawParsed.cleanTitle },
                 detectedDocType = DocumentType.MAKALAH
             )
-        } else {
-            rawParsed
+            else -> rawParsed
         }
         elicitPendingCampus = campusName
         elicitPendingStyle = citationStyle
         elicitPendingDocType = parsed.detectedDocType
-        elicitPendingJournalTemplate = journalTemplateId
+        elicitPendingJournalTemplate = effectiveTemplateId
         elicitPendingMetadataDoc = metadataDoc
         elicitPendingIncludeKataPengantar = metadataDoc?.includeKataPengantar ?: includeKataPengantar
         elicitPendingCitationMode = metadataDoc?.parsedCitationMode ?: citationMode
@@ -782,14 +805,17 @@ class SkripsiViewModel(
 
             val initialBatches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
+            val isLaporanPenelitianRun = parsed.detectedDocType == DocumentType.SKRIPSI &&
+                com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(effectiveTemplateId)
             val isIazMakalahRun = parsed.detectedDocType == DocumentType.MAKALAH &&
-                com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
+                com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(effectiveTemplateId)
             val isAbdiRun = parsed.detectedDocType == DocumentType.JURNAL &&
-                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
+                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(effectiveTemplateId)
             val isIchesRun = parsed.detectedDocType == DocumentType.JURNAL &&
-                com.example.data.model.IchesJournalHelper.isIchesTemplateId(journalTemplateId)
-            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL || isIazMakalahRun) CitationStyle.APA7 else citationStyle
+                com.example.data.model.IchesJournalHelper.isIchesTemplateId(effectiveTemplateId)
+            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL || isIazMakalahRun || isLaporanPenelitianRun) CitationStyle.APA7 else citationStyle
             val docTypeLabel = when {
+                isLaporanPenelitianRun -> "Laporan Penelitian (STIS / LP2M)"
                 isIazMakalahRun -> "makalah wajib Institut KH. Abu Zairi"
                 parsed.detectedDocType == DocumentType.MAKALAH -> "makalah (tanpa Abstrak)"
                 isAbdiRun -> "artikel ABDI UNISAP (Pengabdian Masyarakat)"
@@ -797,6 +823,7 @@ class SkripsiViewModel(
                 else -> "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
             }
             val layoutNote = when {
+                isLaporanPenelitianRun -> "Template Laporan Penelitian STIS/LP2M · Cover Tim Peneliti, Pengesahan, BAB I–VI & APA 7"
                 isIazMakalahRun -> "Template Wajib Makalah IAZ · Cover, Kata Pengantar, Daftar Isi & BAB I-III"
                 isAbdiRun -> "Template ABDI UNISAP · Times New Roman 11 pt · Abstrak ID 150–200 kata · APA 7"
                 isIchesRun -> "Template ICHES · Cambria 12 pt · Abstract EN/ID 150–200 kata · Innote APA"
@@ -842,14 +869,14 @@ class SkripsiViewModel(
                 rawPrompt = trimmed,
                 cleanTitle = parsed.cleanTitle,
                 docType = parsed.detectedDocType,
-                journalTemplateId = journalTemplateId,
+                journalTemplateId = effectiveTemplateId,
                 citationStyle = effectiveCitationStyle,
                 keywordsUsed = keywords,
                 searchBatches = initialBatches,
                 totalSearches = initialBatches.size,
                 agentSteps = initialSteps,
                 messages = listOf(userMsg),
-                statusText = "Menyusun kueri akademik dwibahasa untuk \"${parsed.cleanTitle}\"..."
+                statusText = "Menyusun $docTypeLabel untuk \"${parsed.cleanTitle}\"..."
             )
 
             try {
@@ -923,7 +950,7 @@ class SkripsiViewModel(
                             minOf(item.citationCount / 5, 25)
                     }
                     .take(
-                        if (parsed.detectedDocType == DocumentType.JURNAL) {
+                        if (parsed.detectedDocType == DocumentType.JURNAL || isLaporanPenelitianRun) {
                             targetCount.coerceIn(com.example.data.model.BaitulHikmahJournalHelper.MIN_REFERENCES, 24)
                         } else {
                             targetCount.coerceIn(4, 15)
@@ -967,7 +994,7 @@ class SkripsiViewModel(
                     citationStyle = citationStyle,
                     campusName = campusName,
                     chosenResults = ranked,
-                    journalTemplateId = journalTemplateId
+                    journalTemplateId = effectiveTemplateId
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1039,6 +1066,8 @@ class SkripsiViewModel(
     ) {
         val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
         val isJournal = docType == DocumentType.JURNAL
+        val isLaporanPenelitian = docType == DocumentType.SKRIPSI &&
+            com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
         val isIazMakalah = docType == DocumentType.MAKALAH &&
             com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
         val isAbdi = isJournal && com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
@@ -1049,6 +1078,7 @@ class SkripsiViewModel(
             foundResults = chosenResults,
             selectedKeys = selectedKeys,
             statusText = when {
+                isLaporanPenelitian -> "Menyiapkan Template Laporan Penelitian (STIS / LP2M)..."
                 isIazMakalah -> "Menyiapkan Template Wajib Makalah Institut KH. Abu Zairi..."
                 isAbdi -> "Menyiapkan Template ABDI UNISAP (Pengabdian Masyarakat)..."
                 isIches -> "Menyiapkan Template ICHES (Cambria 12 pt, A/B/C/D)..."
@@ -1077,18 +1107,20 @@ class SkripsiViewModel(
             campusName = meta?.campusName?.takeIf { it.isNotBlank() }
                 ?: campusName.trim().ifBlank { profile?.university.orEmpty() },
             campusTemplate = when {
+                isLaporanPenelitian -> com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID
                 isIazMakalah -> com.example.data.model.IazMakalahHelper.TEMPLATE_ID
                 isJournal -> journalTemplateId
                 else -> "SN-Dikti"
             },
-            includeKataPengantar = meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar,
-            citationStyle = if (isIazMakalah || isJournal) CitationStyle.APA7.name else citationStyle.name,
+            includeKataPengantar = if (isLaporanPenelitian) true else (meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar),
+            citationStyle = if (isIazMakalah || isJournal || isLaporanPenelitian) CitationStyle.APA7.name else citationStyle.name,
             citationMode = (meta?.parsedCitationMode ?: elicitPendingCitationMode).name,
             marginTopCm = 4.0,
             marginLeftCm = 3.0,
             marginRightCm = 3.0,
             marginBottomCm = 3.0,
             targetWords = when {
+                isLaporanPenelitian -> com.example.data.model.LaporanPenelitianHelper.TARGET_WORDS_MIN
                 isIazMakalah -> com.example.data.model.IazMakalahHelper.TARGET_WORDS_MIN
                 isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.TARGET_WORDS_MIN
                 isIches -> com.example.data.model.IchesJournalHelper.TARGET_WORDS_MIN
@@ -1097,6 +1129,7 @@ class SkripsiViewModel(
             }
         )
         val newDoc = when {
+            isLaporanPenelitian -> com.example.data.model.LaporanPenelitianHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isIazMakalah -> com.example.data.model.IazMakalahHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isIches -> com.example.data.model.IchesJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
@@ -1190,8 +1223,9 @@ class SkripsiViewModel(
                 index++
                 continue
             }
-            // Lampiran pada template wajib IAZ bersifat opsional — jangan paksa AI mengisi data fiktif
-            if (isIazMakalah && com.example.data.model.IazMakalahHelper.isLampiranSection(sec)) {
+            if ((isIazMakalah && com.example.data.model.IazMakalahHelper.isLampiranSection(sec)) ||
+                (isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isLampiranSection(sec))
+            ) {
                 index++
                 continue
             }
@@ -1221,6 +1255,24 @@ class SkripsiViewModel(
                     (sec.sectionTitle.contains("kesimpulan", ignoreCase = true) || sec.sectionTitle.contains("simpulan", ignoreCase = true))
                 val secLower = sec.sectionTitle.lowercase()
                 val baseInstruction = when {
+                    isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isKataPengantarSection(sec) ->
+                        "Susun KATA PENGANTAR sesuai Template Laporan Penelitian (STIS Abu Zairi / LP2M) dengan Assalamu'alaikum Warahmatullahi Wabarakatuh, hamdan wa syukron lillah, minadz al dzulum ila an-nur, dan 3 pihak berjasa (Ketua, dosen/civitas, LP2M), tanpa sitasi."
+                    isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isAbstrakSection(sec) ->
+                        "Susun Abstrak (150-250 kata + Kata Kunci 4 frase) dan Abstract bahasa Inggris (150-250 words + Keywords 4 phrases), diawali baris '[Nama Belakang, Nama Depan], [Tahun], [Judul]', TANPA sitasi apa pun."
+                    isLaporanPenelitian && secLower.contains("kajian terdahulu") ->
+                        "Susun D. Kajian Terdahulu dengan kalimat pengantar singkat dan Tabel 1.1 Kajian Terdahulu dalam format Markdown baku (| No | Penulis, Tahun, Judul | Hasil Penelitian | Persamaan | Perbedaan |) dari ${savedRefs.size} referensi terverifikasi di atas, diakhiri 'Sumber: data diolah oleh peneliti, ${createdDoc.year.ifBlank { "2026" }}.'."
+                    isLaporanPenelitian && secLower.contains("kerangka berfikir") ->
+                        "Susun E. Kerangka Berfikir Penelitian berupa narasi alur pikir singkat dan diagram 'Gambar 1. Bagan Kerangka Berfikir Penelitian' diikuti '(Ilustrasi Konseptual: Tahap 1 -> Tahap 2 -> Tahap 3 -> Tahap 4)' dan 'Sumber: data diolah oleh peneliti, ${createdDoc.year.ifBlank { "2026" }}.'."
+                    isLaporanPenelitian && secLower.contains("rumusan masalah") ->
+                        "Susun 3 pertanyaan bernomor (1. Bagaimana ...?, 2. Bagaimana ...?, 3. Bagaimana ...?) selaras dengan Latar Belakang, TANPA sitasi."
+                    isLaporanPenelitian && secLower.contains("tujuan penelitian") ->
+                        "Susun 3 tujuan bernomor (1. Untuk mengetahui..., 2. Untuk memahami..., 3. Untuk menganalisis...) sejajar dengan Rumusan Masalah, TANPA sitasi."
+                    isLaporanPenelitian && secLower.contains("kesimpulan") ->
+                        "Susun A. Kesimpulan yang padat dan langsung menjawab seluruh Rumusan Masalah BAB I tanpa menambah pembahasan baru atau sitasi baru."
+                    isLaporanPenelitian && secLower.contains("saran") ->
+                        "Susun B. Saran yang konkret bagi pemerintah/instansi terkait, masyarakat, pembuat kebijakan, akademisi/peneliti selanjutnya, dan lembaga terkait tanpa referensi fiktif."
+                    isLaporanPenelitian ->
+                        "Susun subbab '${sec.sectionTitle}' sesuai Template Laporan Penelitian (STIS / LP2M), bahasa Indonesia baku EYD V, sitasi APA 7 hanya dari ${savedRefs.size} referensi terverifikasi di atas, tanpa mengulang judul subbab."
                     isAbdi && isJournalAbstract ->
                         "Susun 1 paragraf Abstrak Bahasa Indonesia 150-200 kata (maks 200 kata), TANPA sitasi/penomoran/tabel/gambar, memuat tujuan pengabdian, metode pelaksanaan, hasil/temuan utama, dan kesimpulan/dampak. Sertakan 3-5 Kata Kunci dipisahkan titik koma."
                     isAbdi && isJournalIntro ->
@@ -1322,9 +1374,13 @@ class SkripsiViewModel(
                         evidenceMatrix = matrixRows
                     ).collect { chunk ->
                         latest = chunk
-                        val sanitizedChunk = if (docType == DocumentType.MAKALAH) {
-                            com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, chunk)
-                        } else chunk
+                        val sanitizedChunk = when {
+                            docType == DocumentType.MAKALAH ->
+                                com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, chunk)
+                            isLaporanPenelitian ->
+                                com.example.data.model.LaporanPenelitianHelper.stripLeadingDuplicateTitle(sec.sectionTitle, chunk)
+                            else -> chunk
+                        }
                         docSections[index] = sec.copy(content = sanitizedChunk)
                         _elicitState.value = _elicitState.value.copy(
                             reportSections = docSections.toList(),
@@ -1338,9 +1394,13 @@ class SkripsiViewModel(
                 }
 
                 val finalCandidate = latest.ifBlank { sec.content }
-                val finalOutput = if (docType == DocumentType.MAKALAH) {
-                    com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, finalCandidate)
-                } else finalCandidate
+                val finalOutput = when {
+                    docType == DocumentType.MAKALAH ->
+                        com.example.data.model.IazMakalahHelper.sanitizeSectionForPedoman(sec.sectionTitle, finalCandidate)
+                    isLaporanPenelitian ->
+                        com.example.data.model.LaporanPenelitianHelper.stripLeadingDuplicateTitle(sec.sectionTitle, finalCandidate)
+                    else -> finalCandidate
+                }
 
                 if (finalOutput.isNotBlank()) {
                     recordAiWords(finalOutput)

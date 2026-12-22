@@ -66,8 +66,8 @@ service cloud.firestore {
         data.totalWordsWritten is int && data.totalWordsWritten >= 0 && data.totalWordsWritten <= 10000000;
     }
 
-    function isValidAcademicDocument(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
+    function isValidAcademicDocument(data, userId) {
+      return data.userId is string && data.userId == userId &&
         data.docType in ['MAKALAH', 'JURNAL', 'SKRIPSI'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
         data.subtitle is string && data.subtitle.size() <= 300 &&
@@ -103,8 +103,8 @@ service cloud.firestore {
         (!('includeKataPengantar' in data) || data.includeKataPengantar is bool);
     }
 
-    function isValidDocumentSection(data, docId) {
-      return data.userId is string && data.userId == request.auth.uid &&
+    function isValidDocumentSection(data, userId, docId) {
+      return data.userId is string && data.userId == userId &&
         data.docId is string && data.docId == docId &&
         data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 100 &&
         data.chapterGroup is string && data.chapterGroup.size() >= 1 && data.chapterGroup.size() <= 100 &&
@@ -185,9 +185,9 @@ service cloud.firestore {
           ]) &&
           isValidTimestamp(incoming().createdAt) &&
           isValidTimestamp(incoming().updatedAt) &&
-          isValidAcademicDocument(incoming());
+          isValidAcademicDocument(incoming(), userId);
 
-        allow update: if isValidId(docId) && isValidAcademicDocument(incoming()) && (
+        allow update: if isValidId(docId) && isValidAcademicDocument(incoming(), userId) && (
           (isOwner(userId) &&
             incoming().userId == existing().userId &&
             incoming().docType == existing().docType &&
@@ -218,15 +218,15 @@ service cloud.firestore {
           allow get: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isCloudAdmin());
           allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
 
-          allow create: if isOwner(userId) && isValidId(docId) && isValidId(sectionId) &&
+          allow create: if (isOwner(userId) || isCloudAdmin()) && isValidId(docId) && isValidId(sectionId) &&
             incoming().keys().hasAll(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
             incoming().keys().hasOnly(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
             isValidTimestamp(incoming().createdAt) &&
             isValidTimestamp(incoming().updatedAt) &&
-            isValidDocumentSection(incoming(), docId) &&
+            isValidDocumentSection(incoming(), userId, docId) &&
             existsAfter(/databases/$(database)/documents/users/$(userId)/documents/$(docId));
 
-          allow update: if isValidId(docId) && isValidId(sectionId) && isValidDocumentSection(incoming(), docId) && (
+          allow update: if isValidId(docId) && isValidId(sectionId) && isValidDocumentSection(incoming(), userId, docId) && (
             (isOwner(userId) &&
               incoming().userId == existing().userId &&
               incoming().docId == existing().docId &&
@@ -244,8 +244,8 @@ service cloud.firestore {
         }
 
         match /references/{refId} {
-          allow get: if isOwner(userId) && isValidId(docId) && isValidId(refId);
-          allow list: if isOwner(userId) && isValidId(docId);
+          allow get: if isValidId(docId) && isValidId(refId) && (isOwner(userId) || isCloudAdmin());
+          allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
 
           allow create: if isOwner(userId) && isValidId(docId) && isValidId(refId) &&
             incoming().keys().hasAll([
@@ -274,12 +274,12 @@ service cloud.firestore {
               'pages', 'doi', 'doiVerified', 'sourceDb', 'directQuote', 'quotePageNote', 'updatedAt'
             ]);
 
-          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(refId);
+          allow delete: if isValidId(docId) && isValidId(refId) && (isOwner(userId) || isCloudAdmin());
         }
 
         match /diagrams/{diagramId} {
-          allow get: if isOwner(userId) && isValidId(docId) && isValidId(diagramId);
-          allow list: if isOwner(userId) && isValidId(docId);
+          allow get: if isValidId(docId) && isValidId(diagramId) && (isOwner(userId) || isCloudAdmin());
+          allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
 
           allow create: if isOwner(userId) && isValidId(docId) && isValidId(diagramId) &&
             incoming().keys().hasAll(['userId', 'docId', 'title', 'diagramType', 'svgContent', 'nodesCount', 'createdAt', 'updatedAt']) &&
@@ -297,7 +297,7 @@ service cloud.firestore {
             isValidTimestamp(incoming().updatedAt) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'diagramType', 'svgContent', 'nodesCount', 'updatedAt']);
 
-          allow delete: if isOwner(userId) && isValidId(docId) && isValidId(diagramId);
+          allow delete: if isValidId(docId) && isValidId(diagramId) && (isOwner(userId) || isCloudAdmin());
         }
       }
     }
@@ -327,7 +327,7 @@ service cloud.firestore {
 
     function isValidLibraryTemplate(data) {
       return data.name is string && data.name.size() >= 2 && data.name.size() <= 180 &&
-        data.category in ['MAKALAH', 'JURNAL', 'SKRIPSI', 'PROPOSAL_PENELITIAN', 'ARTIKEL_ILMIAH', 'LAINNYA'] &&
+        data.category in ['MAKALAH', 'JURNAL', 'SKRIPSI', 'LAPORAN_PENELITIAN', 'PROPOSAL_PENELITIAN', 'ARTIKEL_ILMIAH', 'LAINNYA'] &&
         data.description is string && data.description.size() <= 2000 &&
         data.creatorOrSource is string && data.creatorOrSource.size() <= 150 &&
         data.institution is string && data.institution.size() <= 150 &&
@@ -362,7 +362,7 @@ service cloud.firestore {
         data.targetTemplateName is string && data.targetTemplateName.size() <= 180 &&
         data.templateName is string && data.templateName.size() <= 180 &&
         data.institution is string && data.institution.size() <= 150 &&
-        data.category in ['MAKALAH', 'JURNAL', 'SKRIPSI', 'PROPOSAL_PENELITIAN', 'ARTIKEL_ILMIAH', 'LAINNYA'] &&
+        data.category in ['MAKALAH', 'JURNAL', 'SKRIPSI', 'LAPORAN_PENELITIAN', 'PROPOSAL_PENELITIAN', 'ARTIKEL_ILMIAH', 'LAINNYA'] &&
         data.description is string && data.description.size() <= 3000 &&
         data.reasonOrDetail is string && data.reasonOrDetail.size() <= 3000 &&
         data.problemType in ['FORMAT_TIDAK_SESUAI', 'FILE_RUSAK', 'TIDAK_DAPAT_DIGUNAKAN', 'INFORMASI_SALAH', 'TIDAK_BERLAKU', 'LAINNYA'] &&

@@ -92,6 +92,7 @@ import com.example.data.model.FigureEntry
 import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
 import com.example.data.model.IchesJournalHelper
+import com.example.data.model.LaporanPenelitianHelper
 import com.example.data.model.MakalahQualityReport
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
@@ -196,7 +197,10 @@ fun ElicitReportViewer(
                                             appendLine()
                                         }
                                     appendLine("Daftar Pustaka")
-                                    val filterCitedOnly = docType == DocumentType.JURNAL || docType == DocumentType.MAKALAH
+                                    val isLaporan = docType == DocumentType.SKRIPSI &&
+                                        LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+                                    val filterCitedOnly = docType == DocumentType.JURNAL ||
+                                        docType == DocumentType.MAKALAH || isLaporan
                                     val copyRefs = if (filterCitedOnly) {
                                         BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
                                     } else references
@@ -302,8 +306,12 @@ fun ElicitReportViewer(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
+            val isLaporanPenelitian = remember(docType, journalTemplateId) {
+                docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+            }
             val displayRefs = remember(docType, journalTemplateId, sections, references) {
-                val filterCitedOnly = docType == DocumentType.JURNAL || docType == DocumentType.MAKALAH
+                val filterCitedOnly = docType == DocumentType.JURNAL ||
+                    docType == DocumentType.MAKALAH || isLaporanPenelitian
                 if (filterCitedOnly) {
                     BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
                 } else references
@@ -328,7 +336,11 @@ fun ElicitReportViewer(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ReportMetaChip(
-                                if (docType == DocumentType.MAKALAH) "Makalah (Tanpa Abstrak)" else docType.shortLabel
+                                when {
+                                    isLaporanPenelitian -> "Laporan Penelitian"
+                                    docType == DocumentType.MAKALAH -> "Makalah (Tanpa Abstrak)"
+                                    else -> docType.shortLabel
+                                }
                             )
                             ReportMetaChip("EYD V")
                             ReportMetaChip("${references.size} Sumber Asli")

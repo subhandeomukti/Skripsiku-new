@@ -13,6 +13,7 @@ enum class TemplateCategory(val label: String, val shortLabel: String) {
     MAKALAH("Template Makalah", "Makalah"),
     JURNAL("Template Jurnal", "Jurnal"),
     SKRIPSI("Template Skripsi", "Skripsi"),
+    LAPORAN_PENELITIAN("Template Laporan Penelitian", "Laporan"),
     PROPOSAL_PENELITIAN("Template Proposal Penelitian", "Proposal"),
     ARTIKEL_ILMIAH("Template Artikel Ilmiah", "Artikel"),
     LAINNYA("Template Lainnya", "Lainnya")
@@ -95,6 +96,33 @@ data class LibraryTemplateItem(
 
 object BuiltinTemplateCatalog {
     val all: List<LibraryTemplateItem> = listOf(
+        LibraryTemplateItem(
+            id = "builtin_laporan_penelitian",
+            name = LaporanPenelitianHelper.DISPLAY_NAME,
+            category = TemplateCategory.LAPORAN_PENELITIAN.name,
+            description = "Template resmi Laporan Penelitian 7 bagian (STIS Abu Zairi / LP2M): Cover Tim Peneliti, Halaman Pengesahan, Kata Pengantar, Daftar Isi Romawi/Arab, Abstrak & Abstract, BAB I (termasuk Tabel 1.1 Kajian Terdahulu), BAB II (dengan Kerangka Berfikir), BAB III–VI, Daftar Pustaka APA 7, dan Lampiran Dokumentasi.",
+            creatorOrSource = "LP2M STIS Abu Zairi Bondowoso",
+            institution = LaporanPenelitianHelper.DEFAULT_INSTITUTION,
+            updatedLabel = "Desember 2026",
+            popularityScore = 955L,
+            docType = DocumentType.SKRIPSI.name,
+            campusTemplate = LaporanPenelitianHelper.TEMPLATE_ID,
+            marginTopCm = LaporanPenelitianHelper.MARGIN_TOP_CM,
+            marginLeftCm = LaporanPenelitianHelper.MARGIN_LEFT_CM,
+            marginRightCm = LaporanPenelitianHelper.MARGIN_RIGHT_CM,
+            marginBottomCm = LaporanPenelitianHelper.MARGIN_BOTTOM_CM,
+            fontName = LaporanPenelitianHelper.DEFAULT_FONT,
+            fontSizePt = LaporanPenelitianHelper.DEFAULT_FONT_SIZE_PT,
+            lineSpacing = LaporanPenelitianHelper.DEFAULT_LINE_SPACING,
+            citationStyle = CitationStyle.APA7.name,
+            citationMode = CitationMode.IN_TEXT.name,
+            journalColumns = 1L,
+            sectionsSummary = "Cover Tim Peneliti · Halaman Pengesahan · Kata Pengantar · Daftar Isi · Abstrak & Abstract · BAB I–VI (Pendahuluan, Kajian Pustaka, Metodologi, Hasil & Pembahasan, Pembahasan, Penutup) · Daftar Pustaka · Lampiran",
+            rulesSummary = "Times New Roman 12 pt, spasi 1.5, margin 4-3-3-3 cm, tabel Tim Peneliti & Pengesahan otomatis, Tabel 1.1 Kajian Terdahulu, Bagan Kerangka Berfikir, sitasi APA 7.",
+            previewLines = "LAPORAN PENELITIAN\n\"[TULIS JUDUL PENELITIAN ANDA DI SINI]\"\nTabel Tim Peneliti (Ketua & Anggota)\n\nHALAMAN PENGESAHAN & KATA PENGANTAR\nDAFTAR ISI (i–viii & 1–...)\nABSTRAK / ABSTRACT\nBAB I PENDAHULUAN (A–D + Tabel 1.1)\nBAB II KAJIAN PUSTAKA (A–E + Kerangka Berfikir)\nBAB III METODOLOGI PENELITIAN (A–G)\nBAB IV HASIL DAN PEMBAHASAN\nBAB V PEMBAHASAN (A–F)\nBAB VI PENUTUP (A. Kesimpulan, B. Saran)\nDAFTAR PUSTAKA & LAMPIRAN 1",
+            isBuiltin = true,
+            isPublished = true
+        ),
         LibraryTemplateItem(
             id = "builtin_iaz_makalah",
             name = IazMakalahHelper.DISPLAY_NAME,
