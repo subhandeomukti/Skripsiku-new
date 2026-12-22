@@ -312,8 +312,8 @@ service cloud.firestore {
     match /app_admins/{adminEmail} {
       allow get: if isSignedIn() &&
         request.auth.token.email_verified == true &&
-        (adminEmail == callerEmail() || isFounder());
-      allow list: if isFounder();
+        (adminEmail == callerEmail() || isCloudAdmin());
+      allow list: if isCloudAdmin();
 
       allow create: if isFounder() &&
         incoming().keys().hasAll(['email', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt']) &&

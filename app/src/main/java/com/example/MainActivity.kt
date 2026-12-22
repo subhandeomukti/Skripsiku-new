@@ -531,8 +531,8 @@ private fun AuthenticatedSkripsiApp(
         inMaintenance && !isPrimaryOwnerAdmin
     }
     val maintenanceMessage = cloudMaintenanceConfig?.maintenanceMessage.orEmpty()
-    val cloudAdminRecords by remember(adminCloudRepo, isPrimaryOwnerAdmin) {
-        adminCloudRepo.observeCloudAdmins(enabled = isPrimaryOwnerAdmin)
+    val cloudAdminRecords by remember(adminCloudRepo, isAdmin) {
+        adminCloudRepo.observeCloudAdmins(enabled = isAdmin)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val cloudAdminEmails = remember(cloudAdminRecords) {
         cloudAdminRecords.map { it.email }.toSet()

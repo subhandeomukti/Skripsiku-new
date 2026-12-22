@@ -542,7 +542,6 @@ fun AdminScreen(
         }
 
         if (!isFounder || selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM) {
-        if (isFounder) {
         item {
             GlassDarkCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -550,7 +549,11 @@ fun AdminScreen(
                     Text("Akses Admin", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                 }
                 Text(
-                    text = "Email Gmail admin yang ditambahkan di sini otomatis tersimpan ke Cloud Firestore dan hanya mendapat akses Manajemen Role Dosen & Moderasi Report/Usulan.",
+                    text = if (isFounder) {
+                        "Email Gmail admin yang ditambahkan di sini otomatis tersimpan ke Cloud Firestore dan hanya mendapat akses Manajemen Role Dosen & Moderasi Report/Usulan."
+                    } else {
+                        "Daftar Founder & Admin yang terdaftar (hanya lihat). Penambahan atau penghapusan Admin hanya dapat dilakukan oleh Founder."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMutedOnDark,
                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
@@ -563,7 +566,7 @@ fun AdminScreen(
                     val isBuiltIn = email == AdminDefaults.PRIMARY_ADMIN_EMAIL
                     val isFromCloud = email in cloudAdminEmails
                     val isFromRemote = email in remoteAdmins
-                    val canRemove = !isBuiltIn && (isFromCloud || email in adminSettings.extraAdminEmails)
+                    val canRemove = isFounder && !isBuiltIn && (isFromCloud || email in adminSettings.extraAdminEmails)
                     Surface(
                         color = SurfaceSubtle,
                         shape = RoundedCornerShape(12.dp),
@@ -613,50 +616,51 @@ fun AdminScreen(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = newAdminDraft,
-                    onValueChange = {
-                        newAdminDraft = it
-                        adminInputError = null
-                    },
-                    label = { Text("Email admin baru") },
-                    singleLine = true,
-                    colors = darkFieldColors,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
-                )
-                if (!adminInputError.isNullOrBlank()) {
-                    Text(adminInputError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = CoralAlert, modifier = Modifier.padding(top = 4.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        val clean = newAdminDraft.trim().lowercase()
-                        if (!Patterns.EMAIL_ADDRESS.matcher(clean).matches()) {
-                            adminInputError = "Format email admin tidak valid."
+                if (isFounder) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = newAdminDraft,
+                        onValueChange = {
+                            newAdminDraft = it
+                            adminInputError = null
+                        },
+                        label = { Text("Email admin baru") },
+                        singleLine = true,
+                        colors = darkFieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
+                    )
+                    if (!adminInputError.isNullOrBlank()) {
+                        Text(adminInputError.orEmpty(), style = MaterialTheme.typography.bodySmall, color = CoralAlert, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            val clean = newAdminDraft.trim().lowercase()
+                            if (!Patterns.EMAIL_ADDRESS.matcher(clean).matches()) {
+                                adminInputError = "Format email admin tidak valid."
+                            } else {
+                                onAddAdminEmail(clean)
+                                newAdminDraft = ""
+                            }
+                        },
+                        enabled = !isUpdatingCloudAdmin,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_admin_email_button")
+                    ) {
+                        if (isUpdatingCloudAdmin) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Menyinkronkan ke Cloud…", fontWeight = FontWeight.Bold)
                         } else {
-                            onAddAdminEmail(clean)
-                            newAdminDraft = ""
+                            Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Tambah Email Admin", fontWeight = FontWeight.Bold)
                         }
-                    },
-                    enabled = !isUpdatingCloudAdmin,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_admin_email_button")
-                ) {
-                    if (isUpdatingCloudAdmin) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Menyinkronkan ke Cloud…", fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Tambah Email Admin", fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        }
         }
 
         item {
