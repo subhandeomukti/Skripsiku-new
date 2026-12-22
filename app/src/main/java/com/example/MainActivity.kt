@@ -531,8 +531,8 @@ private fun AuthenticatedSkripsiApp(
         inMaintenance && !isPrimaryOwnerAdmin
     }
     val maintenanceMessage = cloudMaintenanceConfig?.maintenanceMessage.orEmpty()
-    val cloudAdminRecords by remember(adminCloudRepo, isAdmin) {
-        adminCloudRepo.observeCloudAdmins(enabled = isAdmin)
+    val cloudAdminRecords by remember(adminCloudRepo, isPrimaryOwnerAdmin) {
+        adminCloudRepo.observeCloudAdmins(enabled = isPrimaryOwnerAdmin)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val cloudAdminEmails = remember(cloudAdminRecords) {
         cloudAdminRecords.map { it.email }.toSet()
@@ -540,8 +540,8 @@ private fun AuthenticatedSkripsiApp(
     val allTemplateReports by remember(platformRepo, isAdmin) {
         platformRepo.observeAllReports(enabled = isAdmin)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val allUserActivityLogs by remember(userActivityRepo, isAdmin) {
-        userActivityRepo.observeAllUserLogs(enabled = isAdmin)
+    val allUserActivityLogs by remember(userActivityRepo, isPrimaryOwnerAdmin) {
+        userActivityRepo.observeAllUserLogs(enabled = isPrimaryOwnerAdmin)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     // RBAC Dosen Terverifikasi (Founder & Admin tetap bisa memanggil alur dosen/admin)
@@ -810,16 +810,18 @@ private fun AuthenticatedSkripsiApp(
             editingTeachingDeck = null
         }
     }
-    LaunchedEffect(isAdmin) {
+    LaunchedEffect(isAdmin, isPrimaryOwnerAdmin) {
         viewModel.setUnlimitedWordQuota(isAdmin)
         if (!isAdmin) {
             showAdminScreen = false
+        }
+        if (!isPrimaryOwnerAdmin) {
             adminInspectedUser = null
             adminInspectedDocId = null
         }
     }
 
-    val inspectedUid = if (showAdminScreen && isAdmin) adminInspectedUser?.userId.orEmpty() else ""
+    val inspectedUid = if (showAdminScreen && isPrimaryOwnerAdmin) adminInspectedUser?.userId.orEmpty() else ""
     var isLoadingAdminDocs by remember(inspectedUid) { mutableStateOf(inspectedUid.isNotBlank()) }
     val adminUserDocs by remember(skripsiRepo, inspectedUid) {
         if (inspectedUid.isBlank()) {
@@ -1175,7 +1177,7 @@ private fun AuthenticatedSkripsiApp(
                                     editingSetupDoc = null
                                 }
                             )
-                        } else if (showAdminScreen && isAdmin && adminInspectedUser != null) {
+                        } else if (showAdminScreen && isPrimaryOwnerAdmin && adminInspectedUser != null) {
                             val targetUser = adminInspectedUser!!
                             AdminUserDocumentsScreen(
                                 userLog = targetUser,
@@ -1260,6 +1262,7 @@ private fun AuthenticatedSkripsiApp(
                             AdminScreen(
                                 currentUserEmail = userEmail,
                                 currentUserId = currentUserId,
+                                isFounder = isPrimaryOwnerAdmin,
                                 authProviderLabel = authProviderLabel,
                                 firestoreDatabaseId = firestoreDbId,
                                 storageBucketLabel = storageBucketLabel,
@@ -1273,6 +1276,7 @@ private fun AuthenticatedSkripsiApp(
                                 isMaintenanceActive = cloudMaintenanceConfig?.isMaintenance == true,
                                 initialMaintenanceMessage = cloudMaintenanceConfig?.maintenanceMessage.orEmpty(),
                                 onSaveMaintenanceMode = { active, msg ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         adminCloudRepo.setMaintenanceMode(
                                             isMaintenance = active,
@@ -1288,6 +1292,7 @@ private fun AuthenticatedSkripsiApp(
                                 },
                                 resettingQuotaUserId = resettingQuotaUserId,
                                 onResetUserQuota = { targetLog ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         resettingQuotaUserId = targetLog.userId
                                         userActivityRepo.resetUserAiQuota(
@@ -1303,11 +1308,13 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 },
                                 onOpenUserDocuments = { targetLog ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     adminUserDocsError = null
                                     adminInspectedDocId = null
                                     adminInspectedUser = targetLog
                                 },
                                 onDeleteUserLog = { targetUid ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         userActivityRepo.deleteUserLog(targetUid)
                                             .onSuccess { localSnackTrigger = "Log aktivitas pengguna dihapus." }
@@ -1321,6 +1328,7 @@ private fun AuthenticatedSkripsiApp(
                                 onOpenInstallPermission = { updateManager.openInstallPermissionSettings(context) },
                                 onInstallDownloaded = { path -> installDownloadedApk(path, launchSettingsIfNeeded = true) },
                                 onSaveUpdateUrl = { newUrl ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         adminStore.saveUpdateUrl(newUrl)
                                         adminCloudRepo.syncCloudUpdateConfig(
@@ -1336,6 +1344,7 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 },
                                 onResetUpdateUrl = {
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         adminStore.resetUpdateUrl()
                                         adminCloudRepo.syncCloudUpdateConfig(
@@ -1351,6 +1360,7 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 },
                                 onAddAdminEmail = { newEmail ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         isUpdatingCloudAdmin = true
                                         adminCloudRepo.addCloudAdmin(newEmail, currentUserId, userEmail)
@@ -1365,6 +1375,7 @@ private fun AuthenticatedSkripsiApp(
                                     }
                                 },
                                 onRemoveAdminEmail = { removed ->
+                                    if (!isPrimaryOwnerAdmin) return@AdminScreen
                                     coroutineScope.launch {
                                         isUpdatingCloudAdmin = true
                                         adminStore.removeAdminEmail(removed)
@@ -1447,6 +1458,21 @@ private fun AuthenticatedSkripsiApp(
                                             localSnackTrigger = if (active) "$email ditetapkan sebagai Dosen terverifikasi." else "Akses Dosen $email dicabut (otomatis turun ke Mahasiswa)."
                                         }.onFailure { err ->
                                             localSnackTrigger = err.localizedMessage ?: "Gagal memperbarui role Dosen."
+                                        }
+                                        isUpdatingLecturerRole = false
+                                    }
+                                },
+                                onDeleteLecturerRole = { email ->
+                                    coroutineScope.launch {
+                                        isUpdatingLecturerRole = true
+                                        classroomRepo.deleteLecturerRole(
+                                            targetEmail = email,
+                                            adminUid = currentUserId,
+                                            adminEmail = userEmail
+                                        ).onSuccess {
+                                            localSnackTrigger = "Data dosen $email dihapus dari daftar RBAC."
+                                        }.onFailure { err ->
+                                            localSnackTrigger = err.localizedMessage ?: "Gagal menghapus data Dosen."
                                         }
                                         isUpdatingLecturerRole = false
                                     }
@@ -2002,6 +2028,7 @@ private fun AuthenticatedSkripsiApp(
                                     onUpdateProfile = { n, u, p, nim, g -> viewModel.updateProfile(n, u, p, nim, g) },
                                     onSignOut = handleSignOut,
                                     isAdmin = isAdmin,
+                                    isFounder = isPrimaryOwnerAdmin,
                                     userRole = userRole,
                                     hasAppUpdate = hasAppUpdate,
                                     latestVersionName = latestVersion?.versionName,

@@ -85,7 +85,12 @@ import com.example.data.model.TemplateReportItem
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.AmberSoft
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.FrostedLightCard
@@ -132,6 +137,7 @@ sealed interface UpdateDownloadUiState {
 fun AdminScreen(
     currentUserEmail: String,
     currentUserId: String,
+    isFounder: Boolean = false,
     authProviderLabel: String,
     firestoreDatabaseId: String,
     storageBucketLabel: String,
@@ -166,6 +172,7 @@ fun AdminScreen(
     roleAuditLogs: List<RoleAuditLogItem> = emptyList(),
     isUpdatingLecturerRole: Boolean = false,
     onSetLecturerRole: (email: String, name: String, inst: String, active: Boolean, reason: String) -> Unit = { _, _, _, _, _ -> },
+    onDeleteLecturerRole: (email: String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -182,6 +189,7 @@ fun AdminScreen(
     var lecturerInstDraft by remember { mutableStateOf("") }
     var lecturerReasonDraft by remember { mutableStateOf("") }
     var lecturerInputError by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteLecturer by remember { mutableStateOf<LecturerRoleRecord?>(null) }
 
     val context = LocalContext.current
     var urlDraft by remember(activeUpdateUrl) { mutableStateOf(activeUpdateUrl) }
@@ -232,49 +240,81 @@ fun AdminScreen(
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = TextOnDark)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Menu Admin", style = MaterialTheme.typography.headlineMedium, color = TextOnDark)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (isFounder) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_founder_crown),
+                                contentDescription = "Mahkota Founder",
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .testTag("founder_crown_header")
+                            )
+                        }
+                        Text(
+                            text = if (isFounder) "Menu Founder" else "Menu Admin",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = TextOnDark
+                        )
+                    }
                     Text(
-                        text = "Kontrol pembaruan APK otomatis & diagnostik aplikasi",
+                        text = if (isFounder) {
+                            "Kontrol penuh Founder, log pengguna, update APK & RBAC"
+                        } else {
+                            "Manajemen Role Dosen & moderasi report/usulan"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMutedOnDark
                     )
                 }
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = MintGlow, modifier = Modifier.size(28.dp))
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AdminSectionTab.entries.forEach { tab ->
-                    val label = if (tab == AdminSectionTab.GMAIL_LOGS) {
-                        "${tab.label} (${userLogs.size})"
-                    } else {
-                        tab.label
-                    }
-                    FilterChip(
-                        selected = selectedSectionTab == tab,
-                        onClick = { selectedSectionTab = tab },
-                        label = { Text(label, maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ObsidianBlack,
-                            selectedLabelColor = Color.White,
-                            containerColor = PillSurfaceNeutral,
-                            labelColor = InkPrimary
-                        ),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("admin_tab_${tab.name.lowercase()}")
+                if (isFounder) {
+                    StatusPill(
+                        text = "Founder",
+                        containerColor = AmberSoft,
+                        contentColor = AmberGold
                     )
+                } else {
+                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = "Admin", tint = MintGlow, modifier = Modifier.size(28.dp))
                 }
             }
         }
 
-        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.GMAIL_LOGS) {
+        if (isFounder) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AdminSectionTab.entries.forEach { tab ->
+                        val label = if (tab == AdminSectionTab.GMAIL_LOGS) {
+                            "${tab.label} (${userLogs.size})"
+                        } else {
+                            tab.label
+                        }
+                        FilterChip(
+                            selected = selectedSectionTab == tab,
+                            onClick = { selectedSectionTab = tab },
+                            label = { Text(label, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ObsidianBlack,
+                                selectedLabelColor = Color.White,
+                                containerColor = PillSurfaceNeutral,
+                                labelColor = InkPrimary
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("admin_tab_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isFounder && (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.GMAIL_LOGS)) {
             item {
                 AdminUserActivitySection(
                     userLogs = userLogs,
@@ -286,7 +326,7 @@ fun AdminScreen(
             }
         }
 
-        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK) {
+        if (isFounder && (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK)) {
         item {
             FrostedLightCard {
                 Row(
@@ -501,7 +541,8 @@ fun AdminScreen(
         }
         }
 
-        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM) {
+        if (!isFounder || selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM) {
+        if (isFounder) {
         item {
             GlassDarkCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -509,7 +550,7 @@ fun AdminScreen(
                     Text("Akses Admin", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
                 }
                 Text(
-                    text = "Email Gmail admin yang ditambahkan di sini otomatis tersimpan ke Cloud Firestore dan langsung mengaktifkan menu Admin di HP yang login dengan Gmail tersebut.",
+                    text = "Email Gmail admin yang ditambahkan di sini otomatis tersimpan ke Cloud Firestore dan hanya mendapat akses Manajemen Role Dosen & Moderasi Report/Usulan.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMutedOnDark,
                     modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
@@ -526,24 +567,37 @@ fun AdminScreen(
                     Surface(
                         color = SurfaceSubtle,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, HairlineBorder),
+                        border = BorderStroke(
+                            width = if (isBuiltIn) 1.5.dp else 1.dp,
+                            color = if (isBuiltIn) AmberGold.copy(alpha = 0.65f) else HairlineBorder
+                        ),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (isBuiltIn) {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_founder_crown),
+                                    contentDescription = "Mahkota Founder",
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(20.dp)
+                                        .testTag("founder_crown_admin_list")
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(email, style = MaterialTheme.typography.bodySmall, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(email, style = MaterialTheme.typography.bodySmall, fontWeight = if (isBuiltIn) FontWeight.Bold else FontWeight.Normal, color = TextOnDark, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     text = when {
-                                        isBuiltIn -> "Owner Utama"
-                                        isFromCloud -> "Aktif di semua HP (Cloud Firestore)"
+                                        isBuiltIn -> "Founder Utama (Akses Penuh)"
+                                        isFromCloud -> "Admin · RBAC Dosen & Moderasi Report"
                                         isFromRemote -> "Dari server version.json"
                                         else -> "Admin perangkat ini"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AccentCobalt
+                                    color = if (isBuiltIn) AmberGold else AccentCobalt
                                 )
                             }
                             if (canRemove) {
@@ -603,6 +657,7 @@ fun AdminScreen(
                 }
             }
         }
+        }
 
         item {
             GlassDarkCard {
@@ -637,21 +692,40 @@ fun AdminScreen(
                                     color = if (lr.isActive) AccentCobalt else CoralAlert
                                 )
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    onSetLecturerRole(
-                                        lr.email,
-                                        lr.displayName,
-                                        lr.institution,
-                                        !lr.isActive,
-                                        if (lr.isActive) "Pencabutan hak dosen oleh admin" else "Pengaktifan kembali hak dosen"
-                                    )
-                                },
-                                enabled = !isUpdatingLecturerRole,
-                                shape = CircleShape,
-                                modifier = Modifier.height(48.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(if (lr.isActive) "Cabut" else "Aktifkan", color = if (lr.isActive) CoralAlert else AccentCobalt)
+                                OutlinedButton(
+                                    onClick = {
+                                        onSetLecturerRole(
+                                            lr.email,
+                                            lr.displayName,
+                                            lr.institution,
+                                            !lr.isActive,
+                                            if (lr.isActive) "Pencabutan hak dosen oleh admin" else "Pengaktifan kembali hak dosen"
+                                        )
+                                    },
+                                    enabled = !isUpdatingLecturerRole,
+                                    shape = CircleShape,
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text(if (lr.isActive) "Cabut" else "Aktifkan", color = if (lr.isActive) CoralAlert else AccentCobalt)
+                                }
+                                if (!lr.isActive) {
+                                    IconButton(
+                                        onClick = { pendingDeleteLecturer = lr },
+                                        enabled = !isUpdatingLecturerRole,
+                                        modifier = Modifier.testTag("delete_lecturer_role_${lr.email}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Delete,
+                                            contentDescription = "Hapus ${lr.email}",
+                                            tint = CoralAlert,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -905,7 +979,7 @@ fun AdminScreen(
         }
         }
 
-        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK) {
+        if (isFounder && (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.UPDATE_APK)) {
         item {
             GlassDarkCard {
                 Text("Sumber version.json (Sinkron ke Semua HP)", style = MaterialTheme.typography.titleMedium, color = TextOnDark)
@@ -995,7 +1069,7 @@ fun AdminScreen(
         }
         }
 
-        if (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM) {
+        if (isFounder && (selectedSectionTab == AdminSectionTab.ALL || selectedSectionTab == AdminSectionTab.MODERATION_SYSTEM)) {
         item {
             GlassDarkCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1118,6 +1192,34 @@ fun AdminScreen(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { moderatingReport = null }) { Text("Tutup") }
+            }
+        )
+    }
+
+    val deleteTargetLecturer = pendingDeleteLecturer
+    if (deleteTargetLecturer != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteLecturer = null },
+            title = { Text("Hapus Data Dosen?") },
+            text = {
+                Text("Hapus permanen \"${deleteTargetLecturer.email}\" dari daftar RBAC Dosen?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteLecturerRole(deleteTargetLecturer.email)
+                        pendingDeleteLecturer = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralAlert, contentColor = Color.White),
+                    modifier = Modifier.height(48.dp).testTag("confirm_delete_lecturer_role_button")
+                ) {
+                    Text("Hapus", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteLecturer = null }) {
+                    Text("Batal")
+                }
             }
         )
     }

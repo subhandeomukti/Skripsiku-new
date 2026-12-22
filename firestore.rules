@@ -33,11 +33,18 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email != null ? request.auth.token.email.lower() : '';
     }
 
-    function isCloudAdmin() {
+    function isFounder() {
       return isSignedIn() &&
         request.auth.token.email_verified == true &&
-        (callerEmail() == 'subhandeomukti@gmail.com' ||
-         exists(/databases/$(database)/documents/app_admins/$(callerEmail())));
+        callerEmail() == 'subhandeomukti@gmail.com';
+    }
+
+    function isCloudAdmin() {
+      return isFounder() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        exists(/databases/$(database)/documents/app_admins/$(callerEmail()))
+      );
     }
 
     function isValidAdminEmail(email) {
@@ -162,8 +169,8 @@ service cloud.firestore {
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /documents/{docId} {
-        allow get: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
-        allow list: if isOwner(userId) || isCloudAdmin();
+        allow get: if isValidId(docId) && (isOwner(userId) || isFounder());
+        allow list: if isOwner(userId) || isFounder();
 
         allow create: if isOwner(userId) && isValidId(docId) &&
           incoming().keys().hasAll([
@@ -205,20 +212,20 @@ service cloud.firestore {
                 'wordCount', 'targetWords', 'sectionCount', 'completedSections', 'status', 'updatedAt'
               ])
             )) ||
-          (isCloudAdmin() &&
+          (isFounder() &&
             incoming().userId == existing().userId &&
             incoming().docType == existing().docType &&
             incoming().createdAt == existing().createdAt &&
             isValidTimestamp(incoming().updatedAt))
         );
 
-        allow delete: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
+        allow delete: if isValidId(docId) && (isOwner(userId) || isFounder());
 
         match /sections/{sectionId} {
-          allow get: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isCloudAdmin());
-          allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
+          allow get: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isFounder());
+          allow list: if isValidId(docId) && (isOwner(userId) || isFounder());
 
-          allow create: if (isOwner(userId) || isCloudAdmin()) && isValidId(docId) && isValidId(sectionId) &&
+          allow create: if (isOwner(userId) || isFounder()) && isValidId(docId) && isValidId(sectionId) &&
             incoming().keys().hasAll(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
             incoming().keys().hasOnly(['userId', 'docId', 'orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'createdAt', 'updatedAt']) &&
             isValidTimestamp(incoming().createdAt) &&
@@ -233,19 +240,19 @@ service cloud.firestore {
               incoming().createdAt == existing().createdAt &&
               isValidTimestamp(incoming().updatedAt) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'chapterGroup', 'sectionTitle', 'content', 'wordCount', 'completed', 'updatedAt'])) ||
-            (isCloudAdmin() &&
+            (isFounder() &&
               incoming().userId == existing().userId &&
               incoming().docId == existing().docId &&
               incoming().createdAt == existing().createdAt &&
               isValidTimestamp(incoming().updatedAt))
           );
 
-          allow delete: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isCloudAdmin());
+          allow delete: if isValidId(docId) && isValidId(sectionId) && (isOwner(userId) || isFounder());
         }
 
         match /references/{refId} {
-          allow get: if isValidId(docId) && isValidId(refId) && (isOwner(userId) || isCloudAdmin());
-          allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
+          allow get: if isValidId(docId) && isValidId(refId) && (isOwner(userId) || isFounder());
+          allow list: if isValidId(docId) && (isOwner(userId) || isFounder());
 
           allow create: if isOwner(userId) && isValidId(docId) && isValidId(refId) &&
             incoming().keys().hasAll([
@@ -274,12 +281,12 @@ service cloud.firestore {
               'pages', 'doi', 'doiVerified', 'sourceDb', 'directQuote', 'quotePageNote', 'updatedAt'
             ]);
 
-          allow delete: if isValidId(docId) && isValidId(refId) && (isOwner(userId) || isCloudAdmin());
+          allow delete: if isValidId(docId) && isValidId(refId) && (isOwner(userId) || isFounder());
         }
 
         match /diagrams/{diagramId} {
-          allow get: if isValidId(docId) && isValidId(diagramId) && (isOwner(userId) || isCloudAdmin());
-          allow list: if isValidId(docId) && (isOwner(userId) || isCloudAdmin());
+          allow get: if isValidId(docId) && isValidId(diagramId) && (isOwner(userId) || isFounder());
+          allow list: if isValidId(docId) && (isOwner(userId) || isFounder());
 
           allow create: if isOwner(userId) && isValidId(docId) && isValidId(diagramId) &&
             incoming().keys().hasAll(['userId', 'docId', 'title', 'diagramType', 'svgContent', 'nodesCount', 'createdAt', 'updatedAt']) &&
@@ -297,7 +304,7 @@ service cloud.firestore {
             isValidTimestamp(incoming().updatedAt) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['title', 'diagramType', 'svgContent', 'nodesCount', 'updatedAt']);
 
-          allow delete: if isValidId(docId) && isValidId(diagramId) && (isOwner(userId) || isCloudAdmin());
+          allow delete: if isValidId(docId) && isValidId(diagramId) && (isOwner(userId) || isFounder());
         }
       }
     }
@@ -305,24 +312,24 @@ service cloud.firestore {
     match /app_admins/{adminEmail} {
       allow get: if isSignedIn() &&
         request.auth.token.email_verified == true &&
-        (adminEmail == callerEmail() || isCloudAdmin());
-      allow list: if isCloudAdmin();
+        (adminEmail == callerEmail() || isFounder());
+      allow list: if isFounder();
 
-      allow create: if isCloudAdmin() &&
+      allow create: if isFounder() &&
         incoming().keys().hasAll(['email', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['email', 'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt']) &&
         isValidTimestamp(incoming().createdAt) &&
         isValidTimestamp(incoming().updatedAt) &&
         isValidAppAdmin(incoming(), adminEmail);
 
-      allow update: if isCloudAdmin() &&
+      allow update: if isFounder() &&
         isValidAppAdmin(incoming(), adminEmail) &&
         incoming().email == existing().email &&
         incoming().createdAt == existing().createdAt &&
         isValidTimestamp(incoming().updatedAt) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['addedByUid', 'addedByEmail', 'updatedAt']);
 
-      allow delete: if isCloudAdmin() && adminEmail != 'subhandeomukti@gmail.com';
+      allow delete: if isFounder() && adminEmail != 'subhandeomukti@gmail.com';
     }
 
     function isValidLibraryTemplate(data) {
@@ -562,8 +569,8 @@ service cloud.firestore {
     }
 
     match /user_activity_logs/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isCloudAdmin());
-      allow list: if isCloudAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isFounder());
+      allow list: if isFounder();
 
       allow create: if isOwner(userId) && isValidId(userId) &&
         incoming().keys().hasAll([
@@ -608,7 +615,7 @@ service cloud.firestore {
               'loginCount', 'totalUsageSeconds', 'lastSessionSeconds',
               'aiQuotaUsedWords', 'lastLoginAt', 'lastActiveAt', 'updatedAt'
             ])) ||
-          (isCloudAdmin() &&
+          (isFounder() &&
             incoming().userId == existing().userId &&
             incoming().email == existing().email &&
             incoming().firstLoginAt == existing().firstLoginAt &&
@@ -621,14 +628,14 @@ service cloud.firestore {
             ]))
         );
 
-      allow delete: if isCloudAdmin() && isValidId(userId);
+      allow delete: if isFounder() && isValidId(userId);
     }
 
     match /app_config/{configId} {
       allow get: if isSignedIn() && (configId == 'update' || configId == 'maintenance');
-      allow list: if isCloudAdmin();
+      allow list: if isFounder();
 
-      allow create: if isCloudAdmin() && configId == 'update' &&
+      allow create: if isFounder() && configId == 'update' &&
         incoming().keys().hasAll([
           'updateUrl', 'latestVersionCode', 'latestVersionName', 'apkUrl',
           'releaseUrl', 'sha256', 'sizeBytes', 'releaseNotes', 'publishedAt',
@@ -643,13 +650,13 @@ service cloud.firestore {
         isValidTimestamp(incoming().updatedAt) &&
         isValidAppUpdateConfig(incoming());
 
-      allow create: if isCloudAdmin() && configId == 'maintenance' &&
+      allow create: if isFounder() && configId == 'maintenance' &&
         incoming().keys().hasAll(['isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
         incoming().keys().hasOnly(['isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
         isValidTimestamp(incoming().createdAt) &&
         isValidTimestamp(incoming().updatedAt);
 
-      allow update: if isCloudAdmin() && configId == 'update' &&
+      allow update: if isFounder() && configId == 'update' &&
         isValidAppUpdateConfig(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         isValidTimestamp(incoming().updatedAt) &&
@@ -659,7 +666,7 @@ service cloud.firestore {
           'updatedByUid', 'updatedByEmail', 'updatedAt'
         ]);
 
-      allow update: if isCloudAdmin() && configId == 'maintenance' &&
+      allow update: if isFounder() && configId == 'maintenance' &&
         incoming().createdAt == existing().createdAt &&
         isValidTimestamp(incoming().updatedAt) &&
         incoming().diff(existing()).affectedKeys().hasOnly([

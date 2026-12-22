@@ -49,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,8 +58,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.firebase.ActivityTimeFormatter
 import com.example.data.firebase.UserActivityLog
+import com.example.data.update.AdminDefaults
 import com.example.data.usage.WordUsageManager
 import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.AmberSoft
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DockActivePill
 import com.example.ui.theme.GlassDarkCard
@@ -260,11 +265,19 @@ fun AdminUserActivitySection(
         } else {
             filteredLogs.take(50).forEach { log ->
                 val isOnline = ActivityTimeFormatter.isRecentlyActive(log.lastActiveAt, nowMillis)
+                val isFounderEntry = log.email.trim().equals(AdminDefaults.PRIMARY_ADMIN_EMAIL, ignoreCase = true)
                 val statusLabel = ActivityTimeFormatter.formatRelativeStatus(log.lastActiveAt, nowMillis)
                 Surface(
                     color = SurfaceSubtle,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, if (isOnline) SuccessGreen.copy(alpha = 0.4f) else HairlineBorder),
+                    border = BorderStroke(
+                        width = if (isFounderEntry) 1.5.dp else 1.dp,
+                        color = when {
+                            isFounderEntry -> AmberGold.copy(alpha = 0.65f)
+                            isOnline -> SuccessGreen.copy(alpha = 0.4f)
+                            else -> HairlineBorder
+                        }
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
@@ -291,21 +304,49 @@ fun AdminUserActivitySection(
                                         .background(if (isOnline) SuccessGreen else InkSecondary.copy(alpha = 0.4f))
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = log.email.ifBlank { "(Email tidak tercatat)" },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextOnDark,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = log.displayName.ifBlank { "Pengguna SkripsiKu" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextMutedOnDark,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (isFounderEntry) {
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_founder_crown),
+                                                contentDescription = "Mahkota Founder",
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .testTag("founder_crown_log_${log.userId}")
+                                            )
+                                        }
+                                        Text(
+                                            text = log.email.ifBlank { "(Email tidak tercatat)" },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TextOnDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = log.displayName.ifBlank { "Pengguna SkripsiKu" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextMutedOnDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isFounderEntry) {
+                                            StatusPill(
+                                                text = "Founder",
+                                                containerColor = AmberSoft,
+                                                contentColor = AmberGold
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {

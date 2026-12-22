@@ -225,6 +225,43 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun deleteLecturerRole(
+        targetEmail: String,
+        adminUid: String,
+        adminEmail: String
+    ): Result<Unit> {
+        val cleanEmail = targetEmail.trim().lowercase()
+        if (cleanEmail.isBlank()) {
+            return Result.failure(IllegalArgumentException("Email dosen tidak valid."))
+        }
+        val path = "lecturer_roles/$cleanEmail"
+        return try {
+            lecturerRolesRef().document(cleanEmail).delete().await()
+            val logId = "audit_${System.currentTimeMillis()}"
+            val cleanActor = adminEmail.trim().lowercase()
+            runCatching {
+                roleAuditLogsRef().document(logId).set(
+                    hashMapOf<String, Any>(
+                        "targetEmail" to cleanEmail,
+                        "action" to "REVOKE_DOSEN",
+                        "actorUid" to adminUid.take(128),
+                        "actorEmail" to cleanActor.take(150),
+                        "reason" to "Data dosen yang dicabut dihapus permanen",
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }.onFailure { auditErr ->
+                handleFirestoreError(auditErr, OperationType.CREATE, "role_audit_logs/$logId")
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(Exception(readableFirestoreMessage(e, "Gagal menghapus data dosen.")))
+        }
+    }
+
     // -------------------- Bank Materi Dosen (Pertemuan 1–16) --------------------
 
     fun observeMyTeachingDecks(uid: String, isLecturerOrAdmin: Boolean): Flow<List<TeachingDeck>> {

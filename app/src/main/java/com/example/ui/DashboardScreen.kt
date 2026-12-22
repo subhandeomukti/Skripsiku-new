@@ -93,6 +93,7 @@ import com.example.data.prayer.PrayerSettings
 import com.example.data.usage.WordUsageSnapshot
 import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.AccentCobaltSoft
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CharcoalTile
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.HairlineBorder
@@ -132,6 +133,7 @@ fun DashboardScreen(
     onUpdateProfile: (String, String, String, String, Long) -> Unit,
     onSignOut: () -> Unit,
     isAdmin: Boolean = false,
+    isFounder: Boolean = false,
     userRole: UserRole = UserRole.MAHASISWA,
     hasAppUpdate: Boolean = false,
     latestVersionName: String? = null,
@@ -243,14 +245,29 @@ fun DashboardScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Halo, ${profile?.displayName?.ifBlank { userRole.label } ?: userRole.label}",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = InkPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (isFounder) {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_founder_crown),
+                                    contentDescription = "Mahkota Founder",
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .testTag("dashboard_founder_crown")
+                                )
+                            }
+                            Text(
+                                text = "Halo, ${profile?.displayName?.ifBlank { if (isFounder) "Founder" else userRole.label } ?: if (isFounder) "Founder" else userRole.label}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -259,18 +276,29 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(if (userRole.isDosenOrAdmin) AccentCobalt else SuccessGreen)
+                                    .background(
+                                        when {
+                                            isFounder -> AmberGold
+                                            userRole.isDosenOrAdmin -> AccentCobalt
+                                            else -> SuccessGreen
+                                        }
+                                    )
                             )
                             Text(
                                 text = if (isDosenView) {
-                                    "${userRole.label.uppercase()} · TERVERIFIKASI · ${myTeachingDecks.size} PPT"
+                                    val rolePrefix = when {
+                                        isFounder -> "FOUNDER"
+                                        isAdmin -> "ADMIN"
+                                        else -> userRole.label.uppercase()
+                                    }
+                                    "$rolePrefix · TERVERIFIKASI · ${myTeachingDecks.size} PPT"
                                 } else {
                                     "MAHASISWA · ${docs.size} NASKAH · ${formatter.format(totalWords)} KATA"
                                 },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = 0.5.sp,
-                                color = InkSecondary,
+                                color = if (isFounder) AmberGold else InkSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -305,7 +333,7 @@ fun DashboardScreen(
                     if (isAdmin) {
                         HeaderIconAction(
                             icon = Icons.Rounded.AdminPanelSettings,
-                            contentDescription = "Menu Admin",
+                            contentDescription = if (isFounder) "Menu Founder" else "Menu Admin",
                             onClick = onOpenAdmin,
                             showBadgeDot = hasAppUpdate,
                             testTag = "open_admin_menu_button"
@@ -405,14 +433,26 @@ fun DashboardScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Surface(shape = CircleShape, color = ObsidianBlack) {
-                                    Text(
-                                        text = "${userRole.label.uppercase()} · LIVE KELAS",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.7.sp,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (isFounder) {
+                                            Image(
+                                                painter = painterResource(R.drawable.ic_founder_crown),
+                                                contentDescription = "Mahkota Founder",
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "${when { isFounder -> "FOUNDER"; isAdmin -> "ADMIN"; else -> userRole.label.uppercase() }} · LIVE KELAS",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.7.sp,
+                                            color = Color.White
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = activeLiveRoomTitle.ifBlank {
