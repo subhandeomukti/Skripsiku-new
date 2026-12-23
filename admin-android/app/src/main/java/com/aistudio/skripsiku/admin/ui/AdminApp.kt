@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
@@ -159,20 +158,6 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 Text(stringResource(R.string.sign_in_google))
-                            }
-
-                            OutlinedButton(
-                                onClick = { viewModel.signInWithBrowser(context) },
-                                enabled = !uiState.isBusy,
-                                modifier = Modifier.fillMaxWidth().testTag("google_browser_sign_in_button")
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Language,
-                                    contentDescription = "Login Browser",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Masuk lewat Browser (Chrome)")
                             }
 
                             if (!appSha1.isNullOrBlank()) {

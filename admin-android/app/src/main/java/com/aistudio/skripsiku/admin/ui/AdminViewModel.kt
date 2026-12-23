@@ -151,20 +151,6 @@ class AdminViewModel : ViewModel() {
         }
     }
 
-    fun signInWithBrowser(context: Context) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true, statusMessage = null, authErrorDetail = null) }
-            val res = AdminAuthHelper.signInWithGoogleBrowser(context, auth)
-            _uiState.update {
-                it.copy(
-                    isBusy = false,
-                    authErrorDetail = res.exceptionOrNull()?.localizedMessage,
-                    statusMessage = res.exceptionOrNull()?.localizedMessage?.let { msg -> "Login gagal: $msg" }
-                )
-            }
-        }
-    }
-
     fun signOut(context: Context) {
         viewModelScope.launch {
             AdminAuthHelper.signOut(context, auth)

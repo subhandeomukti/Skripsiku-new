@@ -18,7 +18,6 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.OAuthProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
@@ -111,52 +110,27 @@ object AdminAuthHelper {
             val hint = buildString {
                 append("Login Google dibatalkan")
                 if (!detail.isNullOrBlank()) append(" ($detail)")
-                append(". Coba tombol \"Masuk lewat Browser (Chrome)\" di bawah")
-                if (!sha1.isNullOrBlank()) append(" atau pastikan SHA-1 APK ini terdaftar: $sha1")
+                if (!sha1.isNullOrBlank()) {
+                    append(". Pastikan SHA-1 APK ini sudah ditambahkan di Firebase Console: $sha1")
+                }
             }
             Result.failure(IllegalStateException(hint))
-        } catch (e: NoCredentialException) {
+        } catch (_: NoCredentialException) {
             Result.failure(
                 IllegalStateException(
-                    "Tidak ada akun Google aktif di Credential Manager. Gunakan tombol \"Masuk lewat Browser (Chrome)\" di bawah."
+                    "Login Google ditolak Play Services (NoCredential). SHA-1 APK ini (${sha1 ?: "-"}) belum cocok dengan aplikasi com.aistudio.skripsiku.admin di Firebase Console, atau belum ada akun Google aktif di HP."
                 )
             )
         } catch (e: GetCredentialException) {
             val detail = e.errorMessage?.toString().orEmpty()
             val msg = if (detail.contains("28444") || detail.contains("Developer console", true) || detail.contains("10:")) {
-                "SHA-1 APK belum terdaftar di Firebase Console (${sha1 ?: "-"}). Gunakan tombol \"Masuk lewat Browser (Chrome)\" di bawah atau salin SHA-1."
+                "SHA-1 APK (${sha1 ?: "-"}) belum terdaftar di Firebase Console untuk com.aistudio.skripsiku.admin."
             } else {
-                "Credential Manager gagal (${detail.ifBlank { e.type }}). Coba \"Masuk lewat Browser (Chrome)\" di bawah."
+                "Gagal masuk dengan Google (${detail.ifBlank { e.type }}). Pastikan SHA-1 (${sha1 ?: "-"}) sudah terdaftar di Firebase Console."
             }
             Result.failure(IllegalStateException(msg))
         } catch (e: Exception) {
             Result.failure(e)
-        }
-    }
-
-    suspend fun signInWithGoogleBrowser(context: Context, auth: FirebaseAuth): Result<String> {
-        val activity = context.findActivity()
-            ?: return Result.failure(IllegalStateException("Activity tidak ditemukan untuk login browser."))
-        return try {
-            val pending = auth.pendingAuthResult
-            val result = if (pending != null) {
-                pending.await()
-            } else {
-                val provider = OAuthProvider.newBuilder("google.com")
-                    .addCustomParameter("prompt", "select_account")
-                    .build()
-                auth.startActivityForSignInWithProvider(activity, provider).await()
-            }
-            val email = result.user?.email.orEmpty().trim().lowercase()
-            Result.success(email)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Result.failure(
-                IllegalStateException(
-                    e.localizedMessage ?: "Gagal masuk lewat browser. Pastikan browser Chrome tersedia dan koneksi aktif."
-                )
-            )
         }
     }
 
