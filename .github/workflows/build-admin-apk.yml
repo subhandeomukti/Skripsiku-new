@@ -1,11 +1,6 @@
 name: Build SkripsiKu Admin APK
 
 on:
-  push:
-    branches: [ main, master ]
-    paths:
-      - "admin-android/**"
-      - ".github/workflows/build-admin-apk.yml"
   workflow_dispatch:
 
 permissions:
