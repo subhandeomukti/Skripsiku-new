@@ -138,6 +138,25 @@ jobs:
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk
 
+      - name: Publish Admin APK Release (direct link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: admin-latest
+          name: SkripsiKu Admin v1.0 (Terbaru - Build ${{ github.run_number }})
+          body: |
+            Unduhan langsung **SkripsiKu Admin** (Build #${{ github.run_number }}).
+            Pastikan email Google admin sudah didaftarkan oleh Founder di tab **Admin**.
+          prerelease: true
+          make_latest: "false"
+          files: admin-android/app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk
+
+      - name: Write direct download link to Summary
+        run: |
+          {
+            echo "### Link Download Langsung SkripsiKu Admin APK"
+            echo "https://github.com/${{ github.repository }}/releases/download/admin-latest/SkripsiKu-Admin-v1.0.apk"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Admin APK Artifact
         uses: actions/upload-artifact@v4
         with:
