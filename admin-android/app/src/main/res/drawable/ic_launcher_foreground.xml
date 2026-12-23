@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Shield -->
+    <path
+        android:fillColor="#1B8A6B"
+        android:pathData="M54,22 L78,31 V52 C78,67 67.5,79.5 54,85 C40.5,79.5 30,67 30,52 V31 Z" />
+    <!-- Inner Gold Shield Trim -->
+    <path
+        android:fillColor="#F2C94C"
+        android:pathData="M54,27.5 L72.5,34.5 V52 C72.5,63.8 64.4,74 54,78.8 C43.6,74 35.5,63.8 35.5,52 V34.5 Z"
+        android:fillAlpha="0.92" />
+    <!-- Inner Emerald Core -->
+    <path
+        android:fillColor="#18312D"
+        android:pathData="M54,32 L68,37.3 V51.8 C68,61.2 61.8,69.5 54,73.5 C46.2,69.5 40,61.2 40,51.8 V37.3 Z" />
+    <!-- Check / Crown -->
+    <path
+        android:fillColor="#E8F0ED"
+        android:pathData="M48,54 L52.5,58.5 L61.5,46.5 L64.5,49 L52.5,64.5 L45,57 Z" />
+</vector>

@@ -1,0 +1,448 @@
+package com.aistudio.skripsiku.admin.data
+
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class AdminRepository(private val db: FirebaseFirestore) {
+
+    suspend fun isEmailCloudAdmin(email: String): Boolean {
+        val normalized = email.trim().lowercase()
+        if (normalized.isBlank()) return false
+        if (normalized == AdminConfig.FOUNDER_EMAIL) return true
+        return runCatching {
+            db.collection("app_admins").document(normalized).get().await().exists()
+        }.getOrDefault(false)
+    }
+
+    fun observeAdmins(): Flow<List<AdminRecord>> = callbackFlow {
+        val reg = db.collection("app_admins").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            val list = snap?.documents?.map { doc ->
+                AdminRecord(
+                    email = doc.getString("email") ?: doc.id,
+                    addedByEmail = doc.getString("addedByEmail").orEmpty(),
+                    createdAt = doc.getTimestamp("createdAt")
+                )
+            }.orEmpty().sortedBy { it.email }
+            trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun addAdmin(targetEmail: String, actorUid: String, actorEmail: String): Result<Unit> = runCatching {
+        val email = targetEmail.trim().lowercase()
+        require(email.contains("@") && email.contains(".")) { "Email tidak valid." }
+        val ref = db.collection("app_admins").document(email)
+        val snap = ref.get().await()
+        if (snap.exists()) {
+            ref.update(
+                mapOf(
+                    "addedByUid" to actorUid,
+                    "addedByEmail" to actorEmail.lowercase(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            ref.set(
+                mapOf(
+                    "email" to email,
+                    "addedByUid" to actorUid,
+                    "addedByEmail" to actorEmail.lowercase(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
+    suspend fun removeAdmin(targetEmail: String): Result<Unit> = runCatching {
+        val email = targetEmail.trim().lowercase()
+        require(email != AdminConfig.FOUNDER_EMAIL) { "Akun Founder tidak dapat dihapus." }
+        db.collection("app_admins").document(email).delete().await()
+    }
+
+    fun observeLecturers(): Flow<List<LecturerRoleRecord>> = callbackFlow {
+        val reg = db.collection("lecturer_roles").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            val list = snap?.documents?.map { doc ->
+                LecturerRoleRecord(
+                    email = doc.getString("email") ?: doc.id,
+                    displayName = doc.getString("displayName").orEmpty(),
+                    institution = doc.getString("institution").orEmpty(),
+                    status = doc.getString("status") ?: "REVOKED",
+                    assignedByEmail = doc.getString("assignedByEmail").orEmpty(),
+                    updatedAt = doc.getTimestamp("updatedAt")
+                )
+            }.orEmpty().sortedByDescending { it.status == "ACTIVE" }
+            trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    fun observeRoleAuditLogs(): Flow<List<RoleAuditLog>> = callbackFlow {
+        val reg = db.collection("role_audit_logs")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(60)
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.map { doc ->
+                    RoleAuditLog(
+                        id = doc.id,
+                        targetEmail = doc.getString("targetEmail").orEmpty(),
+                        action = doc.getString("action").orEmpty(),
+                        actorEmail = doc.getString("actorEmail").orEmpty(),
+                        reason = doc.getString("reason").orEmpty(),
+                        createdAt = doc.getTimestamp("createdAt")
+                    )
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun setLecturerStatus(
+        targetEmail: String,
+        displayName: String,
+        institution: String,
+        active: Boolean,
+        reason: String,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
+        val email = targetEmail.trim().lowercase()
+        require(email.contains("@") && email.contains(".")) { "Email dosen tidak valid." }
+        val ref = db.collection("lecturer_roles").document(email)
+        val snap = ref.get().await()
+        val safeName = displayName.trim().ifBlank { snap.getString("displayName").orEmpty().ifBlank { email.substringBefore("@") } }.take(120)
+        val safeInst = institution.trim().ifBlank { snap.getString("institution").orEmpty() }.take(150)
+        val status = if (active) "ACTIVE" else "REVOKED"
+        if (snap.exists()) {
+            ref.update(
+                mapOf(
+                    "displayName" to safeName,
+                    "institution" to safeInst,
+                    "status" to status,
+                    "assignedByUid" to actorUid,
+                    "assignedByEmail" to actorEmail.lowercase(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            ref.set(
+                mapOf(
+                    "email" to email,
+                    "displayName" to safeName,
+                    "institution" to safeInst,
+                    "status" to status,
+                    "assignedByUid" to actorUid,
+                    "assignedByEmail" to actorEmail.lowercase(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+        val auditId = "audit_${System.currentTimeMillis()}"
+        db.collection("role_audit_logs").document(auditId).set(
+            mapOf(
+                "targetEmail" to email,
+                "action" to if (active) "GRANT_DOSEN" else "REVOKE_DOSEN",
+                "actorUid" to actorUid,
+                "actorEmail" to actorEmail.lowercase(),
+                "reason" to reason.trim().ifBlank { if (active) "Aktifkan dosen via SkripsiKu Admin" else "Cabut akses dosen via SkripsiKu Admin" }.take(300),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    fun observeUserLogs(): Flow<List<UserActivityRecord>> = callbackFlow {
+        val reg = db.collection("user_activity_logs")
+            .orderBy("lastActiveAt", Query.Direction.DESCENDING)
+            .limit(200)
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.map { doc ->
+                    UserActivityRecord(
+                        userId = doc.getString("userId") ?: doc.id,
+                        email = doc.getString("email").orEmpty(),
+                        displayName = doc.getString("displayName").orEmpty(),
+                        deviceModel = doc.getString("deviceModel").orEmpty(),
+                        appVersion = doc.getString("appVersion").orEmpty(),
+                        loginCount = doc.getLong("loginCount") ?: 0L,
+                        totalUsageSeconds = doc.getLong("totalUsageSeconds") ?: 0L,
+                        aiQuotaUsedWords = doc.getLong("aiQuotaUsedWords") ?: 0L,
+                        aiQuotaResetCount = doc.getLong("aiQuotaResetCount") ?: 0L,
+                        aiQuotaResetByEmail = doc.getString("aiQuotaResetByEmail").orEmpty(),
+                        lastActiveAt = doc.getTimestamp("lastActiveAt")
+                    )
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun resetUserAiQuota(user: UserActivityRecord, actorEmail: String): Result<Unit> = runCatching {
+        db.collection("user_activity_logs").document(user.userId).update(
+            mapOf(
+                "aiQuotaUsedWords" to 0L,
+                "aiQuotaResetCount" to (user.aiQuotaResetCount + 1L),
+                "aiQuotaResetByEmail" to actorEmail.lowercase(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun deleteUserLog(userId: String): Result<Unit> = runCatching {
+        db.collection("user_activity_logs").document(userId).delete().await()
+    }
+
+    suspend fun loadUserDocuments(userId: String): Result<List<UserDocSummary>> = runCatching {
+        val snap = db.collection("users").document(userId).collection("documents")
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
+            .limit(50)
+            .get()
+            .await()
+        snap.documents.map { d ->
+            UserDocSummary(
+                id = d.id,
+                docType = d.getString("docType").orEmpty(),
+                title = d.getString("title").orEmpty(),
+                wordCount = d.getLong("wordCount") ?: 0L,
+                sectionCount = d.getLong("sectionCount") ?: 0L,
+                completedSections = d.getLong("completedSections") ?: 0L
+            )
+        }
+    }
+
+    fun observeTemplateReports(): Flow<List<TemplateReportRecord>> = callbackFlow {
+        val reg = db.collection("template_reports").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            val list = snap?.documents?.map { doc ->
+                TemplateReportRecord(
+                    id = doc.id,
+                    submissionType = doc.getString("submissionType").orEmpty(),
+                    templateName = doc.getString("templateName").orEmpty(),
+                    institution = doc.getString("institution").orEmpty(),
+                    category = doc.getString("category").orEmpty(),
+                    reasonOrDetail = doc.getString("reasonOrDetail").orEmpty(),
+                    status = doc.getString("status") ?: "MENUNGGU",
+                    adminNote = doc.getString("adminNote").orEmpty(),
+                    submittedByEmail = doc.getString("submittedByEmail").orEmpty(),
+                    updatedAt = doc.getTimestamp("updatedAt")
+                )
+            }.orEmpty().sortedByDescending { it.updatedAt?.seconds ?: 0L }
+            trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun updateReportStatus(reportId: String, status: String, note: String): Result<Unit> = runCatching {
+        db.collection("template_reports").document(reportId).update(
+            mapOf(
+                "status" to status,
+                "adminNote" to note.trim().take(1500),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    fun observeLibraryTemplates(): Flow<List<LibraryTemplateRecord>> = callbackFlow {
+        val reg = db.collection("library_templates").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            val list = snap?.documents?.map { doc ->
+                LibraryTemplateRecord(
+                    id = doc.id,
+                    name = doc.getString("name").orEmpty(),
+                    category = doc.getString("category").orEmpty(),
+                    institution = doc.getString("institution").orEmpty(),
+                    docType = doc.getString("docType") ?: "MAKALAH",
+                    isPublished = doc.getBoolean("isPublished") ?: true
+                )
+            }.orEmpty().sortedBy { it.name }
+            trySend(list)
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun deleteLibraryTemplate(templateId: String): Result<Unit> = runCatching {
+        db.collection("library_templates").document(templateId).delete().await()
+    }
+
+    fun observeMaintenance(): Flow<MaintenanceConfig> = callbackFlow {
+        val reg = db.collection("app_config").document("maintenance").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(MaintenanceConfig())
+                return@addSnapshotListener
+            }
+            if (snap != null && snap.exists()) {
+                trySend(
+                    MaintenanceConfig(
+                        isMaintenance = snap.getBoolean("isMaintenance") ?: false,
+                        maintenanceMessage = snap.getString("maintenanceMessage").orEmpty(),
+                        updatedByEmail = snap.getString("updatedByEmail").orEmpty(),
+                        exists = true
+                    )
+                )
+            } else {
+                trySend(MaintenanceConfig(exists = false))
+            }
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun saveMaintenance(
+        enabled: Boolean,
+        message: String,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
+        val ref = db.collection("app_config").document("maintenance")
+        val snap = ref.get().await()
+        if (snap.exists()) {
+            ref.update(
+                mapOf(
+                    "isMaintenance" to enabled,
+                    "maintenanceMessage" to message.trim().take(500),
+                    "updatedByUid" to actorUid,
+                    "updatedByEmail" to actorEmail.lowercase(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            ref.set(
+                mapOf(
+                    "isMaintenance" to enabled,
+                    "maintenanceMessage" to message.trim().take(500),
+                    "updatedByUid" to actorUid,
+                    "updatedByEmail" to actorEmail.lowercase(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
+    fun observeUpdateConfig(): Flow<UpdateConfig> = callbackFlow {
+        val reg = db.collection("app_config").document("update").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(UpdateConfig())
+                return@addSnapshotListener
+            }
+            if (snap != null && snap.exists()) {
+                trySend(
+                    UpdateConfig(
+                        updateUrl = snap.getString("updateUrl") ?: AdminConfig.DEFAULT_VERSION_URL,
+                        latestVersionCode = snap.getLong("latestVersionCode") ?: 0L,
+                        latestVersionName = snap.getString("latestVersionName").orEmpty(),
+                        apkUrl = snap.getString("apkUrl").orEmpty(),
+                        releaseUrl = snap.getString("releaseUrl").orEmpty(),
+                        sha256 = snap.getString("sha256").orEmpty(),
+                        sizeBytes = snap.getLong("sizeBytes") ?: 0L,
+                        releaseNotes = snap.getString("releaseNotes").orEmpty(),
+                        publishedAt = snap.getString("publishedAt").orEmpty(),
+                        updatedByEmail = snap.getString("updatedByEmail").orEmpty(),
+                        exists = true
+                    )
+                )
+            } else {
+                trySend(UpdateConfig(exists = false))
+            }
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun saveUpdateConfig(
+        cfg: UpdateConfig,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
+        val ref = db.collection("app_config").document("update")
+        val snap = ref.get().await()
+        val nowDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val fields = mutableMapOf<String, Any>(
+            "updateUrl" to cfg.updateUrl.trim().ifBlank { AdminConfig.DEFAULT_VERSION_URL }.take(500),
+            "latestVersionCode" to cfg.latestVersionCode.coerceAtLeast(0L),
+            "latestVersionName" to cfg.latestVersionName.trim().take(50),
+            "apkUrl" to cfg.apkUrl.trim().take(500),
+            "releaseUrl" to cfg.releaseUrl.trim().take(500),
+            "sha256" to cfg.sha256.trim().take(128),
+            "sizeBytes" to cfg.sizeBytes.coerceAtLeast(0L),
+            "releaseNotes" to cfg.releaseNotes.trim().take(2000),
+            "publishedAt" to cfg.publishedAt.trim().ifBlank { nowDate }.take(40),
+            "updatedByUid" to actorUid,
+            "updatedByEmail" to actorEmail.lowercase(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (snap.exists()) {
+            ref.update(fields).await()
+        } else {
+            fields["createdAt"] = FieldValue.serverTimestamp()
+            ref.set(fields).await()
+        }
+    }
+
+    fun observeJumpscare(): Flow<JumpscareConfig> = callbackFlow {
+        val reg = db.collection("app_config").document("jumpscare").addSnapshotListener { snap, err ->
+            if (err != null || snap == null || !snap.exists()) {
+                trySend(JumpscareConfig())
+                return@addSnapshotListener
+            }
+            trySend(
+                JumpscareConfig(
+                    active = snap.getBoolean("active") ?: false,
+                    triggerNonce = snap.getLong("triggerNonce") ?: 0L,
+                    mediaType = snap.getString("mediaType") ?: "IMAGE",
+                    storageMode = snap.getString("storageMode") ?: "STORAGE",
+                    mediaUrl = snap.getString("mediaUrl").orEmpty(),
+                    caption = snap.getString("caption").orEmpty(),
+                    durationSeconds = snap.getLong("durationSeconds") ?: 5L,
+                    playSound = snap.getBoolean("playSound") ?: true,
+                    enableShake = snap.getBoolean("enableShake") ?: true,
+                    exists = true
+                )
+            )
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun setJumpscareActive(active: Boolean, actorUid: String, actorEmail: String): Result<Unit> = runCatching {
+        val ref = db.collection("app_config").document("jumpscare")
+        val snap = ref.get().await()
+        require(snap.exists()) { "Konfigurasi jumpscare belum diinisialisasi di APK utama." }
+        val nextNonce = (snap.getLong("triggerNonce") ?: 0L) + if (active) 1L else 0L
+        val patch = mutableMapOf<String, Any>(
+            "active" to active,
+            "triggerNonce" to nextNonce,
+            "updatedByUid" to actorUid,
+            "updatedByEmail" to actorEmail.lowercase(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (active) patch["triggeredAt"] = FieldValue.serverTimestamp()
+        ref.update(patch).await()
+    }
+}

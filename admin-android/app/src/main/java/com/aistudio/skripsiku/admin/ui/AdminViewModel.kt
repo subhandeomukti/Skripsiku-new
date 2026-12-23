@@ -1,0 +1,252 @@
+package com.aistudio.skripsiku.admin.ui
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.aistudio.skripsiku.admin.data.AdminAuthHelper
+import com.aistudio.skripsiku.admin.data.AdminAuthState
+import com.aistudio.skripsiku.admin.data.AdminConfig
+import com.aistudio.skripsiku.admin.data.AdminRecord
+import com.aistudio.skripsiku.admin.data.AdminRepository
+import com.aistudio.skripsiku.admin.data.JumpscareConfig
+import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
+import com.aistudio.skripsiku.admin.data.LibraryTemplateRecord
+import com.aistudio.skripsiku.admin.data.MaintenanceConfig
+import com.aistudio.skripsiku.admin.data.RoleAuditLog
+import com.aistudio.skripsiku.admin.data.TemplateReportRecord
+import com.aistudio.skripsiku.admin.data.UpdateConfig
+import com.aistudio.skripsiku.admin.data.UserActivityRecord
+import com.aistudio.skripsiku.admin.data.UserDocSummary
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class AdminDashboardUiState(
+    val admins: List<AdminRecord> = emptyList(),
+    val lecturers: List<LecturerRoleRecord> = emptyList(),
+    val auditLogs: List<RoleAuditLog> = emptyList(),
+    val userLogs: List<UserActivityRecord> = emptyList(),
+    val inspectedUser: UserActivityRecord? = null,
+    val inspectedDocs: List<UserDocSummary> = emptyList(),
+    val loadingInspectedDocs: Boolean = false,
+    val reports: List<TemplateReportRecord> = emptyList(),
+    val templates: List<LibraryTemplateRecord> = emptyList(),
+    val maintenance: MaintenanceConfig = MaintenanceConfig(),
+    val updateConfig: UpdateConfig = UpdateConfig(),
+    val jumpscare: JumpscareConfig = JumpscareConfig(),
+    val statusMessage: String? = null,
+    val isBusy: Boolean = false
+)
+
+class AdminViewModel : ViewModel() {
+
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(AdminConfig.FIRESTORE_DB_ID)
+    private val repo = AdminRepository(db)
+
+    private val _authState = MutableStateFlow<AdminAuthState>(AdminAuthState.Loading)
+    val authState: StateFlow<AdminAuthState> = _authState.asStateFlow()
+
+    private val _uiState = MutableStateFlow(AdminDashboardUiState())
+    val uiState: StateFlow<AdminDashboardUiState> = _uiState.asStateFlow()
+
+    private val streamJobs = mutableListOf<Job>()
+
+    private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        val user = firebaseAuth.currentUser
+        if (user == null) {
+            stopStreams()
+            _authState.value = AdminAuthState.SignedOut
+            return@AuthStateListener
+        }
+        verifyAccess(user.uid, user.email.orEmpty().trim().lowercase(), user.displayName.orEmpty())
+    }
+
+    init {
+        auth.addAuthStateListener(authListener)
+    }
+
+    override fun onCleared() {
+        auth.removeAuthStateListener(authListener)
+        stopStreams()
+        super.onCleared()
+    }
+
+    private fun verifyAccess(uid: String, email: String, displayName: String) {
+        _authState.value = AdminAuthState.Loading
+        viewModelScope.launch {
+            val isFounder = email == AdminConfig.FOUNDER_EMAIL
+            val allowed = isFounder || repo.isEmailCloudAdmin(email)
+            if (allowed) {
+                _authState.value = AdminAuthState.Authorized(
+                    uid = uid,
+                    email = email,
+                    displayName = displayName.ifBlank { email.substringBefore("@") },
+                    isFounder = isFounder
+                )
+                startStreams(isFounder)
+            } else {
+                stopStreams()
+                _authState.value = AdminAuthState.Unauthorized(email.ifBlank { "Akun tidak memiliki email" })
+            }
+        }
+    }
+
+    private fun startStreams(isFounder: Boolean) {
+        stopStreams()
+        streamJobs += viewModelScope.launch {
+            repo.observeAdmins().collect { list -> _uiState.update { it.copy(admins = list) } }
+        }
+        streamJobs += viewModelScope.launch {
+            repo.observeLecturers().collect { list -> _uiState.update { it.copy(lecturers = list) } }
+        }
+        streamJobs += viewModelScope.launch {
+            repo.observeRoleAuditLogs().collect { list -> _uiState.update { it.copy(auditLogs = list) } }
+        }
+        streamJobs += viewModelScope.launch {
+            repo.observeTemplateReports().collect { list -> _uiState.update { it.copy(reports = list) } }
+        }
+        streamJobs += viewModelScope.launch {
+            repo.observeLibraryTemplates().collect { list -> _uiState.update { it.copy(templates = list) } }
+        }
+        streamJobs += viewModelScope.launch {
+            repo.observeMaintenance().collect { cfg -> _uiState.update { it.copy(maintenance = cfg) } }
+        }
+        streamJobs += viewModelScope.launch {
+            repo.observeUpdateConfig().collect { cfg -> _uiState.update { it.copy(updateConfig = cfg) } }
+        }
+        if (isFounder) {
+            streamJobs += viewModelScope.launch {
+                repo.observeUserLogs().collect { list -> _uiState.update { it.copy(userLogs = list) } }
+            }
+            streamJobs += viewModelScope.launch {
+                repo.observeJumpscare().collect { cfg -> _uiState.update { it.copy(jumpscare = cfg) } }
+            }
+        }
+    }
+
+    private fun stopStreams() {
+        streamJobs.forEach { it.cancel() }
+        streamJobs.clear()
+        _uiState.value = AdminDashboardUiState()
+    }
+
+    fun signIn(context: Context) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, statusMessage = null) }
+            val res = AdminAuthHelper.signInWithGoogle(context, auth)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    statusMessage = res.exceptionOrNull()?.localizedMessage?.let { msg -> "Login gagal: $msg" }
+                )
+            }
+        }
+    }
+
+    fun signOut(context: Context) {
+        viewModelScope.launch {
+            AdminAuthHelper.signOut(context, auth)
+        }
+    }
+
+    fun consumeMessage() {
+        _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun addAdmin(email: String) = performAction("Admin $email ditambahkan.") { actor ->
+        require(actor.isFounder) { "Hanya Founder yang dapat menambah Admin." }
+        repo.addAdmin(email, actor.uid, actor.email)
+    }
+
+    fun removeAdmin(email: String) = performAction("Admin $email dihapus.") { actor ->
+        require(actor.isFounder) { "Hanya Founder yang dapat menghapus Admin." }
+        repo.removeAdmin(email)
+    }
+
+    fun updateLecturer(email: String, name: String, inst: String, active: Boolean, reason: String) =
+        performAction(if (active) "Dosen $email diaktifkan." else "Hak dosen $email dicabut.") { actor ->
+            repo.setLecturerStatus(email, name, inst, active, reason, actor.uid, actor.email)
+        }
+
+    fun resetUserQuota(user: UserActivityRecord) =
+        performAction("Kuota AI ${user.email} direset ke 0.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mereset kuota." }
+            repo.resetUserAiQuota(user, actor.email)
+        }
+
+    fun deleteUserLog(userId: String) =
+        performAction("Log pengguna dihapus.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat menghapus log." }
+            repo.deleteUserLog(userId)
+        }
+
+    fun inspectUserDocuments(user: UserActivityRecord) {
+        _uiState.update { it.copy(inspectedUser = user, inspectedDocs = emptyList(), loadingInspectedDocs = true) }
+        viewModelScope.launch {
+            val res = repo.loadUserDocuments(user.userId)
+            _uiState.update {
+                it.copy(
+                    inspectedDocs = res.getOrDefault(emptyList()),
+                    loadingInspectedDocs = false,
+                    statusMessage = res.exceptionOrNull()?.localizedMessage?.let { m -> "Gagal memuat naskah: $m" }
+                )
+            }
+        }
+    }
+
+    fun closeInspectedUser() {
+        _uiState.update { it.copy(inspectedUser = null, inspectedDocs = emptyList()) }
+    }
+
+    fun updateReportStatus(reportId: String, status: String, note: String) =
+        performAction("Status laporan diperbarui: $status") {
+            repo.updateReportStatus(reportId, status, note)
+        }
+
+    fun deleteTemplate(templateId: String) =
+        performAction("Template cloud dihapus.") {
+            repo.deleteLibraryTemplate(templateId)
+        }
+
+    fun saveMaintenance(enabled: Boolean, message: String) =
+        performAction(if (enabled) "Mode pemeliharaan diaktifkan." else "Mode pemeliharaan dimatikan.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mengubah pemeliharaan." }
+            repo.saveMaintenance(enabled, message, actor.uid, actor.email)
+        }
+
+    fun saveUpdateConfig(cfg: UpdateConfig) =
+        performAction("Konfigurasi Update APK disimpan.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mengubah konfigurasi update." }
+            repo.saveUpdateConfig(cfg, actor.uid, actor.email)
+        }
+
+    fun setJumpscareActive(active: Boolean) =
+        performAction(if (active) "Jumpscare dipicu." else "Jumpscare dihentikan.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mengontrol jumpscare." }
+            repo.setJumpscareActive(active, actor.uid, actor.email)
+        }
+
+    private fun performAction(
+        successMsg: String,
+        block: suspend (AdminAuthState.Authorized) -> Result<Unit>
+    ) {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val result = runCatching { block(actor).getOrThrow() }
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    statusMessage = if (result.isSuccess) successMsg
+                    else "Gagal: ${result.exceptionOrNull()?.localizedMessage ?: "Terjadi kesalahan"}"
+                )
+            }
+        }
+    }
+}
