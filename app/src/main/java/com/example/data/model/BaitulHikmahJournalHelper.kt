@@ -62,11 +62,22 @@ object BaitulHikmahJournalHelper {
             return IazMakalahHelper.enforceDefaults(doc, fallbackEmail)
         }
         if (doc.parsedDocType != DocumentType.JURNAL) return doc
+        // Jangan timpa jika pengguna melampirkan template kustom sendiri atau memilih template kustom
+        if (doc.customTemplateAttached || doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true)) {
+            return doc
+        }
         if (AbdiUnisapJournalHelper.isAbdiUnisap(doc)) {
             return AbdiUnisapJournalHelper.enforceDefaults(doc, fallbackEmail)
         }
         if (IchesJournalHelper.isIches(doc)) {
             return IchesJournalHelper.enforceDefaults(doc, fallbackEmail)
+        }
+        // Jangan timpa jika bukan template Baitul Hikmah atau SN-Dikti
+        if (!doc.campusTemplate.equals(TEMPLATE_ID, ignoreCase = true) &&
+            doc.campusTemplate.isNotBlank() &&
+            !doc.campusTemplate.equals("SN-Dikti", ignoreCase = true)
+        ) {
+            return doc
         }
         val email = doc.authorEmail.trim().ifBlank { fallbackEmail.trim() }
         val campus = doc.campusName.trim().ifBlank { AFFILIATION_DEFAULT }

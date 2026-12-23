@@ -49,7 +49,11 @@ object PdfExporter {
         }
 
         // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
-        if (doc.parsedDocType == DocumentType.JURNAL) {
+        // Hanya jika BUKAN template kustom yang diunggah pengguna
+        if (doc.parsedDocType == DocumentType.JURNAL &&
+            !doc.customTemplateAttached &&
+            !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true)
+        ) {
             return when {
                 com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
                     AbdiUnisapPdfRenderer.export(context, outFile, doc, sections, references)

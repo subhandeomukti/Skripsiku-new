@@ -956,7 +956,7 @@ fun DashboardScreen(
                     ) {
                         CompactQuickTile(
                             title = "SkripsiKu AI",
-                            subtitle = if (isAdmin) "Chat & Riset" else "Tanya Jawab",
+                            subtitle = if (userRole.isDosenOrAdmin) "Bahan Ajar & Riset" else "Tanya Jawab",
                             icon = Icons.Rounded.AutoAwesome,
                             onClick = onOpenAiAssistant,
                             modifier = Modifier.weight(1f).testTag("dashboard_skripsiku_ai_card")

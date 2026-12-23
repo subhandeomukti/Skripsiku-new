@@ -36,7 +36,9 @@ object HtmlShareExporter {
             IazMakalahHelper.isIazMakalah(doc) -> buildIazMakalahHtml(context, doc, sections, references)
             AbdiUnisapJournalHelper.isAbdiUnisap(doc) -> buildAbdiUnisapHtml(doc, sections, references)
             IchesJournalHelper.isIches(doc) -> buildIchesHtml(doc, sections, references)
-            doc.parsedDocType == DocumentType.JURNAL -> buildBaitulHikmahHtml(doc, sections, references)
+            doc.parsedDocType == DocumentType.JURNAL &&
+                !doc.customTemplateAttached &&
+                !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true) -> buildBaitulHikmahHtml(doc, sections, references)
             else -> buildStandardHtml(doc, sections, references)
         }
         outFile.writeText(html, Charsets.UTF_8)

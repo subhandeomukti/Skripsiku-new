@@ -624,6 +624,7 @@ private fun AuthenticatedSkripsiApp(
             else -> UserRole.MAHASISWA
         }
     }
+    val canAccessAiWriter = userRole.isDosenOrAdmin
     var isUpdatingLecturerRole by remember(currentUserId) { mutableStateOf(false) }
     val allLecturerRoles by remember(classroomRepo, isAdmin) {
         classroomRepo.observeAllLecturerRoles(enabled = isAdmin)
@@ -1696,7 +1697,7 @@ private fun AuthenticatedSkripsiApp(
                                     showGuideScreen = false
                                     when (target) {
                                         GuideActionTarget.JOURNAL_IAZ -> {
-                                            if (isAdmin) {
+                                            if (canAccessAiWriter) {
                                                 openElicitInIazMode = true
                                                 openElicitInIazMakalahMode = false
                                                 viewModel.resetElicitState()
@@ -1726,10 +1727,10 @@ private fun AuthenticatedSkripsiApp(
                             val profile = (profileState as? UiState.Success)?.data
                             IazMakalahScreen(
                                 profile = profile,
-                                canUseAiWriter = isAdmin,
+                                canUseAiWriter = canAccessAiWriter,
                                 onGenerateWithAi = { metaDoc, prompt, filter, count, reviewFirst ->
-                                    if (!isAdmin) {
-                                        localSnackTrigger = "Fitur penulisan otomatis SkripsiKu AI khusus Founder & Admin."
+                                    if (!canAccessAiWriter) {
+                                        localSnackTrigger = "Fitur penulisan otomatis SkripsiKu AI khusus Dosen, Founder, & Admin."
                                         return@IazMakalahScreen
                                     }
                                     showIazMakalahScreen = false
@@ -2270,17 +2271,17 @@ private fun AuthenticatedSkripsiApp(
                                     onSelectSection = { viewModel.selectSection(it) },
                                     onSaveSection = { dId, sId, txt, done -> viewModel.saveSection(dId, sId, txt, done) },
                                     onAssistSection = { d, s, instr ->
-                                        if (isAdmin) {
+                                        if (canAccessAiWriter) {
                                             viewModel.assistActiveSection(d, s, instr)
                                         } else {
-                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Founder & Admin."
+                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Dosen, Founder, & Admin."
                                         }
                                     },
                                     onAutoDraftAll = { d, secs ->
-                                        if (isAdmin) {
+                                        if (canAccessAiWriter) {
                                             viewModel.autoDraftWholeDocument(d, secs)
                                         } else {
-                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Founder & Admin."
+                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Dosen, Founder, & Admin."
                                         }
                                     },
                                     onOpenSettings = { editingSetupDoc = activeDoc },
@@ -2288,11 +2289,11 @@ private fun AuthenticatedSkripsiApp(
                                     onGoDashboard = { currentTab = TAB_HOME },
                                     wordUsage = wordUsage,
                                     isUnlimitedWordQuota = isAdmin,
-                                    canUseAiWriter = isAdmin
+                                    canUseAiWriter = canAccessAiWriter
                                 )
                                 TAB_AI -> {
                                     val profile = (profileState as? UiState.Success)?.data
-                                    val effectiveAiMode = if (!isAdmin && aiMode == SkripsiAiMode.AUTO_WRITER) {
+                                    val effectiveAiMode = if (!canAccessAiWriter && aiMode == SkripsiAiMode.AUTO_WRITER) {
                                         SkripsiAiMode.CHAT
                                     } else aiMode
                                     SkripsiAiScreen(
@@ -2305,11 +2306,11 @@ private fun AuthenticatedSkripsiApp(
                                         pinnedTemplate = aiPinnedTemplate,
                                         activeDoc = activeDoc,
                                         aiMode = effectiveAiMode,
-                                        canUseAutoWriter = isAdmin,
+                                        canUseAutoWriter = canAccessAiWriter,
                                         onSelectAiMode = { mode ->
-                                            if (!isAdmin && mode == SkripsiAiMode.AUTO_WRITER) {
+                                            if (!canAccessAiWriter && mode == SkripsiAiMode.AUTO_WRITER) {
                                                 aiMode = SkripsiAiMode.CHAT
-                                                localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Founder & Admin."
+                                                localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Dosen, Founder, & Admin."
                                             } else {
                                                 aiMode = mode
                                                 if (mode == SkripsiAiMode.CHAT) {
@@ -2318,7 +2319,7 @@ private fun AuthenticatedSkripsiApp(
                                                 }
                                             }
                                         },
-                                        isAutoWriterReportOpen = isAdmin && elicitState.showReportViewer,
+                                        isAutoWriterReportOpen = canAccessAiWriter && elicitState.showReportViewer,
                                         autoWriterContent = {
                                             ElicitAutoWriterScreen(
                                                 state = elicitState,
@@ -2332,8 +2333,8 @@ private fun AuthenticatedSkripsiApp(
                                                     else -> profile?.university.orEmpty()
                                                 },
                                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
-                                                    if (!isAdmin) {
-                                                        localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Founder & Admin."
+                                                    if (!canAccessAiWriter) {
+                                                        localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Dosen, Founder, & Admin."
                                                         return@ElicitAutoWriterScreen
                                                     }
                                                     viewModel.handleElicitPrompt(
@@ -2413,7 +2414,12 @@ private fun AuthenticatedSkripsiApp(
                                                 onRunTemplateCopy = { aiViewModel.runTemplateCopy() },
                                                 onClearResult = { aiViewModel.clearTemplateCopyResult() },
                                                 onSaveAndOpenInEditor = { mapped, tplName ->
-                                                    viewModel.createDocumentWithMappedSections(mapped, tplName) {
+                                                    viewModel.createDocumentWithMappedSections(
+                                                        result = mapped,
+                                                        templateName = tplName,
+                                                        context = context,
+                                                        templateBytes = aiTemplateCopyState.templateBundle?.rawBytes
+                                                    ) {
                                                         aiViewModel.clearTemplateCopyResult()
                                                         currentTab = TAB_EDITOR
                                                     }
@@ -2505,7 +2511,7 @@ private fun AuthenticatedSkripsiApp(
                                                 setupModeDocType = DocumentType.SKRIPSI
                                             }
                                             tpl.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID -> {
-                                                if (isAdmin) {
+                                                if (canAccessAiWriter) {
                                                     openElicitInIazMode = true
                                                     openElicitInIazMakalahMode = false
                                                     viewModel.resetElicitState()

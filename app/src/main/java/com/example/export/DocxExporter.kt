@@ -44,7 +44,10 @@ object DocxExporter {
             LaporanPenelitianDocxBuilder.build(context, outFile, doc, sections, references)
         } else if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
             IazMakalahDocxBuilder.build(context, outFile, doc, sections, references)
-        } else if (doc.parsedDocType == DocumentType.JURNAL && !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true)) {
+        } else if (doc.parsedDocType == DocumentType.JURNAL &&
+            !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true) &&
+            !doc.customTemplateAttached
+        ) {
             // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
             when {
                 com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
@@ -68,16 +71,19 @@ object DocxExporter {
     }
 
     private fun findTemplateFileForDoc(context: Context, doc: AcademicDocument): File? {
-        if (!doc.customTemplateAttached || !doc.customTemplateName.endsWith(".docx", ignoreCase = true)) {
-            return null
-        }
         val dir = File(context.filesDir, "templates")
         if (!dir.exists()) return null
         val safeDocKey = doc.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
         val exact = File(dir, "tpl_$safeDocKey.docx")
-        if (exact.exists()) return exact
+        if (exact.exists() && exact.length() > 0L) return exact
+        val latestImported = File(dir, "tpl_latest_imported.docx")
+        if (latestImported.exists() && latestImported.length() > 0L) return latestImported
+        if (doc.customTemplateName.isNotBlank()) {
+            val byName = File(dir, "tpl_${doc.customTemplateName}")
+            if (byName.exists() && byName.length() > 0L) return byName
+        }
         return dir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("docx", ignoreCase = true) }
+            ?.filter { it.isFile && it.extension.equals("docx", ignoreCase = true) && it.length() > 0L }
             ?.maxByOrNull { it.lastModified() }
     }
 

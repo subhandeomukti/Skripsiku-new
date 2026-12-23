@@ -1280,12 +1280,17 @@ class SkripsiAiAssistantRepository(
             appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur template target.")
             appendLine()
             appendLine(baseContext)
+            appendLine()
+            appendLine("[INSTRUKSI WAJIB PENYESUAIAN STRUKTUR TEMPLATE]")
+            appendLine("1. BACA [TEMPLATE TARGET] DI ATAS DENGAN SANGAT TELITI.")
+            appendLine("2. Struktur bagian/sections yang kamu hasilkan HARUS PERSIS MENGIKUTI struktur, tajuk, urutan, dan format dari template target yang diunggah pengguna (misalnya jika template memiliki: 'Abstract & Keywords', 'Abstrak & Kata Kunci', 'Pendahuluan', 'Metode Penelitian', 'Hasil dan Pembahasan', 'Kesimpulan', atau subbab khusus lain yang tertera di file template, gunakan PERSIS nama-nama tajuk tersebut).")
+            appendLine("3. JANGAN mengabaikan struktur template target. JANGAN memaksakan struktur template lain jika file template pengguna telah dilampirkan.")
+            appendLine("4. Petakan seluruh materi, paragraf, data, tabel, dan temuan dari [ARTIKEL SUMBER PENGGUNA] secara teratur dan lengkap ke dalam bagian-bagian template target tersebut.")
+            appendLine("5. Gunakan bahasa akademik baku EYD V tanpa mengarang data baru dan pertahankan semua sitasi asli serta daftar pustaka.")
             if (compact) {
-                appendLine()
-                appendLine("[MODE RINGKAS]")
-                appendLine("Tulis setiap bagian template secara padat dan efektif (1–2 paragraf inti per bagian, maks ~120 kata per paragraf) sambil tetap mempertahankan semua judul bagian, fakta utama, angka, dan daftar pustaka dari artikel sumber.")
-                appendLine("[/MODE RINGKAS]")
+                appendLine("6. [MODE RINGKAS]: Tulis setiap bagian secara padat dan efektif (1–2 paragraf inti per bagian, maks ~120 kata per paragraf) sambil tetap menjaga semua judul bagian template, fakta utama, angka, dan daftar pustaka asli.")
             }
+            appendLine("[/INSTRUKSI WAJIB PENYESUAIAN STRUKTUR TEMPLATE]")
             appendLine()
             appendLine("Kembalikan JSON dengan skema persis berikut:")
             appendLine(

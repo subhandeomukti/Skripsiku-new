@@ -330,6 +330,8 @@ class SkripsiViewModel(
     fun createDocumentWithMappedSections(
         result: com.example.data.ai.TemplateCopyResult,
         templateName: String,
+        context: Context? = null,
+        templateBytes: ByteArray? = null,
         onCreated: (String) -> Unit
     ) {
         viewModelScope.launch {
@@ -379,6 +381,21 @@ class SkripsiViewModel(
                 )
                 val triples = result.sections.map { Triple(it.chapterGroup, it.sectionTitle, it.content) }
                 val docId = repository.createDocumentWithCustomSections(currentUserId, normalizedDoc, triples)
+
+                if (context != null) {
+                    runCatching {
+                        val dir = File(context.filesDir, "templates").apply { mkdirs() }
+                        val dest = File(dir, "tpl_${docId}.docx")
+                        if (templateBytes != null && templateBytes.isNotEmpty()) {
+                            dest.writeBytes(templateBytes)
+                        } else {
+                            val latest = File(dir, "tpl_latest_imported.docx")
+                            if (latest.exists() && latest.length() > 0L) {
+                                latest.copyTo(dest, overwrite = true)
+                            }
+                        }
+                    }
+                }
 
                 result.references.forEach { ref ->
                     runCatching {

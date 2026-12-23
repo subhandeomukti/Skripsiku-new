@@ -136,7 +136,7 @@ object FileImportHelper {
                 val tmp = File(context.cacheDir, "bundle_tmp_${System.nanoTime()}.docx")
                 try {
                     tmp.writeBytes(bytes)
-                    parseDocxBundle(name, tmp, maxChars)
+                    parseDocxBundle(name, tmp, maxChars).copy(rawBytes = bytes)
                 } finally {
                     tmp.delete()
                 }

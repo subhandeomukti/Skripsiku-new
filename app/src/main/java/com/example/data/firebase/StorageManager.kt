@@ -174,11 +174,10 @@ class StorageManager(
         )
     }
 
-    suspend fun listDocumentFiles(uid: String, docKey: String): Result<List<CloudFileInfo>> =
-        runCloudCall("Gagal memuat daftar berkas Firebase Storage.") {
-            if (uid.isBlank()) return@runCloudCall emptyList()
+    suspend fun listDocumentFiles(uid: String, docKey: String): Result<List<CloudFileInfo>> {
+        if (uid.isBlank()) return Result.success(emptyList())
+        return try {
             val items = mutableListOf<CloudFileInfo>()
-
             val logo = logoRef(uid, docKey)
             runCatching {
                 val meta = logo.metadata.await()
@@ -194,10 +193,15 @@ class StorageManager(
                 )
             }
 
-            listFolderItems(templateFolderRef(uid, docKey), items)
-            listFolderItems(coverFolderRef(uid, docKey), items)
-            items
+            runCatching { listFolderItems(templateFolderRef(uid, docKey), items) }
+            runCatching { listFolderItems(coverFolderRef(uid, docKey), items) }
+            Result.success(items)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(emptyList())
         }
+    }
 
     suspend fun downloadLogoIfMissing(context: Context, uid: String, docKey: String, localPath: String): String {
         val current = localPath.takeIf { it.isNotBlank() }?.let { File(it) }
