@@ -10,15 +10,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -28,32 +27,35 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LiveTv
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -71,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -79,7 +80,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,38 +91,39 @@ import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthHelper
 import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
-import com.aistudio.skripsiku.admin.ui.theme.FrostCardLight
+import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
+import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
-import com.aistudio.skripsiku.admin.ui.theme.NavySidebar
-import com.aistudio.skripsiku.admin.ui.theme.NavySidebarDark
-import com.aistudio.skripsiku.admin.ui.theme.NavySidebarPill
-import com.aistudio.skripsiku.admin.ui.theme.SlateCanvasBottom
-import com.aistudio.skripsiku.admin.ui.theme.SlateCanvasTop
-import com.aistudio.skripsiku.admin.ui.theme.TealAction
+import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
+import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.TheaterBg
-import com.aistudio.skripsiku.admin.ui.theme.TileMint
 
-private enum class AdminNavTab(val label: String, val shortLabel: String, val icon: ImageVector) {
-    DASHBOARD("Dashboard", "Home", Icons.Rounded.Dashboard),
-    NOBAR("Nobar", "Nobar", Icons.Rounded.LiveTv),
-    ADMIN("Admin", "Admin", Icons.Rounded.AdminPanelSettings),
-    DOSEN("Dosen", "Dosen", Icons.Rounded.School),
-    PENGGUNA("Pengguna", "User", Icons.Rounded.Group),
-    TEMPLATE("Template", "Tpl", Icons.Rounded.Flag),
-    SISTEM("Sistem", "Sistem", Icons.Rounded.Settings)
+private enum class AdminNavTab(val title: String, val navLabel: String, val icon: ImageVector) {
+    HOME("Home", "Home", Icons.Rounded.Home),
+    ADMIN("Peran Admin", "Admin", Icons.Rounded.AssignmentTurnedIn),
+    NOBAR("Nobar & Layar", "Nobar", Icons.Rounded.LiveTv),
+    PROFIL("Profil & Tim", "Profil", Icons.Rounded.Person),
+    DOSEN("Hak Dosen", "Dosen", Icons.Rounded.School),
+    PENGGUNA("Pengguna & Log", "User", Icons.Rounded.Group),
+    TEMPLATE("Template Cloud", "Template", Icons.Rounded.Flag),
+    SISTEM("Sistem & Update", "Sistem", Icons.Rounded.Settings)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminApp(viewModel: AdminViewModel) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var phoneSidebarExpanded by rememberSaveable { mutableStateOf(false) }
+    var showQuickCreateSheet by remember { mutableStateOf(false) }
+    var showAllModulesSheet by remember { mutableStateOf(false) }
+    var isWatchFullscreen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage ?: return@LaunchedEffect
@@ -130,32 +131,34 @@ fun AdminApp(viewModel: AdminViewModel) {
         viewModel.consumeMessage()
     }
 
-    val currentTab = AdminNavTab.entries[selectedTab.coerceIn(0, AdminNavTab.entries.lastIndex)]
-    BackHandler(enabled = authState is AdminAuthState.Authorized && currentTab != AdminNavTab.DASHBOARD) {
-        if (currentTab == AdminNavTab.NOBAR && uiState.activeWatchRoom != null) {
-            // Let user press Keluar dari Ruang or navigate back to Dashboard cleanly
-            selectedTab = AdminNavTab.DASHBOARD.ordinal
-        } else {
-            selectedTab = AdminNavTab.DASHBOARD.ordinal
+    val currentTab = AdminNavTab.entries[selectedTabIndex.coerceIn(0, AdminNavTab.entries.lastIndex)]
+    val isSubTab = currentTab in setOf(AdminNavTab.DOSEN, AdminNavTab.PENGGUNA, AdminNavTab.TEMPLATE, AdminNavTab.SISTEM)
+
+    LaunchedEffect(uiState.activeWatchRoom?.id, currentTab) {
+        if (uiState.activeWatchRoom == null || currentTab != AdminNavTab.NOBAR) {
+            isWatchFullscreen = false
         }
     }
 
-    val rootBackground = if (currentTab == AdminNavTab.NOBAR && uiState.activeWatchRoom != null && authState is AdminAuthState.Authorized) {
-        Brush.verticalGradient(listOf(TheaterBg, TheaterBg))
-    } else {
-        Brush.verticalGradient(listOf(SlateCanvasTop, SlateCanvasBottom))
+    BackHandler(enabled = authState is AdminAuthState.Authorized && currentTab != AdminNavTab.HOME && !isWatchFullscreen) {
+        selectedTabIndex = if (isSubTab) AdminNavTab.PROFIL.ordinal else AdminNavTab.HOME.ordinal
     }
+
+    val isTheaterActive = currentTab == AdminNavTab.NOBAR &&
+        uiState.activeWatchRoom != null &&
+        authState is AdminAuthState.Authorized
+    val isFullBleedWatch = isTheaterActive && isWatchFullscreen
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(rootBackground)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .background(if (isFullBleedWatch) Color.Black else if (isTheaterActive) TheaterBg else PureCanvas)
+            .let { if (isFullBleedWatch) it else it.windowInsetsPadding(WindowInsets.safeDrawing) }
     ) {
         when (val state = authState) {
             AdminAuthState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = TealAction)
+                    CircularProgressIndicator(color = RoyalNavy)
                 }
             }
 
@@ -178,7 +181,11 @@ fun AdminApp(viewModel: AdminViewModel) {
                             Icon(Icons.Rounded.Block, contentDescription = "Akses ditolak", tint = DangerCoral, modifier = Modifier.size(52.dp))
                             Text(stringResource(R.string.access_denied_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text("${state.email}\n${stringResource(R.string.access_denied_desc)}", textAlign = TextAlign.Center, color = InkSecondary)
-                            OutlinedButton(onClick = { viewModel.signOut(context) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                            Button(
+                                onClick = { viewModel.signOut(context) },
+                                colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
                                 Text(stringResource(R.string.sign_out))
                             }
                         }
@@ -187,118 +194,358 @@ fun AdminApp(viewModel: AdminViewModel) {
             }
 
             is AdminAuthState.Authorized -> {
-                val isTheaterActive = currentTab == AdminNavTab.NOBAR && uiState.activeWatchRoom != null
                 Scaffold(
-                    containerColor = Color.Transparent,
-                    snackbarHost = { SnackbarHost(snackbarHostState) }
-                ) { innerPadding ->
-                    if (isTheaterActive) {
-                        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                            WatchPartyTab(ui = uiState, auth = state, viewModel = viewModel)
+                    containerColor = if (isFullBleedWatch) Color.Black else if (isTheaterActive) TheaterBg else PureCanvas,
+                    contentWindowInsets = if (isFullBleedWatch) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        if (!isTheaterActive) {
+                            AdminCleanTopBar(
+                                title = currentTab.title,
+                                showBack = isSubTab,
+                                pendingReports = uiState.reports.count { it.status == "MENUNGGU" },
+                                onBackOrMenu = {
+                                    if (isSubTab) selectedTabIndex = AdminNavTab.PROFIL.ordinal
+                                    else showAllModulesSheet = true
+                                },
+                                onNotifications = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal }
+                            )
                         }
-                    } else {
-                        BoxWithConstraints(
+                    },
+                    bottomBar = {
+                        if (!isTheaterActive) {
+                            AdminDockedBottomBar(
+                                currentTab = currentTab,
+                                onSelectTab = { tab -> selectedTabIndex = tab.ordinal },
+                                onCenterFabClick = { showQuickCreateSheet = true }
+                            )
+                        }
+                    }
+                ) { innerPadding ->
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        when (currentTab) {
+                            AdminNavTab.HOME -> DashboardOverviewTab(
+                                ui = uiState,
+                                auth = state,
+                                searchQuery = searchQuery,
+                                onSearchChange = { searchQuery = it },
+                                onOpenNobar = { selectedTabIndex = AdminNavTab.NOBAR.ordinal },
+                                onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
+                                onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
+                                onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
+                                onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal }
+                            )
+                            AdminNavTab.ADMIN -> AdminAccountsTab(
+                                ui = uiState,
+                                isFounder = state.isFounder,
+                                searchQuery = searchQuery,
+                                onSaveAdminRole = viewModel::saveAdminRole,
+                                onRemoveAdmin = viewModel::removeAdmin
+                            )
+                            AdminNavTab.NOBAR -> WatchPartyTab(
+                                ui = uiState,
+                                auth = state,
+                                viewModel = viewModel,
+                                isFullscreen = isWatchFullscreen,
+                                onFullscreenChange = { isWatchFullscreen = it }
+                            )
+                            AdminNavTab.PROFIL -> AdminProfileOverviewTab(
+                                ui = uiState,
+                                auth = state,
+                                onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
+                                onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
+                                onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
+                                onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
+                                onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
+                                onSignOut = { viewModel.signOut(context) }
+                            )
+                            AdminNavTab.DOSEN -> LecturersTab(
+                                ui = uiState,
+                                searchQuery = searchQuery,
+                                onSetLecturer = viewModel::updateLecturer
+                            )
+                            AdminNavTab.PENGGUNA -> UsersTab(
+                                ui = uiState,
+                                isFounder = state.isFounder,
+                                searchQuery = searchQuery,
+                                onResetQuota = viewModel::resetUserQuota,
+                                onInspectDocs = viewModel::inspectUserDocuments,
+                                onCloseInspect = viewModel::closeInspectedUser,
+                                onDeleteLog = viewModel::deleteUserLog
+                            )
+                            AdminNavTab.TEMPLATE -> TemplatesTab(
+                                ui = uiState,
+                                searchQuery = searchQuery,
+                                onUpdateReport = viewModel::updateReportStatus,
+                                onDeleteTemplate = viewModel::deleteTemplate
+                            )
+                            AdminNavTab.SISTEM -> SystemTab(
+                                ui = uiState,
+                                isFounder = state.isFounder,
+                                onSaveMaintenance = viewModel::saveMaintenance,
+                                onSaveUpdate = viewModel::saveUpdateConfig,
+                                onUpdateAll = viewModel::broadcastUpdateAll,
+                                onSetJumpscare = viewModel::setJumpscareActive
+                            )
+                        }
+                    }
+                }
+
+                if (showQuickCreateSheet) {
+                    ModalBottomSheet(
+                        onDismissRequest = { showQuickCreateSheet = false },
+                        containerColor = PureCanvas
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding)
-                                .padding(8.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp)
+                                .padding(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val isTabletOrWide = maxWidth >= 600.dp
-                            val expanded = isTabletOrWide || phoneSidebarExpanded
+                            Text("Aksi Cepat Admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            QuickActionSheetItem(
+                                icon = Icons.Rounded.LiveTv,
+                                title = "Buat / Masuk Ruang Nobar & Bagi Layar",
+                                subtitle = "Nonton film bareng & share screen real-time",
+                                onClick = {
+                                    showQuickCreateSheet = false
+                                    selectedTabIndex = AdminNavTab.NOBAR.ordinal
+                                }
+                            )
+                            QuickActionSheetItem(
+                                icon = Icons.Rounded.AdminPanelSettings,
+                                title = "Atur Peran Admin (Lama & Baru 45 Jam)",
+                                subtitle = "Tambah admin atau atur kuota AI tak terbatas",
+                                onClick = {
+                                    showQuickCreateSheet = false
+                                    selectedTabIndex = AdminNavTab.ADMIN.ordinal
+                                }
+                            )
+                            QuickActionSheetItem(
+                                icon = Icons.Rounded.School,
+                                title = "Kelola Hak Akses Dosen",
+                                subtitle = "Aktifkan atau cabut akun dosen terverifikasi",
+                                onClick = {
+                                    showQuickCreateSheet = false
+                                    selectedTabIndex = AdminNavTab.DOSEN.ordinal
+                                }
+                            )
+                            QuickActionSheetItem(
+                                icon = Icons.Rounded.Settings,
+                                title = "Update All APK & Maintenance Global",
+                                subtitle = "Sebarkan rilis terbaru ke pengguna SkripsiKu",
+                                onClick = {
+                                    showQuickCreateSheet = false
+                                    selectedTabIndex = AdminNavTab.SISTEM.ordinal
+                                }
+                            )
+                        }
+                    }
+                }
 
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AdminSlateSidebar(
-                                    auth = state,
-                                    selectedTab = currentTab,
-                                    expanded = expanded,
-                                    showExpandToggle = !isTabletOrWide,
-                                    onToggleExpand = { phoneSidebarExpanded = !phoneSidebarExpanded },
-                                    onSelectTab = { tab ->
-                                        selectedTab = tab.ordinal
-                                        if (!isTabletOrWide) phoneSidebarExpanded = false
-                                    },
-                                    onOpenNobarQuick = {
-                                        selectedTab = AdminNavTab.NOBAR.ordinal
-                                        if (!isTabletOrWide) phoneSidebarExpanded = false
-                                    }
-                                )
-
-                                Column(
+                if (showAllModulesSheet) {
+                    ModalBottomSheet(
+                        onDismissRequest = { showAllModulesSheet = false },
+                        containerColor = PureCanvas
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp)
+                                .padding(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Semua Menu SkripsiKu Admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            AdminNavTab.entries.forEach { tab ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (tab == currentTab) IceCard else PureCanvas,
+                                    border = BorderStroke(1.dp, HairlineOutline),
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    AdminFrostedHeader(
-                                        title = currentTab.label,
-                                        searchQuery = searchQuery,
-                                        onSearchChange = { searchQuery = it },
-                                        pendingReports = uiState.reports.count { it.status == "MENUNGGU" },
-                                        onOpenNotifications = { selectedTab = AdminNavTab.TEMPLATE.ordinal },
-                                        onSignOut = { viewModel.signOut(context) }
-                                    )
-
-                                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                        when (currentTab) {
-                                            AdminNavTab.DASHBOARD -> DashboardOverviewTab(
-                                                ui = uiState,
-                                                auth = state,
-                                                searchQuery = searchQuery,
-                                                onOpenNobar = { selectedTab = AdminNavTab.NOBAR.ordinal },
-                                                onOpenAdmins = { selectedTab = AdminNavTab.ADMIN.ordinal },
-                                                onOpenSystem = { selectedTab = AdminNavTab.SISTEM.ordinal },
-                                                onOpenTemplates = { selectedTab = AdminNavTab.TEMPLATE.ordinal }
-                                            )
-                                            AdminNavTab.NOBAR -> WatchPartyTab(
-                                                ui = uiState,
-                                                auth = state,
-                                                viewModel = viewModel
-                                            )
-                                            AdminNavTab.ADMIN -> AdminAccountsTab(
-                                                ui = uiState,
-                                                isFounder = state.isFounder,
-                                                searchQuery = searchQuery,
-                                                onSaveAdminRole = viewModel::saveAdminRole,
-                                                onRemoveAdmin = viewModel::removeAdmin
-                                            )
-                                            AdminNavTab.DOSEN -> LecturersTab(
-                                                ui = uiState,
-                                                searchQuery = searchQuery,
-                                                onSetLecturer = viewModel::updateLecturer
-                                            )
-                                            AdminNavTab.PENGGUNA -> UsersTab(
-                                                ui = uiState,
-                                                isFounder = state.isFounder,
-                                                searchQuery = searchQuery,
-                                                onResetQuota = viewModel::resetUserQuota,
-                                                onInspectDocs = viewModel::inspectUserDocuments,
-                                                onCloseInspect = viewModel::closeInspectedUser,
-                                                onDeleteLog = viewModel::deleteUserLog
-                                            )
-                                            AdminNavTab.TEMPLATE -> TemplatesTab(
-                                                ui = uiState,
-                                                searchQuery = searchQuery,
-                                                onUpdateReport = viewModel::updateReportStatus,
-                                                onDeleteTemplate = viewModel::deleteTemplate
-                                            )
-                                            AdminNavTab.SISTEM -> SystemTab(
-                                                ui = uiState,
-                                                isFounder = state.isFounder,
-                                                onSaveMaintenance = viewModel::saveMaintenance,
-                                                onSaveUpdate = viewModel::saveUpdateConfig,
-                                                onUpdateAll = viewModel::broadcastUpdateAll,
-                                                onSetJumpscare = viewModel::setJumpscareActive
-                                            )
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedTabIndex = tab.ordinal
+                                            showAllModulesSheet = false
                                         }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(tab.icon, contentDescription = tab.title, tint = RoyalNavy)
+                                        Text(tab.title, fontWeight = FontWeight.SemiBold, color = InkPrimary)
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminCleanTopBar(
+    title: String,
+    showBack: Boolean,
+    pendingReports: Int,
+    onBackOrMenu: () -> Unit,
+    onNotifications: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(PureCanvas)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        IconButton(onClick = onBackOrMenu, modifier = Modifier.testTag("top_menu_or_back_button")) {
+            Icon(
+                if (showBack) Icons.AutoMirrored.Rounded.ArrowBack else Icons.Rounded.GridView,
+                contentDescription = if (showBack) "Kembali" else "Menu modul",
+                tint = InkPrimary
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = InkPrimary
+        )
+        Box {
+            IconButton(onClick = onNotifications, modifier = Modifier.testTag("header_notifications_button")) {
+                Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi laporan", tint = InkPrimary)
+            }
+            if (pendingReports > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-10).dp, y = 10.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(RoyalNavy)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminDockedBottomBar(
+    currentTab: AdminNavTab,
+    onSelectTab: (AdminNavTab) -> Unit,
+    onCenterFabClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        Surface(
+            color = PureCanvas,
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(top = 14.dp)
+        ) {
+            Column {
+                HorizontalDivider(color = HairlineOutline)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    BottomNavSlot(AdminNavTab.HOME, currentTab == AdminNavTab.HOME, { onSelectTab(AdminNavTab.HOME) }, Modifier.weight(1f))
+                    BottomNavSlot(AdminNavTab.ADMIN, currentTab == AdminNavTab.ADMIN, { onSelectTab(AdminNavTab.ADMIN) }, Modifier.weight(1f))
+                    Spacer(Modifier.width(64.dp))
+                    BottomNavSlot(AdminNavTab.NOBAR, currentTab == AdminNavTab.NOBAR, { onSelectTab(AdminNavTab.NOBAR) }, Modifier.weight(1f))
+                    BottomNavSlot(AdminNavTab.PROFIL, currentTab == AdminNavTab.PROFIL, { onSelectTab(AdminNavTab.PROFIL) }, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Center Floating Deep Royal Navy "+" Button (matching Screen 1 mockup)
+        Surface(
+            shape = CircleShape,
+            color = RoyalNavy,
+            shadowElevation = 8.dp,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(56.dp)
+                .clickable(onClick = onCenterFabClick)
+                .testTag("center_quick_add_button")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, contentDescription = "Aksi cepat admin", tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavSlot(
+    tab: AdminNavTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint = if (selected) RoyalNavy else InkMuted
+    Column(
+        modifier = modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("nav_${tab.name.lowercase()}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(tab.icon, contentDescription = tab.navLabel, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = tab.navLabel,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun QuickActionSheetItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = IceCard,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = CircleShape, color = RoyalNavy, modifier = Modifier.size(42.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = title, tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
             }
         }
     }
@@ -315,7 +562,7 @@ private fun SignedOutAdminScreen(
     var copiedSha1 by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = PureCanvas,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Box(
@@ -348,7 +595,7 @@ private fun SignedOutAdminScreen(
 
                     if (!uiState.authErrorDetail.isNullOrBlank()) {
                         Surface(
-                            color = DangerCoral.copy(alpha = 0.14f),
+                            color = DangerCoral.copy(alpha = 0.12f),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -364,7 +611,7 @@ private fun SignedOutAdminScreen(
                     Button(
                         onClick = onSignIn,
                         enabled = !uiState.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("google_sign_in_button")
                     ) {
@@ -401,233 +648,6 @@ private fun SignedOutAdminScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminSlateSidebar(
-    auth: AdminAuthState.Authorized,
-    selectedTab: AdminNavTab,
-    expanded: Boolean,
-    showExpandToggle: Boolean,
-    onToggleExpand: () -> Unit,
-    onSelectTab: (AdminNavTab) -> Unit,
-    onOpenNobarQuick: () -> Unit
-) {
-    val width = if (expanded) 186.dp else 70.dp
-    Surface(
-        modifier = Modifier
-            .width(width)
-            .fillMaxHeight()
-            .shadow(10.dp, RoundedCornerShape(24.dp)),
-        shape = RoundedCornerShape(24.dp),
-        color = NavySidebar
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 14.dp, horizontal = 8.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (showExpandToggle) {
-                IconButton(
-                    onClick = onToggleExpand,
-                    modifier = Modifier.testTag("toggle_sidebar_button")
-                ) {
-                    Icon(
-                        if (expanded) Icons.AutoMirrored.Rounded.MenuOpen else Icons.Rounded.Menu,
-                        contentDescription = "Ubah lebar menu",
-                        tint = Color.White
-                    )
-                }
-            }
-
-            Image(
-                painter = painterResource(id = R.drawable.admin_brand_logo),
-                contentDescription = "Avatar Admin",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(if (expanded) 64.dp else 44.dp)
-                    .clip(CircleShape)
-            )
-
-            if (expanded) {
-                Text(
-                    text = "Halo, ${auth.displayName}!",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (auth.isFounder) "FOUNDER" else "ADMIN",
-                    color = TileMint,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            AdminNavTab.entries.forEach { tab ->
-                val isSelected = tab == selectedTab
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isSelected) NavySidebarPill else Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable { onSelectTab(tab) }
-                        .testTag("nav_${tab.name.lowercase()}")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = if (expanded) 12.dp else 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center
-                    ) {
-                        Icon(
-                            tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (isSelected) InkPrimary else Color(0xFFD5E1E8),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        if (expanded) {
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = tab.label,
-                                color = if (isSelected) InkPrimary else Color(0xFFD5E1E8),
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.weight(1f, fill = true))
-
-            if (expanded) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = NavySidebarDark,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = TileMint, modifier = Modifier.size(24.dp))
-                        Text("Mode Nobar", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Text("Bagi layar & nonton bareng admin", color = Color(0xFFA7BAC6), fontSize = 10.sp, textAlign = TextAlign.Center)
-                        Button(
-                            onClick = onOpenNobarQuick,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealAction),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Buka Nobar", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdminFrostedHeader(
-    title: String,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    pendingReports: Int,
-    onOpenNotifications: () -> Unit,
-    onSignOut: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.ExtraBold,
-            color = InkPrimary,
-            maxLines = 1
-        )
-
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = FrostCardLight,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
-            modifier = Modifier
-                .weight(1f)
-                .height(42.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(Icons.Rounded.Search, contentDescription = "Cari", tint = InkMuted, modifier = Modifier.size(18.dp))
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    singleLine = true,
-                    textStyle = TextStyle(color = InkPrimary, fontSize = 13.sp),
-                    decorationBox = { innerTextField ->
-                        if (searchQuery.isEmpty()) {
-                            Text("Cari email, dosen...", color = InkMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        innerTextField()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Box {
-            Surface(
-                shape = CircleShape,
-                color = FrostCardLight,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f))
-            ) {
-                IconButton(onClick = onOpenNotifications, modifier = Modifier.testTag("header_notifications_button")) {
-                    Icon(Icons.Rounded.Notifications, contentDescription = "Laporan menunggu", tint = InkPrimary)
-                }
-            }
-            if (pendingReports > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = (-2).dp, y = 2.dp)
-                        .size(17.dp)
-                        .clip(CircleShape)
-                        .background(TealAction),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(pendingReports.coerceAtMost(99).toString(), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Surface(
-            shape = CircleShape,
-            color = TealAction
-        ) {
-            IconButton(onClick = onSignOut, modifier = Modifier.testTag("sign_out_button")) {
-                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Keluar akun", tint = Color.White)
             }
         }
     }

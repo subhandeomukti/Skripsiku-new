@@ -1,5 +1,6 @@
 package com.aistudio.skripsiku.admin.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,11 +44,11 @@ import androidx.compose.ui.unit.dp
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
-import com.aistudio.skripsiku.admin.ui.theme.FrostCardLight
+import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
+import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
-import com.aistudio.skripsiku.admin.ui.theme.TealAction
-import com.aistudio.skripsiku.admin.ui.theme.TileIce
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -74,8 +75,10 @@ fun LecturersTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -95,7 +98,7 @@ fun LecturersTab(
                             reason = ""
                         },
                         enabled = email.isNotBlank() && !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("grant_dosen_button")
                     ) { Text("Aktifkan") }
@@ -112,13 +115,13 @@ fun LecturersTab(
             }
         }
         items(filtered, key = { it.email }) { lec ->
-            FrostCard(containerColor = FrostCardLight) {
+            FrostCard(containerColor = PureCanvas) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(lec.displayName.ifBlank { lec.email }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = (if (lec.status == "ACTIVE") SuccessGreen else DangerCoral).copy(alpha = 0.16f)
+                            color = (if (lec.status == "ACTIVE") SuccessGreen else DangerCoral).copy(alpha = 0.14f)
                         ) {
                             Text(
                                 lec.status,
@@ -132,7 +135,7 @@ fun LecturersTab(
                     Text(lec.email, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     if (lec.institution.isNotBlank()) Text(lec.institution, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, true, "Diaktifkan ulang") }) { Text("Aktifkan", color = TealAction) }
+                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, true, "Diaktifkan ulang") }) { Text("Aktifkan", color = RoyalNavy) }
                         TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, false, "Dicabut dari list") }) { Text("Cabut", color = DangerCoral) }
                     }
                 }
@@ -141,7 +144,7 @@ fun LecturersTab(
         if (ui.auditLogs.isNotEmpty()) {
             item { Text("Log Audit RBAC Terbaru", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             items(ui.auditLogs.take(20), key = { it.id }) { log ->
-                FrostCard(containerColor = TileIce) {
+                FrostCard(containerColor = IceCard, border = null) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                         Text("${log.action} • ${log.targetEmail}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text("${log.reason} (${formatTs(log.createdAt)})", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
@@ -163,7 +166,7 @@ fun UsersTab(
     onDeleteLog: (String) -> Unit
 ) {
     if (!isFounder) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().background(PureCanvas).padding(16.dp)) {
             SectionCard(title = "Khusus Founder") {
                 Text("Log aktivitas, reset kuota AI, dan inspeksi naskah hanya dapat diakses oleh akun Founder.", style = MaterialTheme.typography.bodyMedium)
             }
@@ -176,13 +179,15 @@ fun UsersTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(filtered, key = { it.userId }) { u ->
             val usageHours = u.totalUsageSeconds / 3600.0
-            FrostCard(containerColor = FrostCardLight) {
+            FrostCard(containerColor = PureCanvas) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(u.displayName.ifBlank { u.email }, fontWeight = FontWeight.Bold)
                     Text(u.email, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
@@ -190,14 +195,14 @@ fun UsersTab(
                         "${u.deviceModel} • ${u.appVersion} • Login: ${u.loginCount}x • Pakai: ${String.format(Locale.US, "%.1f", usageHours)} jam",
                         style = MaterialTheme.typography.bodySmall
                     )
-                    Text("Kuota AI terpakai: ${u.aiQuotaUsedWords} kata (Reset: ${u.aiQuotaResetCount}x)", style = MaterialTheme.typography.bodySmall, color = TealAction, fontWeight = FontWeight.SemiBold)
+                    Text("Kuota AI terpakai: ${u.aiQuotaUsedWords} kata (Reset: ${u.aiQuotaResetCount}x)", style = MaterialTheme.typography.bodySmall, color = RoyalNavy, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(onClick = { onResetQuota(u) }, shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset kuota AI")
-                            Text(" Reset Kuota")
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Reset kuota AI", tint = RoyalNavy)
+                            Text(" Reset Kuota", color = RoyalNavy)
                         }
                         IconButton(onClick = { onInspectDocs(u) }) {
-                            Icon(Icons.Rounded.Description, contentDescription = "Lihat naskah pengguna", tint = TealAction)
+                            Icon(Icons.Rounded.Description, contentDescription = "Lihat naskah pengguna", tint = RoyalNavy)
                         }
                         IconButton(onClick = { onDeleteLog(u.userId) }) {
                             Icon(Icons.Rounded.Delete, contentDescription = "Hapus log pengguna", tint = DangerCoral)
@@ -211,10 +216,11 @@ fun UsersTab(
     ui.inspectedUser?.let { target ->
         AlertDialog(
             onDismissRequest = onCloseInspect,
+            containerColor = PureCanvas,
             title = { Text("Naskah: ${target.displayName.ifBlank { target.email }}") },
             text = {
                 if (ui.loadingInspectedDocs) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = RoyalNavy)
                 } else if (ui.inspectedDocs.isEmpty()) {
                     Text("Pengguna ini belum memiliki naskah tersimpan.")
                 } else {
@@ -248,8 +254,10 @@ fun TemplatesTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { Text("Laporan & Usulan Template (${filteredReports.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
@@ -257,14 +265,14 @@ fun TemplatesTab(
             item { Text("Belum ada laporan template masuk.", color = InkSecondary) }
         }
         items(filteredReports, key = { it.id }) { rep ->
-            FrostCard(containerColor = FrostCardLight) {
+            FrostCard(containerColor = PureCanvas) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(rep.templateName.ifBlank { rep.submissionType }, fontWeight = FontWeight.Bold)
-                    Text("${rep.institution} • ${rep.category} • Status: ${rep.status}", style = MaterialTheme.typography.bodySmall, color = TealAction, fontWeight = FontWeight.SemiBold)
+                    Text("${rep.institution} • ${rep.category} • Status: ${rep.status}", style = MaterialTheme.typography.bodySmall, color = RoyalNavy, fontWeight = FontWeight.SemiBold)
                     Text(rep.reasonOrDetail, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { onUpdateReport(rep.id, "DISETUJUI", "Disetujui via SkripsiKu Admin") }) { Text("Setujui", color = SuccessGreen) }
-                        TextButton(onClick = { onUpdateReport(rep.id, "PERLU_REVISI", "Mohon lengkapi pedoman resmi") }) { Text("Revisi") }
+                        TextButton(onClick = { onUpdateReport(rep.id, "PERLU_REVISI", "Mohon lengkapi pedoman resmi") }) { Text("Revisi", color = RoyalNavy) }
                         TextButton(onClick = { onUpdateReport(rep.id, "DITOLAK", "Belum memenuhi kriteria") }) { Text("Tolak", color = DangerCoral) }
                     }
                 }
@@ -272,7 +280,7 @@ fun TemplatesTab(
         }
         item { Text("Template Cloud Terbit (${filteredTemplates.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         items(filteredTemplates, key = { it.id }) { tpl ->
-            FrostCard(containerColor = TileIce) {
+            FrostCard(containerColor = IceCard, border = null) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(tpl.name, fontWeight = FontWeight.SemiBold)
@@ -297,7 +305,7 @@ fun SystemTab(
     onSetJumpscare: (Boolean) -> Unit
 ) {
     if (!isFounder) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().background(PureCanvas).padding(16.dp)) {
             SectionCard(title = "Khusus Founder") {
                 Text("Kontrol pemeliharaan global, Update APK, dan Jumpscare hanya dapat diubah oleh akun Founder.")
             }
@@ -323,8 +331,10 @@ fun SystemTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -338,7 +348,7 @@ fun SystemTab(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { onSaveMaintenance(maintOn, maintMsg) },
-                    colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_maintenance_button")
                 ) {
@@ -359,12 +369,12 @@ fun SystemTab(
                 } else {
                     "Belum ada siaran update global aktif."
                 }
-                Text(activeLabel, style = MaterialTheme.typography.labelMedium, color = TealAction, fontWeight = FontWeight.SemiBold)
+                Text(activeLabel, style = MaterialTheme.typography.labelMedium, color = RoyalNavy, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onUpdateAll,
                     enabled = !ui.isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("broadcast_update_all_button")
                 ) {
@@ -393,7 +403,7 @@ fun SystemTab(
                     enabled = !ui.isBusy,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_update_button")
-                ) { Text("Simpan Konfigurasi Manual") }
+                ) { Text("Simpan Konfigurasi Manual", color = RoyalNavy) }
             }
         }
         item {
@@ -422,7 +432,7 @@ fun SystemTab(
 
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    FrostCard(containerColor = FrostCardLight) {
+    FrostCard(containerColor = IceCard, border = null) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))

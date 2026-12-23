@@ -8,47 +8,48 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.skripsiku.admin.R
 
-// Image 2 — Tactile Cool Slate & Frosted Claymorphic Admin Palette
-val SlateCanvasTop = Color(0xFFD5E0E6)
-val SlateCanvasBottom = Color(0xFFBECAD3)
-val SlateCanvas = Color(0xFFC8D5DD)
-val NavySidebar = Color(0xFF233546)
-val NavySidebarDark = Color(0xFF1A2937)
-val NavySidebarPill = Color(0xFFDCE6EC)
-val FrostSurface = Color(0xFFDCE6EC)
-val FrostCardLight = Color(0xFFE5EDF2)
-val FrostBorderLight = Color(0xFFF6FAFC)
-val FrostShadowTint = Color(0xFF97A9B5)
+val PlusJakartaSansFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans, FontWeight.ExtraBold)
+)
 
-val HeroSlateStart = Color(0xFF475C6C)
-val HeroSlateEnd = Color(0xFF5D7484)
-val TealAction = Color(0xFF3A7D8C)
-val TealActionLight = Color(0xFF5B9EAA)
+val InterFontFamily = FontFamily(
+    Font(R.font.inter, FontWeight.Normal),
+    Font(R.font.inter, FontWeight.Medium),
+    Font(R.font.inter, FontWeight.SemiBold),
+    Font(R.font.inter, FontWeight.Bold)
+)
 
-val InkPrimary = Color(0xFF1B2B38)
-val InkSecondary = Color(0xFF4A5E6D)
-val InkMuted = Color(0xFF6B7F8E)
+// Clean White + Deep Royal Navy + Soft Ice Lavender-Blue Palette (Reference UI)
+val PureCanvas = Color(0xFFFFFFFF)
+val SoftCanvas = Color(0xFFF8FAFC)
+val RoyalNavy = Color(0xFF0B356A)
+val RoyalNavyDark = Color(0xFF07254C)
+val IceCard = Color(0xFFEEF3FA)
+val IceCardPressed = Color(0xFFE3ECF7)
+val SearchPillBg = Color(0xFFF3F6FB)
+val HairlineOutline = Color(0xFFE1E7F1)
+val BannerOutline = Color(0xFF475569)
 
-val TileMint = Color(0xFF8ECBC7)
-val TileSlate = Color(0xFFB6C3CD)
-val TileIce = Color(0xFFDDE7EE)
-val TilePeriwinkle = Color(0xFF8D90B9)
+val InkPrimary = Color(0xFF101D33)
+val InkSecondary = Color(0xFF6B788E)
+val InkMuted = Color(0xFF94A3B8)
 
-val ChartIce = Color(0xFFD8E4EC)
-val ChartAqua = Color(0xFF7BC4CD)
-val ChartTeal = Color(0xFF316C7D)
-val ChartBlue = Color(0xFF5A8FBA)
-val ChartPurple = Color(0xFF5C56A8)
+val SuccessGreen = Color(0xFF16A34A)
+val WarningAmber = Color(0xFFD97706)
+val DangerCoral = Color(0xFFDC2626)
 
-val SuccessGreen = Color(0xFF1E8E63)
-val WarningAmber = Color(0xFFD9822B)
-val DangerCoral = Color(0xFFD64545)
-
-// Image 3 — Dark Theater Watch Party Palette
+// Dark Theater Watch Room Palette (Nobar Active Stage)
 val TheaterBg = Color(0xFF071022)
 val TheaterCard = Color(0xFF0F1C36)
 val TheaterCardAlt = Color(0xFF162749)
@@ -62,37 +63,35 @@ val TheaterText = Color(0xFFF8FAFC)
 val TheaterTextMuted = Color(0xFF94A3B8)
 
 private val AdminLightColorScheme = lightColorScheme(
-    primary = TealAction,
+    primary = RoyalNavy,
     onPrimary = Color.White,
-    primaryContainer = TileMint,
-    onPrimaryContainer = InkPrimary,
-    secondary = NavySidebar,
+    primaryContainer = IceCard,
+    onPrimaryContainer = RoyalNavy,
+    secondary = RoyalNavyDark,
     onSecondary = Color.White,
-    secondaryContainer = FrostCardLight,
+    secondaryContainer = SearchPillBg,
     onSecondaryContainer = InkPrimary,
-    tertiary = ChartPurple,
-    onTertiary = Color.White,
-    background = SlateCanvas,
+    background = PureCanvas,
     onBackground = InkPrimary,
-    surface = FrostSurface,
+    surface = PureCanvas,
     onSurface = InkPrimary,
-    surfaceVariant = FrostCardLight,
+    surfaceVariant = IceCard,
     onSurfaceVariant = InkSecondary,
     error = DangerCoral,
     onError = Color.White,
-    outline = Color(0xFFA7B8C4),
-    outlineVariant = Color(0xFFC2D0D9)
+    outline = HairlineOutline,
+    outlineVariant = Color(0xFFCBD5E1)
 )
 
 private val AdminTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
-    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
-    titleLarge = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, color = InkPrimary),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = InkSecondary),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+    headlineMedium = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
+    headlineSmall = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
+    titleLarge = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
+    titleMedium = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary),
+    bodyMedium = TextStyle(fontFamily = InterFontFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, color = InkPrimary),
+    bodySmall = TextStyle(fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = InkSecondary),
+    labelMedium = TextStyle(fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+    labelSmall = TextStyle(fontFamily = InterFontFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
 )
 
 private val AdminShapes = Shapes(

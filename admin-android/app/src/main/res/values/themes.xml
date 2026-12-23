@@ -1,7 +1,7 @@
 <resources>
-    <style name="Theme.SkripsiKuAdmin" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#C9D6DD</item>
-        <item name="android:statusBarColor">#233546</item>
-        <item name="android:navigationBarColor">#C9D6DD</item>
+    <style name="Theme.SkripsiKuAdmin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
     </style>
 </resources>

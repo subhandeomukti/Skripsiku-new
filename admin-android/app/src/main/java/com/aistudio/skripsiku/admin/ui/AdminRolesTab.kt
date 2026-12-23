@@ -1,18 +1,16 @@
 package com.aistudio.skripsiku.admin.ui
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,15 +48,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.AdminRecord
-import com.aistudio.skripsiku.admin.ui.theme.ChartPurple
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
-import com.aistudio.skripsiku.admin.ui.theme.FrostCardLight
+import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
+import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
-import com.aistudio.skripsiku.admin.ui.theme.TealAction
-import com.aistudio.skripsiku.admin.ui.theme.TileIce
-import com.aistudio.skripsiku.admin.ui.theme.TileMint
 import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
 import java.util.Locale
 
@@ -84,23 +79,25 @@ fun AdminAccountsTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            FrostCard(containerColor = TileIce) {
+            Surface(shape = RoundedCornerShape(20.dp), color = RoyalNavy) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = TealAction)
-                        Text("Aturan Peran Admin & AI Tak Terbatas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White)
+                        Text("Aturan Peran Admin & AI Tak Terbatas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Text(
-                        "• Admin Lama (LEGACY): Otomatis mendapat AI Tak Terbatas di SkripsiKu.\n" +
-                            "• Admin Baru (NEW): Harus menggunakan aplikasi SkripsiKu utama selama 45 jam (atau target jam Founder) sebelum AI Tak Terbatas terbuka.\n" +
-                            "• Founder dapat memindah peran Admin Lama/Baru atau memaksa buka/batasi AI kapan saja.",
+                        "• Admin Lama (LEGACY): Otomatis mendapat AI Tak Terbatas.\n" +
+                            "• Admin Baru (NEW): Wajib memakai SkripsiKu 45 jam (bisa diubah Founder) untuk membuka AI Tak Terbatas.\n" +
+                            "• Founder dapat memindah peran atau mengoverride akses AI kapan saja.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
+                        color = Color.White.copy(alpha = 0.85f)
                     )
                 }
             }
@@ -108,7 +105,7 @@ fun AdminAccountsTab(
 
         if (isFounder) {
             item {
-                FrostCard {
+                FrostCard(containerColor = IceCard, border = null) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Tambah atau Atur Peran Admin", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
@@ -124,14 +121,20 @@ fun AdminAccountsTab(
                                 selected = selectedTier == "NEW",
                                 onClick = { selectedTier = "NEW" },
                                 label = { Text("Admin Baru (${hoursInput.ifBlank { "45" }}j)") },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TileMint),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = RoyalNavy,
+                                    selectedLabelColor = Color.White
+                                ),
                                 modifier = Modifier.weight(1f).testTag("tier_new_chip")
                             )
                             FilterChip(
                                 selected = selectedTier == "LEGACY",
                                 onClick = { selectedTier = "LEGACY" },
                                 label = { Text("Admin Lama (Bebas)") },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TileMint),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = RoyalNavy,
+                                    selectedLabelColor = Color.White
+                                ),
                                 modifier = Modifier.weight(1f).testTag("tier_legacy_chip")
                             )
                         }
@@ -151,7 +154,10 @@ fun AdminAccountsTab(
                                     selected = selectedAiMode == modeKey,
                                     onClick = { selectedAiMode = modeKey },
                                     label = { Text(modeLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = TileMint),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = RoyalNavy,
+                                        selectedLabelColor = Color.White
+                                    ),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -171,7 +177,7 @@ fun AdminAccountsTab(
                                 noteInput = ""
                             },
                             enabled = emailInput.isNotBlank() && !ui.isBusy,
-                            colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_admin_button")
                         ) {
@@ -197,7 +203,7 @@ fun AdminAccountsTab(
             val unlimited = isFounderRow || admin.isUnlimitedAiActive(usageSeconds)
             val progress = if (isFounderRow) 1f else admin.progressFraction(usageSeconds)
 
-            FrostCard(containerColor = FrostCardLight) {
+            FrostCard(containerColor = PureCanvas) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -211,14 +217,14 @@ fun AdminAccountsTab(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (unlimited) TileMint else TileIce,
+                                color = if (unlimited) IceCard else IceCard,
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         if (unlimited) Icons.Rounded.VerifiedUser else Icons.Rounded.LockClock,
                                         contentDescription = null,
-                                        tint = InkPrimary,
+                                        tint = RoyalNavy,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -243,7 +249,7 @@ fun AdminAccountsTab(
                                     onClick = { editingAdmin = admin },
                                     modifier = Modifier.testTag("edit_admin_${admin.email}")
                                 ) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "Atur peran ${admin.email}", tint = TealAction)
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Atur peran ${admin.email}", tint = RoyalNavy)
                                 }
                                 IconButton(onClick = { onRemoveAdmin(admin.email) }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Hapus ${admin.email}", tint = DangerCoral)
@@ -252,14 +258,13 @@ fun AdminAccountsTab(
                         }
                     }
 
-                    // Status Pills & 45-Hour Progress Bar
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = when {
-                                unlimited -> SuccessGreen.copy(alpha = 0.16f)
-                                admin.aiAccessMode == "FORCE_LIMITED" -> DangerCoral.copy(alpha = 0.16f)
-                                else -> WarningAmber.copy(alpha = 0.18f)
+                                unlimited -> SuccessGreen.copy(alpha = 0.14f)
+                                admin.aiAccessMode == "FORCE_LIMITED" -> DangerCoral.copy(alpha = 0.14f)
+                                else -> WarningAmber.copy(alpha = 0.14f)
                             }
                         ) {
                             Text(
@@ -283,13 +288,10 @@ fun AdminAccountsTab(
                         }
 
                         if (!isFounderRow) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = ChartPurple.copy(alpha = 0.14f)
-                            ) {
+                            Surface(shape = RoundedCornerShape(50), color = IceCard) {
                                 Text(
                                     if (admin.isLegacy) "Admin Lama" else "Admin Baru",
-                                    color = ChartPurple,
+                                    color = RoyalNavy,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -299,11 +301,11 @@ fun AdminAccountsTab(
                     }
 
                     if (!isFounderRow && !admin.isLegacy) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             LinearProgressIndicator(
                                 progress = { progress },
-                                color = if (unlimited) SuccessGreen else TealAction,
-                                trackColor = Color.White,
+                                color = if (unlimited) SuccessGreen else RoyalNavy,
+                                trackColor = IceCard,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(7.dp)
@@ -350,22 +352,25 @@ private fun AdminRoleEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = PureCanvas,
         title = { Text("Atur Peran & AI Admin") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(admin.email, fontWeight = FontWeight.Bold, color = TealAction)
+                Text(admin.email, fontWeight = FontWeight.Bold, color = RoyalNavy)
                 Text("Jenis Admin", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilterChip(
                         selected = tier == "LEGACY",
                         onClick = { tier = "LEGACY" },
                         label = { Text("Admin Lama") },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = RoyalNavy, selectedLabelColor = Color.White),
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = tier == "NEW",
                         onClick = { tier = "NEW" },
                         label = { Text("Admin Baru") },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = RoyalNavy, selectedLabelColor = Color.White),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -383,6 +388,7 @@ private fun AdminRoleEditDialog(
                             selected = aiMode == key,
                             onClick = { aiMode = key },
                             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = RoyalNavy, selectedLabelColor = Color.White),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -402,7 +408,7 @@ private fun AdminRoleEditDialog(
                     val parsedHours = hours.toLongOrNull() ?: AdminConfig.DEFAULT_REQUIRED_USAGE_HOURS
                     onSave(tier, aiMode, parsedHours, note)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = TealAction)
+                colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy)
             ) { Text("Simpan") }
         },
         dismissButton = {

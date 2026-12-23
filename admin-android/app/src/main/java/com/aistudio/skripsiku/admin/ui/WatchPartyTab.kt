@@ -124,7 +124,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun WatchPartyTab(
     ui: AdminDashboardUiState,
     auth: AdminAuthState.Authorized,
-    viewModel: AdminViewModel
+    viewModel: AdminViewModel,
+    isFullscreen: Boolean,
+    onFullscreenChange: (Boolean) -> Unit
 ) {
     val activeRoom = ui.activeWatchRoom
     if (activeRoom == null) {
@@ -142,7 +144,9 @@ fun WatchPartyTab(
         room = activeRoom,
         ui = ui,
         auth = auth,
-        viewModel = viewModel
+        viewModel = viewModel,
+        isFullscreen = isFullscreen,
+        onFullscreenChange = onFullscreenChange
     )
 }
 
@@ -151,7 +155,9 @@ private fun WatchRoomStage(
     room: WatchRoomRecord,
     ui: AdminDashboardUiState,
     auth: AdminAuthState.Authorized,
-    viewModel: AdminViewModel
+    viewModel: AdminViewModel,
+    isFullscreen: Boolean,
+    onFullscreenChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -159,7 +165,7 @@ private fun WatchRoomStage(
     var localVideoUri by remember(room.id) { mutableStateOf<Uri?>(null) }
     var micOn by remember(room.id) { mutableStateOf(false) }
     var speakerMuted by remember(room.id) { mutableStateOf(false) }
-    var isFullscreen by remember { mutableStateOf(false) }
+    var sharedVideoIsLandscape by remember(room.id) { mutableStateOf(false) }
     var showParticipantsDialog by remember { mutableStateOf(false) }
     var showMoreDialog by remember { mutableStateOf(false) }
     var sliderFraction by remember { mutableFloatStateOf(0f) }
@@ -355,6 +361,73 @@ private fun WatchRoomStage(
         ?: remoteVideoTracks.values.firstOrNull()
 
     val isHostOrFounder = room.hostUid == auth.uid || auth.isFounder
+    val hasVideoSource = (room.mediaMode == "VIDEO" && room.videoUrl.isNotBlank()) || localVideoUri != null
+
+    val togglePlayPause: () -> Unit = {
+        val nextPlay = !room.playing
+        exoPlayer.playWhenReady = nextPlay
+        viewModel.updateWatchPlayback(
+            mediaMode = if (localVideoUri != null || room.videoUrl.isNotBlank()) "VIDEO" else room.mediaMode,
+            videoTitle = room.videoTitle,
+            videoUrl = room.videoUrl,
+            playing = nextPlay,
+            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
+            hdEnabled = room.hdEnabled
+        )
+    }
+
+    val toggleMute: () -> Unit = {
+        speakerMuted = !speakerMuted
+        exoPlayer.volume = if (speakerMuted) 0f else 1f
+    }
+
+    val commitSeek: () -> Unit = {
+        val targetMs = (sliderFraction * playerDurationMs).toLong().coerceAtLeast(0L)
+        if (playerDurationMs > 0L) {
+            exoPlayer.seekTo(targetMs)
+            viewModel.updateWatchPlayback(
+                mediaMode = room.mediaMode,
+                videoTitle = room.videoTitle,
+                videoUrl = room.videoUrl,
+                playing = room.playing,
+                positionMs = targetMs,
+                hdEnabled = room.hdEnabled
+            )
+        }
+    }
+
+    val toggleHd: () -> Unit = {
+        viewModel.updateWatchPlayback(
+            mediaMode = room.mediaMode,
+            videoTitle = room.videoTitle,
+            videoUrl = room.videoUrl,
+            playing = room.playing,
+            positionMs = room.positionMs,
+            hdEnabled = !room.hdEnabled
+        )
+    }
+
+    if (isFullscreen) {
+        WatchFullscreenStage(
+            activeVideoTrack = activeScreenTrack,
+            eglBaseContext = rtcManager.eglBaseContext,
+            exoPlayer = exoPlayer,
+            hasVideoSource = hasVideoSource,
+            room = room,
+            participantsCount = ui.watchParticipants.size,
+            defaultLandscape = if (room.mediaMode == "SCREEN_SHARE") sharedVideoIsLandscape else true,
+            speakerMuted = speakerMuted,
+            sliderFraction = sliderFraction,
+            playerDurationMs = playerDurationMs,
+            onTogglePlayPause = togglePlayPause,
+            onToggleMute = toggleMute,
+            onSliderChange = { sliderFraction = it },
+            onSeekCommit = commitSeek,
+            onToggleHd = toggleHd,
+            onDismiss = { onFullscreenChange(false) }
+        )
+        return
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -502,10 +575,11 @@ private fun WatchRoomStage(
                             WatchWebRtcVideoView(
                                 videoTrack = activeScreenTrack,
                                 eglBaseContext = rtcManager.eglBaseContext,
+                                onFrameDimensionsChanged = { w, h -> sharedVideoIsLandscape = w > h },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        (room.mediaMode == "VIDEO" && room.videoUrl.isNotBlank()) || localVideoUri != null -> {
+                        hasVideoSource -> {
                             AndroidView(
                                 factory = { ctx ->
                                     PlayerView(ctx).apply {
@@ -569,12 +643,20 @@ private fun WatchRoomStage(
                         }
                     }
 
-                    // Top-right Fullscreen icon
-                    IconButton(
-                        onClick = { isFullscreen = true },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                    // Top-right Fullscreen icon with high-contrast pill
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
                     ) {
-                        Icon(Icons.Rounded.Fullscreen, contentDescription = "Layar penuh", tint = Color.White)
+                        IconButton(
+                            onClick = { onFullscreenChange(true) },
+                            modifier = Modifier.testTag("watch_fullscreen_button")
+                        ) {
+                            Icon(Icons.Rounded.Fullscreen, contentDescription = "Layar penuh", tint = Color.White)
+                        }
                     }
                 }
 
@@ -589,18 +671,7 @@ private fun WatchRoomStage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(
-                            onClick = {
-                                val nextPlay = !room.playing
-                                exoPlayer.playWhenReady = nextPlay
-                                viewModel.updateWatchPlayback(
-                                    mediaMode = if (localVideoUri != null || room.videoUrl.isNotBlank()) "VIDEO" else room.mediaMode,
-                                    videoTitle = room.videoTitle,
-                                    videoUrl = room.videoUrl,
-                                    playing = nextPlay,
-                                    positionMs = exoPlayer.currentPosition.coerceAtLeast(0L),
-                                    hdEnabled = room.hdEnabled
-                                )
-                            },
+                            onClick = togglePlayPause,
                             modifier = Modifier.testTag("watch_play_pause_button")
                         ) {
                             Icon(
@@ -609,12 +680,7 @@ private fun WatchRoomStage(
                                 tint = TheaterText
                             )
                         }
-                        IconButton(
-                            onClick = {
-                                speakerMuted = !speakerMuted
-                                exoPlayer.volume = if (speakerMuted) 0f else 1f
-                            }
-                        ) {
+                        IconButton(onClick = toggleMute) {
                             Icon(
                                 if (speakerMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                                 contentDescription = "Suara",
@@ -624,20 +690,7 @@ private fun WatchRoomStage(
                         Slider(
                             value = sliderFraction,
                             onValueChange = { sliderFraction = it },
-                            onValueChangeFinished = {
-                                val targetMs = (sliderFraction * playerDurationMs).toLong().coerceAtLeast(0L)
-                                if (playerDurationMs > 0L) {
-                                    exoPlayer.seekTo(targetMs)
-                                    viewModel.updateWatchPlayback(
-                                        mediaMode = room.mediaMode,
-                                        videoTitle = room.videoTitle,
-                                        videoUrl = room.videoUrl,
-                                        playing = room.playing,
-                                        positionMs = targetMs,
-                                        hdEnabled = room.hdEnabled
-                                    )
-                                }
-                            },
+                            onValueChangeFinished = commitSeek,
                             colors = SliderDefaults.colors(
                                 thumbColor = TheaterBlue,
                                 activeTrackColor = TheaterBlue,
@@ -651,16 +704,7 @@ private fun WatchRoomStage(
                             border = BorderStroke(1.dp, if (room.hdEnabled) TheaterBlue else TheaterStroke),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .clickable {
-                                    viewModel.updateWatchPlayback(
-                                        mediaMode = room.mediaMode,
-                                        videoTitle = room.videoTitle,
-                                        videoUrl = room.videoUrl,
-                                        playing = room.playing,
-                                        positionMs = room.positionMs,
-                                        hdEnabled = !room.hdEnabled
-                                    )
-                                }
+                                .clickable(onClick = toggleHd)
                         ) {
                             Text(
                                 "HD",
@@ -670,7 +714,10 @@ private fun WatchRoomStage(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
-                        IconButton(onClick = { isFullscreen = true }) {
+                        IconButton(
+                            onClick = { onFullscreenChange(true) },
+                            modifier = Modifier.testTag("watch_controls_fullscreen_button")
+                        ) {
                             Icon(Icons.Rounded.Fullscreen, contentDescription = "Layar penuh", tint = TheaterText)
                         }
                     }
@@ -886,16 +933,6 @@ private fun WatchRoomStage(
             onUpdateSettings = viewModel::updateRoomSettings,
             onSendMessage = viewModel::sendWatchMessage,
             onDismiss = { showMoreDialog = false }
-        )
-    }
-
-    if (isFullscreen) {
-        WatchFullscreenDialog(
-            activeVideoTrack = activeScreenTrack,
-            eglBaseContext = rtcManager.eglBaseContext,
-            room = room,
-            participantsCount = ui.watchParticipants.size,
-            onDismiss = { isFullscreen = false }
         )
     }
 }
