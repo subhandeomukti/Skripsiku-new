@@ -141,12 +141,14 @@
     }
     if (platform === "iphone") {
       deviceDetectedBanner.textContent =
-        "Perangkat terdeteksi: iPhone / iPad (iOS). Gunakan tombol Buka Ruang Kuliah Web atau pasang lewat Safari → Bagikan → Tambah ke Layar Utama (file .apk khusus Android).";
+        "Perangkat terdeteksi: iPhone / iPad (iOS). File .apk tidak berjalan di iOS — ketuk Buka Ruang Kuliah Web di bawah atau pasang lewat Safari → Bagikan → Tambah ke Layar Utama.";
       installPwaBtn.classList.remove("hidden");
       installPwaBtn.textContent = "Cara Pasang di iPhone";
     } else if (platform === "desktop") {
       deviceDetectedBanner.textContent =
-        "Perangkat terdeteksi: Laptop / Komputer. Anda dapat langsung membuka Ruang Kuliah Web di browser atau memasangnya sebagai aplikasi desktop (PWA).";
+        "Perangkat terdeteksi: Laptop / Komputer. File .apk khusus Android — ketuk Buka Ruang Kuliah Web untuk langsung memakai SkripsiKu di browser atau pasang sebagai aplikasi desktop.";
+      installPwaBtn.classList.remove("hidden");
+      installPwaBtn.textContent = "Cara Pasang di Laptop";
     } else {
       deviceDetectedBanner.textContent =
         "Perangkat terdeteksi: HP Android. Anda bisa langsung mengunduh file .apk di bawah atau masuk lewat Ruang Kuliah Web.";
@@ -267,6 +269,16 @@
   });
   closeModalBtn.addEventListener("click", () => linkModal.classList.remove("open"));
   linkModal.addEventListener("click", (e) => { if (e.target === linkModal) linkModal.classList.remove("open"); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") linkModal.classList.remove("open");
+  });
+  downloadBtn.addEventListener("click", (e) => {
+    if (platform === "iphone") {
+      e.preventDefault();
+      showToast("File .apk tidak bisa dipasang di iPhone/iPad. Gunakan tombol Buka Ruang Kuliah Web.");
+      document.getElementById("openWebAppBtn")?.focus();
+    }
+  });
 
   saveCustomUrlBtn.addEventListener("click", () => {
     const val = customUrlInput.value.trim();
@@ -317,7 +329,10 @@
   selectDocTab("makalah");
 
   if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker
+      .register("./sw.js")
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 
   refreshApkState(activeApkUrl);

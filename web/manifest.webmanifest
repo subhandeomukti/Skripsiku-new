@@ -2,7 +2,7 @@
   "name": "SkripsiKu — Ruang Kuliah & Penulisan Akademik",
   "short_name": "SkripsiKu",
   "description": "Aplikasi SkripsiKu untuk Android (.APK), iPhone (Safari PWA), dan Laptop/Komputer: Ruang Kuliah Online, Generator PPT Bahan Ajar, Bank Materi 1–16, dan Penulisan EYD V.",
-  "start_url": "./",
+  "start_url": "./ruang-kuliah.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

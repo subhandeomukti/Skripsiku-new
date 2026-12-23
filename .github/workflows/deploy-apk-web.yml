@@ -294,7 +294,7 @@ jobs:
           echo "APK SHA-256: $SHA256 ($SIZE_BYTES bytes)"
           sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/SkripsiKu-v1.0.apk?v=$RUN_NUMBER\"|" web/download-config.js
           sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
-          sed -i "s/skripsiku-portal-v2/skripsiku-portal-b$RUN_NUMBER/" web/sw.js
+          sed -i -E "s/skripsiku-portal-v[0-9]+/skripsiku-portal-b$RUN_NUMBER/" web/sw.js
           SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
           import datetime, json, os
           run_num = int(os.environ["RUN_NUMBER"])

@@ -2,8 +2,9 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#26433E" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SkripsiKu" />
@@ -22,7 +23,21 @@
   <link rel="icon" type="image/png" href="./assets/skripsiku-icon.png" />
   <link rel="apple-touch-icon" href="./assets/skripsiku-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      var isStandalone =
+        (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+        window.navigator.standalone === true;
+      var wantsPortal = window.location.search.indexOf("portal=1") !== -1;
+      if (isStandalone && !wantsPortal && !window.location.hash) {
+        window.location.replace("./ruang-kuliah.html");
+      }
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -35,10 +50,10 @@
         </div>
       </a>
       <nav class="nav-links" aria-label="Navigasi Utama">
-        <a href="#unduh" class="nav-link active">Akses &amp; Unduh</a>
-        <a href="#perangkat" class="nav-link">Android / iPhone / PC</a>
+        <a href="#unduh" class="nav-link active">Unduh</a>
+        <a href="#perangkat" class="nav-link">Panduan</a>
         <a href="#ruang-kuliah" class="nav-link">Ruang Kuliah</a>
-        <a href="#fitur" class="nav-link">Standar EYD V</a>
+        <a href="#fitur" class="nav-link">Fitur</a>
       </nav>
       <div class="topbar-actions">
         <a href="./ruang-kuliah.html" class="btn-ghost">Buka Web App</a>
@@ -51,11 +66,11 @@
     <section id="unduh" class="hero">
       <div class="hero-grid">
         <article class="frosted-card">
-          <span class="badge-pill"><span class="dot"></span>Versi Lintas Perangkat • Android, iPhone, Laptop &amp; Komputer</span>
+          <span class="badge-pill"><span class="dot"></span>Android, iPhone, Laptop &amp; PC</span>
           <h1 class="hero-title">Pakai SkripsiKu di Android, iPhone, Laptop &amp; PC</h1>
           <p class="hero-desc">
-            Pengguna <strong>HP Android</strong> dapat mengunduh file <span class="code-inline">.apk</span> resmi secara langsung.
-            Untuk pengguna <strong>iPhone/iPad (iOS)</strong>, <strong>Laptop</strong>, dan <strong>Komputer</strong> (yang secara sistem tidak bisa memasang file APK Android), buka atau pasang <strong>SkripsiKu Web App (PWA)</strong> agar akun Google, Ruang Kuliah Online, slide presentasi, dan antrean bimbingan tersinkron penuh.
+            Pengguna <strong>Android</strong> dapat mengunduh file <span class="code-inline">.apk</span> resmi.
+            Pengguna <strong>iPhone/iPad (iOS)</strong>, <strong>Laptop</strong>, dan <strong>PC</strong> dapat langsung membuka <strong>SkripsiKu Web App</strong> agar akun Google, Ruang Kuliah, slide presentasi, dan bimbingan tersinkron.
           </p>
           <div id="deviceDetectedBanner" class="status-banner info">Mendeteksi perangkat Anda...</div>
           <div id="apkStatusBanner" class="status-banner"><span id="apkStatusText">Memeriksa tautan file APK...</span></div>

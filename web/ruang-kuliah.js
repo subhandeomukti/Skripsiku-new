@@ -5,6 +5,10 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
@@ -43,6 +47,12 @@ const auth = getAuth(app);
 const db = getFirestore(app, FIRESTORE_DB_ID);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
+
+// Ensure Auth works on iOS Safari Private Mode & strict laptop storage partitioning.
+const authPersistenceReady = setPersistence(auth, browserLocalPersistence)
+  .catch(() => setPersistence(auth, browserSessionPersistence))
+  .catch(() => setPersistence(auth, inMemoryPersistence))
+  .catch(() => {});
 
 const state = {
   user: null,
@@ -84,7 +94,59 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(window.__skToastTimer);
-  window.__skToastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  window.__skToastTimer = setTimeout(() => el.classList.remove("show"), 3600);
+}
+
+function showAuthNotice(msg, isError = false) {
+  const el = $("authNoticeBanner");
+  if (!el) return;
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.className = isError ? "status-banner error" : "status-banner info";
+  el.textContent = msg;
+}
+
+function showHubError(msg) {
+  const el = $("hubErrorBanner");
+  if (!el) return;
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.classList.remove("hidden");
+  el.textContent = msg;
+}
+
+function isInAppBrowser() {
+  const ua = navigator.userAgent || "";
+  return /FBAN|FBAV|Instagram|Line\/|TikTok|BytedanceWebview|musical_ly|MicroMessenger|WhatsApp|Snapchat|Twitter/i.test(ua);
+}
+
+function formatAuthError(err) {
+  const code = err?.code || "";
+  if (code === "auth/unauthorized-domain") {
+    return `Domain "${window.location.hostname}" belum diizinkan untuk Login Google. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized Domains.`;
+  }
+  if (code === "auth/operation-not-allowed") {
+    return "Provider Login Google belum diaktifkan di Firebase Console → Authentication → Sign-in method.";
+  }
+  if (code === "auth/popup-blocked") {
+    return "Jendela login diblokir oleh browser. Izinkan pop-up untuk situs ini atau tekan Alternatif Login Redirect.";
+  }
+  if (code === "auth/popup-closed-by-user") {
+    return "Jendela login Google ditutup sebelum selesai. Silakan coba lagi.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Koneksi ke layanan login Google gagal. Periksa internet atau nonaktifkan pemblokir pelacak sementara.";
+  }
+  if (code === "auth/web-storage-unsupported") {
+    return "Penyimpanan browser diblokir (mis. Mode Privat Safari). Matikan Mode Privat atau izinkan cookie untuk login.";
+  }
+  return "Login Google gagal: " + (err?.message || code || "Terjadi kesalahan.");
 }
 
 function escapeHtml(str) {
@@ -376,15 +438,22 @@ function exportDeckToPptx(title, slides) {
 
   const blob = buildStoredZip(entries);
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
   const safeName = (title || "SkripsiKu_Slide").replace(/[^a-zA-Z0-9_\-]+/g, "_").slice(0, 60);
-  a.href = url;
-  a.download = `${safeName}.pptx`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-  showToast(`Berhasil mengunduh ${safeName}.pptx`);
+  try {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${safeName}.pptx`;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Keep Blob URL alive longer for iOS Safari's download confirmation dialog.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    showToast(`Mengunduh ${safeName}.pptx`);
+  } catch {
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
 }
 
 function exportDeckToPdfPrint(title, slides) {
@@ -404,7 +473,8 @@ function exportDeckToPdfPrint(title, slides) {
       </div>`
     )
     .join("");
-  window.print();
+  // Small delay lets iOS Safari flush print layout before opening Save-as-PDF sheet.
+  setTimeout(() => window.print(), 100);
 }
 
 // ---------------- Role & Auth ----------------
@@ -503,8 +573,18 @@ function subscribeRoleForUser(user) {
 }
 
 // ---------------- Hub Realtime Streams ----------------
+function handleStreamError(label, err) {
+  console.warn(`Firestore stream error (${label}):`, err);
+  if (err?.code === "permission-denied") {
+    showHubError(`Akses ditolak saat memuat ${label}. Pastikan akun Google Anda terverifikasi dan aturan Firestore sudah aktif.`);
+  } else if (err?.code === "unavailable") {
+    showHubError(`Koneksi database sedang terganggu saat memuat ${label}. Periksa jaringan internet Anda.`);
+  }
+}
+
 function subscribeHubStreams() {
   clearSubs(unsubsHub);
+  showHubError("");
   if (!state.user) return;
   const uid = state.user.uid;
 
@@ -516,7 +596,7 @@ function subscribeHubStreams() {
         state.rooms = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderRooms();
       },
-      () => {}
+      (err) => handleStreamError("ruang kuliah", err)
     )
   );
 
@@ -528,7 +608,7 @@ function subscribeHubStreams() {
         state.publishedDecks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderDecks();
       },
-      () => {}
+      (err) => handleStreamError("materi publik", err)
     )
   );
 
@@ -543,7 +623,7 @@ function subscribeHubStreams() {
             .sort((a, b) => (a.meetingNumber || 1) - (b.meetingNumber || 1));
           renderDecks();
         },
-        () => {}
+        (err) => handleStreamError("bank materi dosen", err)
       )
     );
   } else {
@@ -558,7 +638,7 @@ function subscribeHubStreams() {
         state.studentDecks = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderDecks();
       },
-      () => {}
+      (err) => handleStreamError("slide pribadi", err)
     )
   );
 
@@ -575,7 +655,7 @@ function subscribeHubStreams() {
           .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
         renderGuidance();
       },
-      () => {}
+      (err) => handleStreamError("antrean bimbingan", err)
     )
   );
 
@@ -588,7 +668,7 @@ function subscribeHubStreams() {
           state.lecturerRoles = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           renderRbacList();
         },
-        () => {}
+        (err) => handleStreamError("daftar dosen RBAC", err)
       )
     );
   } else {
@@ -791,36 +871,56 @@ async function syncBrowserMediaDevices(wantCamera, wantMic) {
   try {
     if (state.localStream) {
       state.localStream.getTracks().forEach((t) => t.stop());
+      state.localStream = null;
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: effectiveCam ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } } : false,
-      audio: wantMic
-    });
-    state.localStream = stream;
-    state.cameraOn = effectiveCam;
-    state.micOn = wantMic;
-
-    if (wantMic && stream.getAudioTracks().length > 0) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        const src = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        src.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        state.audioCtx = ctx;
-        state.analyserTimer = setInterval(() => {
-          analyser.getByteFrequencyData(data);
-          let max = 0;
-          for (let i = 0; i < data.length; i++) if (data[i] > max) max = data[i];
-          const pct = Math.min(100, Math.round((max / 180) * 100));
-          const label = $("localAudioMeterLabel");
-          if (label) label.textContent = `Level suara: ${pct}%`;
-          const fill = document.getElementById(`meter_${state.user?.uid}`);
-          if (fill) fill.style.width = `${pct}%`;
-        }, 120);
+    let stream;
+    let actualCam = effectiveCam;
+    let actualMic = wantMic;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: effectiveCam ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } } : false,
+        audio: wantMic
+      });
+    } catch (firstErr) {
+      // Desktop PCs without webcam: fall back cleanly to audio-only if mic was requested.
+      if (effectiveCam && wantMic && (firstErr?.name === "NotFoundError" || firstErr?.name === "OverconstrainedError")) {
+        stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+        actualCam = false;
+        showToast("Webcam tidak ditemukan — mengaktifkan mikrofon saja.");
+      } else {
+        throw firstErr;
       }
+    }
+    state.localStream = stream;
+    state.cameraOn = actualCam;
+    state.micOn = actualMic;
+
+    if (actualMic && stream.getAudioTracks().length > 0) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          if (ctx.state === "suspended") {
+            ctx.resume().catch(() => {});
+          }
+          const src = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          src.connect(analyser);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          state.audioCtx = ctx;
+          state.analyserTimer = setInterval(() => {
+            analyser.getByteFrequencyData(data);
+            let max = 0;
+            for (let i = 0; i < data.length; i++) if (data[i] > max) max = data[i];
+            const pct = Math.min(100, Math.round((max / 180) * 100));
+            const label = $("localAudioMeterLabel");
+            if (label) label.textContent = `Level suara: ${pct}%`;
+            const fill = document.getElementById(`meter_${state.user?.uid}`);
+            if (fill) fill.style.width = `${pct}%`;
+          }, 120);
+        }
+      } catch (_) {}
     }
     updateMediaButtons();
     renderParticipants();
@@ -828,7 +928,12 @@ async function syncBrowserMediaDevices(wantCamera, wantMic) {
     state.cameraOn = false;
     state.micOn = false;
     updateMediaButtons();
-    showToast("Izin kamera/mikrofon ditolak browser: " + (err?.message || "Periksa pengaturan situs."));
+    const reason = err?.name === "NotFoundError"
+      ? "Kamera atau mikrofon tidak ditemukan di perangkat ini."
+      : err?.name === "NotReadableError"
+        ? "Kamera/mikrofon sedang digunakan aplikasi lain."
+        : (err?.message || "Periksa izin kamera/mikrofon di pengaturan browser.");
+    showToast("Gagal mengakses kamera/mikrofon: " + reason);
   }
 }
 
@@ -857,6 +962,10 @@ async function pushParticipantMediaState() {
 
 async function enterClassRoom(roomObj) {
   if (!state.user || !roomObj) return;
+  if (roomObj.isLive === false) {
+    showToast("Sesi kuliah ini sudah berakhir.");
+    return;
+  }
   const uid = state.user.uid;
   const pRef = doc(db, "class_rooms", roomObj.id, "participants", uid);
   try {
@@ -906,7 +1015,7 @@ async function enterClassRoom(roomObj) {
       }
       state.activeRoom = { id: snap.id, ...snap.data() };
       renderLiveRoom();
-    }),
+    }, (err) => showToast("Gagal menyinkronkan ruang: " + (err?.message || ""))),
     onSnapshot(collection(db, "class_rooms", roomObj.id, "participants"), (snap) => {
       state.participants = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const me = state.participants.find((p) => p.userId === uid);
@@ -921,26 +1030,28 @@ async function enterClassRoom(roomObj) {
         showToast("Mikrofon Anda dibisukan oleh Host.");
       }
       renderParticipants();
-    }),
+    }, () => {}),
     onSnapshot(
       query(collection(db, "class_rooms", roomObj.id, "messages"), orderBy("createdAt", "asc"), limit(200)),
       (snap) => {
         state.messages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderMessages();
-      }
+      },
+      () => {}
     ),
     onSnapshot(
       query(collection(db, "class_rooms", roomObj.id, "slide_comments"), orderBy("createdAt", "desc"), limit(100)),
       (snap) => {
         state.slideComments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderSlideComments();
-      }
+      },
+      () => {}
     )
   );
   renderLiveRoom();
 }
 
-async function leaveClassRoom() {
+async function leaveClassRoom(showHub = true) {
   clearSubs(unsubsRoom);
   await stopLocalMedia();
   state.activeRoomId = "";
@@ -950,7 +1061,9 @@ async function leaveClassRoom() {
   state.slideComments = [];
   document.body.classList.remove("focus-mode");
   $("liveRoomWorkspace").classList.add("hidden");
-  $("hubWorkspace").classList.remove("hidden");
+  if (showHub && state.user) {
+    $("hubWorkspace").classList.remove("hidden");
+  }
 }
 
 function canControlSlides() {
@@ -1034,7 +1147,7 @@ function renderParticipants() {
         </div>
         ${
           showLocalCam
-            ? `<video id="localCamVideoEl" autoplay muted playsinline></video>`
+            ? `<video id="localCamVideoEl" autoplay muted playsinline webkit-playsinline></video>`
             : `<div style="padding:14px 8px;border-radius:10px;background:rgba(11,27,24,0.6);text-align:center;color:var(--ink-light-muted)">
                  ${p.cameraOn && !state.audioOnlyMode ? "Kamera aktif di perangkat peserta" : p.audioOnlyMode ? "Mode Hemat Data (Audio)" : "Kamera mati"}
                </div>`
@@ -1045,10 +1158,10 @@ function renderParticipants() {
         ${isMe ? `<div class="meter-bar"><div class="meter-fill" id="meter_${escapeHtml(p.userId)}"></div></div>` : ""}
         ${
           host && !isMe
-            ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">
-                 <button type="button" class="btn-ghost" style="min-height:36px;font-size:0.72rem;padding:0 8px" data-mod-mute="${escapeHtml(p.userId)}" data-muted="${p.isMutedByHost ? "1" : "0"}">${p.isMutedByHost ? "Unmute" : "Mute"}</button>
-                 <button type="button" class="btn-ghost" style="min-height:36px;font-size:0.72rem;padding:0 8px" data-mod-present="${escapeHtml(p.userId)}" data-pname="${escapeHtml(p.displayName)}">Jadikan Presenter</button>
-                 <button type="button" class="btn-ghost" style="min-height:36px;font-size:0.72rem;padding:0 8px" data-mod-kick="${escapeHtml(p.userId)}">Keluarkan</button>
+            ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
+                 <button type="button" class="btn-ghost" style="min-height:44px;font-size:0.75rem;padding:0 10px" data-mod-mute="${escapeHtml(p.userId)}" data-muted="${p.isMutedByHost ? "1" : "0"}">${p.isMutedByHost ? "Unmute" : "Mute"}</button>
+                 <button type="button" class="btn-ghost" style="min-height:44px;font-size:0.75rem;padding:0 10px" data-mod-present="${escapeHtml(p.userId)}" data-pname="${escapeHtml(p.displayName)}">Jadikan Presenter</button>
+                 <button type="button" class="btn-ghost" style="min-height:44px;font-size:0.75rem;padding:0 10px" data-mod-kick="${escapeHtml(p.userId)}">Keluarkan</button>
                </div>`
             : ""
         }
@@ -1057,8 +1170,11 @@ function renderParticipants() {
     .join("");
 
   const vidEl = $("localCamVideoEl");
-  if (vidEl && state.localStream && vidEl.srcObject !== state.localStream) {
-    vidEl.srcObject = state.localStream;
+  if (vidEl && state.localStream) {
+    if (vidEl.srcObject !== state.localStream) {
+      vidEl.srcObject = state.localStream;
+    }
+    vidEl.play?.().catch(() => {});
   }
 }
 
@@ -1099,7 +1215,7 @@ function renderSlideComments() {
         <div class="chat-msg-body">${escapeHtml(c.comment)}</div>
         ${
           host
-            ? `<button type="button" class="btn-secondary" style="min-height:36px;margin-top:6px;font-size:0.75rem" data-toggle-cmt="${escapeHtml(c.id)}" data-resolved="${c.status === "SELESAI" ? "1" : "0"}">
+            ? `<button type="button" class="btn-secondary" style="min-height:44px;margin-top:6px;font-size:0.8rem" data-toggle-cmt="${escapeHtml(c.id)}" data-resolved="${c.status === "SELESAI" ? "1" : "0"}">
                  ${c.status === "SELESAI" ? "Buka Lagi" : "Tandai Selesai"}
                </button>`
             : ""
@@ -1115,31 +1231,80 @@ function bindEvents() {
   document.querySelectorAll("[data-close-modal]").forEach((btn) => {
     btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
   });
-
-  $("googleSignInBtn").addEventListener("click", async () => {
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err) {
-      if (err?.code === "auth/unauthorized-domain") {
-        $("authNoticeBanner").classList.remove("hidden");
-        $("authNoticeBanner").textContent =
-          `Domain "${window.location.hostname}" belum ditambahkan di Firebase Console → Authentication → Settings → Authorized Domains.`;
-      } else if (err?.code === "auth/popup-blocked") {
-        await signInWithRedirect(auth, googleProvider);
-      } else {
-        showToast("Login Google gagal: " + (err?.message || err?.code || ""));
-      }
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) backdrop.classList.remove("open");
+    });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
     }
   });
 
-  $("googleRedirectBtn").addEventListener("click", () => {
-    signInWithRedirect(auth, googleProvider).catch((err) => {
-      showToast("Gagal redirect Google: " + (err?.message || ""));
-    });
+  $("copyPageUrlBtn")?.addEventListener("click", async () => {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Tautan disalin — tempel di Safari atau Chrome.");
+    } catch {
+      window.prompt("Salin tautan ini lalu buka di Safari/Chrome:", url);
+    }
+  });
+
+  const signInBtn = $("googleSignInBtn");
+  const redirectBtn = $("googleRedirectBtn");
+  const setAuthBusy = (busy) => {
+    if (signInBtn) {
+      signInBtn.disabled = busy;
+      signInBtn.textContent = busy ? "Membuka Login Google..." : "Masuk dengan Google (Laptop & iPhone)";
+    }
+    if (redirectBtn) redirectBtn.disabled = busy;
+  };
+
+  signInBtn.addEventListener("click", async () => {
+    showAuthNotice("");
+    setAuthBusy(true);
+    try {
+      await authPersistenceReady;
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const code = err?.code || "";
+      if (code === "auth/cancelled-popup-request") return;
+      if (code === "auth/popup-blocked") {
+        showAuthNotice("Jendela pop-up diblokir. Mencoba login redirect...", false);
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (rErr) {
+          showAuthNotice(formatAuthError(rErr), true);
+        }
+      } else {
+        const msg = formatAuthError(err);
+        showAuthNotice(msg, true);
+        showToast(msg);
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  });
+
+  redirectBtn.addEventListener("click", async () => {
+    showAuthNotice("Mengarahkan ke halaman login Google...", false);
+    setAuthBusy(true);
+    try {
+      await authPersistenceReady;
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      const msg = formatAuthError(err);
+      showAuthNotice(msg, true);
+      showToast(msg);
+      setAuthBusy(false);
+    }
   });
 
   $("signOutBtn").addEventListener("click", async () => {
-    await leaveClassRoom();
+    await leaveClassRoom(false);
     await signOut(auth);
   });
 
@@ -1216,7 +1381,13 @@ function bindEvents() {
   });
 
   // Join by code
-  $("quickJoinCodeBtn").addEventListener("click", () => openModal("joinCodeModal"));
+  $("quickJoinCodeBtn").addEventListener("click", () => {
+    openModal("joinCodeModal");
+    setTimeout(() => $("joinCodeInput")?.focus(), 80);
+  });
+  $("joinCodeInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("confirmJoinCodeBtn").click();
+  });
   $("confirmJoinCodeBtn").addEventListener("click", async () => {
     const code = $("joinCodeInput").value.trim().toUpperCase();
     if (code.length < 4) {
@@ -1483,8 +1654,12 @@ function bindEvents() {
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
-      await setDoc(doc(db, "class_rooms", roomId), payload);
-      await enterClassRoom({ id: roomId, ...payload });
+      try {
+        await setDoc(doc(db, "class_rooms", roomId), payload);
+        await enterClassRoom({ id: roomId, ...payload });
+      } catch (err) {
+        showToast("Gagal memulai kelas: " + (err?.message || ""));
+      }
     } else if (t.dataset.editTdeck) {
       const d = state.myTeachingDecks.find((x) => x.id === t.dataset.editTdeck);
       if (!d) return;
@@ -1529,69 +1704,94 @@ function bindEvents() {
         isAcc ? "Disetujui (ACC), lanjutkan ke tahap berikutnya." : "Mohon perbaiki bagian rumusan masalah dan sitasi halaman."
       );
       if (fb === null) return;
-      await updateDoc(doc(db, "guidance_submissions", gId), {
-        status: isAcc ? "ACC" : "REVISI",
-        dosenFeedback: fb.slice(0, 2000),
-        reviewedByUid: state.user.uid,
-        reviewedByName: (state.user.displayName || "Dosen").slice(0, 120),
-        updatedAt: serverTimestamp()
-      });
-      showToast(isAcc ? "Bimbingan ditandai ACC." : "Status revisi dikirim ke mahasiswa.");
+      try {
+        await updateDoc(doc(db, "guidance_submissions", gId), {
+          status: isAcc ? "ACC" : "REVISI",
+          dosenFeedback: fb.slice(0, 2000),
+          reviewedByUid: state.user.uid,
+          reviewedByName: (state.user.displayName || "Dosen").slice(0, 120),
+          updatedAt: serverTimestamp()
+        });
+        showToast(isAcc ? "Bimbingan ditandai ACC." : "Status revisi dikirim ke mahasiswa.");
+      } catch (err) {
+        showToast("Gagal memperbarui status bimbingan: " + (err?.message || ""));
+      }
     } else if (t.dataset.quickRevoke) {
       await submitRoleChange(false, t.dataset.quickRevoke);
     } else if (t.dataset.quickGrant) {
       await submitRoleChange(true, t.dataset.quickGrant);
     } else if (t.dataset.modMute) {
       const muted = t.dataset.muted !== "1";
-      await updateDoc(doc(db, "class_rooms", state.activeRoomId, "participants", t.dataset.modMute), {
+      const patch = {
         isMutedByHost: muted,
-        micOn: muted ? false : undefined,
         updatedAt: serverTimestamp()
-      });
+      };
+      if (muted) patch.micOn = false;
+      try {
+        await updateDoc(doc(db, "class_rooms", state.activeRoomId, "participants", t.dataset.modMute), patch);
+      } catch (err) {
+        showToast("Gagal mengubah status mic peserta: " + (err?.message || ""));
+      }
     } else if (t.dataset.modPresent) {
       const targetUid = t.dataset.modPresent;
       const targetName = t.dataset.pname || "Mahasiswa";
-      await updateDoc(doc(db, "class_rooms", state.activeRoomId), {
-        presenterUid: targetUid,
-        presenterName: targetName.slice(0, 120),
-        updatedAt: serverTimestamp()
-      });
-      const batch = writeBatch(db);
-      state.participants.forEach((p) => {
-        batch.update(doc(db, "class_rooms", state.activeRoomId, "participants", p.userId), {
-          canPresent: p.userId === targetUid,
+      try {
+        await updateDoc(doc(db, "class_rooms", state.activeRoomId), {
+          presenterUid: targetUid,
+          presenterName: targetName.slice(0, 120),
           updatedAt: serverTimestamp()
         });
-      });
-      await batch.commit();
-      showToast(`${targetName} diberi izin presentasi slide.`);
+        const batch = writeBatch(db);
+        state.participants.forEach((p) => {
+          batch.update(doc(db, "class_rooms", state.activeRoomId, "participants", p.userId), {
+            canPresent: p.userId === targetUid,
+            updatedAt: serverTimestamp()
+          });
+        });
+        await batch.commit();
+        showToast(`${targetName} diberi izin presentasi slide.`);
+      } catch (err) {
+        showToast("Gagal mengubah presenter: " + (err?.message || ""));
+      }
     } else if (t.dataset.modKick) {
-      await updateDoc(doc(db, "class_rooms", state.activeRoomId, "participants", t.dataset.modKick), {
-        isRemoved: true,
-        micOn: false,
-        cameraOn: false,
-        canPresent: false,
-        updatedAt: serverTimestamp()
-      });
+      try {
+        await updateDoc(doc(db, "class_rooms", state.activeRoomId, "participants", t.dataset.modKick), {
+          isRemoved: true,
+          micOn: false,
+          cameraOn: false,
+          canPresent: false,
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        showToast("Gagal mengeluarkan peserta: " + (err?.message || ""));
+      }
     } else if (t.dataset.toggleCmt) {
       const resolved = t.dataset.resolved !== "1";
-      await updateDoc(doc(db, "class_rooms", state.activeRoomId, "slide_comments", t.dataset.toggleCmt), {
-        status: resolved ? "SELESAI" : "TERBUKA",
-        updatedAt: serverTimestamp()
-      });
+      try {
+        await updateDoc(doc(db, "class_rooms", state.activeRoomId, "slide_comments", t.dataset.toggleCmt), {
+          status: resolved ? "SELESAI" : "TERBUKA",
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        showToast("Gagal memperbarui komentar slide: " + (err?.message || ""));
+      }
     } else if (t.dataset.pickRoomDeck) {
       const allDecks = [...state.myTeachingDecks, ...state.studentDecks, ...state.publishedDecks];
       const chosen = allDecks.find((d) => d.id === t.dataset.pickRoomDeck);
       if (chosen && state.activeRoomId) {
-        await updateDoc(doc(db, "class_rooms", state.activeRoomId), {
-          activeDeckId: chosen.id,
-          activeDeckTitle: chosen.title,
-          activeSlidesJson: chosen.slidesJson,
-          currentSlideIndex: 0,
-          updatedAt: serverTimestamp()
-        });
-        closeModal("switchDeckModal");
-        showToast(`Materi diganti ke: ${chosen.title}`);
+        try {
+          await updateDoc(doc(db, "class_rooms", state.activeRoomId), {
+            activeDeckId: chosen.id,
+            activeDeckTitle: chosen.title,
+            activeSlidesJson: chosen.slidesJson,
+            currentSlideIndex: 0,
+            updatedAt: serverTimestamp()
+          });
+          closeModal("switchDeckModal");
+          showToast(`Materi diganti ke: ${chosen.title}`);
+        } catch (err) {
+          showToast("Gagal mengganti materi slide: " + (err?.message || ""));
+        }
       }
     }
   });
@@ -1761,7 +1961,18 @@ function bindEvents() {
 
 // ---------------- Init ----------------
 bindEvents();
-getRedirectResult(auth).catch(() => {});
+
+if (isInAppBrowser()) {
+  $("inAppBrowserBanner")?.classList.remove("hidden");
+}
+
+authPersistenceReady.then(() => {
+  getRedirectResult(auth).catch((err) => {
+    if (err && err.code) {
+      showAuthNotice(formatAuthError(err), true);
+    }
+  });
+});
 
 let deferredPwaPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => {
@@ -1779,6 +1990,7 @@ $("installWebAppBtn").addEventListener("click", async () => {
 onAuthStateChanged(auth, (user) => {
   state.user = user;
   if (user) {
+    showAuthNotice("");
     $("authGateSection").classList.add("hidden");
     $("hubWorkspace").classList.remove("hidden");
     $("signOutBtn").classList.remove("hidden");
@@ -1787,7 +1999,8 @@ onAuthStateChanged(auth, (user) => {
   } else {
     clearSubs(unsubsRole);
     clearSubs(unsubsHub);
-    leaveClassRoom();
+    showHubError("");
+    leaveClassRoom(false);
     $("authGateSection").classList.remove("hidden");
     $("hubWorkspace").classList.add("hidden");
     $("signOutBtn").classList.add("hidden");
@@ -1796,5 +2009,8 @@ onAuthStateChanged(auth, (user) => {
 });
 
 if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  navigator.serviceWorker
+    .register("./sw.js")
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {});
 }

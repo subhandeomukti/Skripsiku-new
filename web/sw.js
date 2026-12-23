@@ -1,9 +1,10 @@
-const CACHE_NAME = "skripsiku-portal-v3";
+const CACHE_NAME = "skripsiku-portal-v5";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./ruang-kuliah.html",
   "./ruang-kuliah.js",
+  "./ruang-kuliah.webmanifest",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
@@ -39,6 +40,8 @@ self.addEventListener("fetch", (event) => {
   const isDynamic =
     event.request.mode === "navigate" ||
     url.pathname.endsWith(".html") ||
+    url.pathname.endsWith(".css") ||
+    url.pathname.endsWith(".webmanifest") ||
     url.pathname.endsWith("download-config.js") ||
     url.pathname.endsWith("version.json") ||
     url.pathname.endsWith("ruang-kuliah.js") ||

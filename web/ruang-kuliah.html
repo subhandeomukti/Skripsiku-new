@@ -2,8 +2,9 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#26433E" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="SkripsiKu" />
@@ -11,7 +12,10 @@
   <title>SkripsiKu — Ruang Kuliah Online &amp; Bahan Ajar (Web App)</title>
   <link rel="icon" type="image/png" href="./assets/skripsiku-icon.png" />
   <link rel="apple-touch-icon" href="./assets/skripsiku-icon.png" />
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="manifest" href="./ruang-kuliah.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -27,7 +31,7 @@
       <div class="topbar-actions">
         <span id="roleBadge" class="role-chip mahasiswa hidden">MAHASISWA</span>
         <button type="button" id="installWebAppBtn" class="btn-ghost hidden">Pasang App</button>
-        <a href="./index.html" class="btn-ghost">Portal APK</a>
+        <a href="./index.html?portal=1" class="btn-ghost">Portal APK</a>
         <button type="button" id="signOutBtn" class="btn-ghost hidden">Keluar</button>
       </div>
     </div>
@@ -42,15 +46,23 @@
         Gunakan akun Google Anda untuk mengakses <strong>Ruang Kuliah Online</strong>, <strong>Synced Slide Presenter</strong>, <strong>Kamera &amp; Mikrofon Browser</strong>, <strong>Bank Materi Pertemuan 1–16</strong>, dan <strong>Antrean Bimbingan &amp; ACC</strong> langsung dari iPhone, iPad, Laptop, maupun Komputer.
       </p>
       <div id="authNoticeBanner" class="status-banner info hidden"></div>
+      <div id="inAppBrowserBanner" class="status-banner pending hidden">
+        <strong>Terdeteksi browser dalam aplikasi (mis. WhatsApp/Instagram/TikTok).</strong>
+        Login Google diblokir oleh browser tersebut. Ketuk tombol di bawah untuk menyalin tautan, lalu buka langsung di <strong>Safari</strong> (iPhone) atau <strong>Chrome / Edge</strong> (Laptop).
+        <div class="cta-row" style="margin-top:10px">
+          <button type="button" id="copyPageUrlBtn" class="btn-secondary btn-sm">Salin Tautan untuk Safari / Chrome</button>
+        </div>
+      </div>
       <div class="cta-row">
-        <button type="button" id="googleSignInBtn" class="btn-primary">Masuk dengan Google</button>
-        <button type="button" id="googleRedirectBtn" class="btn-secondary">Masuk via Redirect (iPhone Safari)</button>
-        <a href="./index.html" class="btn-secondary">Kembali ke Portal Unduhan</a>
+        <button type="button" id="googleSignInBtn" class="btn-primary">Masuk dengan Google (Laptop &amp; iPhone)</button>
+        <button type="button" id="googleRedirectBtn" class="btn-secondary">Alternatif Login Redirect</button>
+        <a href="./index.html?portal=1" class="btn-secondary">Kembali ke Portal Unduhan</a>
       </div>
     </section>
 
     <!-- Main Hub (Role-Based UI: Mahasiswa vs Dosen vs Admin) -->
     <section id="hubWorkspace" class="hidden no-print">
+      <div id="hubErrorBanner" class="status-banner error hidden"></div>
       <div class="frosted-card" style="margin-bottom:18px">
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
           <div>
@@ -202,8 +214,8 @@
           <div class="frosted-card" style="padding:16px">
             <h3 style="margin:0 0 8px;font-size:1.05rem">Chat Dosen – Mahasiswa</h3>
             <div id="roomChatFeed" class="chat-feed"></div>
-            <div style="display:flex;gap:8px;margin-top:10px">
-              <input id="chatMessageInput" type="text" class="field-input" style="margin:0" placeholder="Tulis pesan kelas..." />
+            <div class="input-row">
+              <input id="chatMessageInput" type="text" class="field-input" placeholder="Tulis pesan kelas..." />
               <button type="button" id="sendChatBtn" class="btn-primary btn-sm">Kirim</button>
             </div>
           </div>
@@ -211,8 +223,8 @@
           <div class="frosted-card" style="padding:16px">
             <h3 id="slideCommentHeading" style="margin:0 0 8px;font-size:1.05rem">Catatan / Komentar Slide Ini</h3>
             <div id="slideCommentsFeed" class="chat-feed" style="max-height:210px"></div>
-            <div style="display:flex;gap:8px;margin-top:10px">
-              <input id="slideCommentInput" type="text" class="field-input" style="margin:0" placeholder="Tambah catatan revisi slide aktif..." />
+            <div class="input-row">
+              <input id="slideCommentInput" type="text" class="field-input" placeholder="Tambah catatan revisi slide aktif..." />
               <button type="button" id="sendSlideCommentBtn" class="btn-accent btn-sm">Catat</button>
             </div>
           </div>
@@ -259,7 +271,7 @@
     <div class="modal-card" style="max-width:680px">
       <h3 id="deckEditorTitle">Editor Slide Presentasi</h3>
       <input id="deckCourseInput" type="text" class="field-input" placeholder="Nama Mata Kuliah / Konteks" />
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="modal-grid-2">
         <input id="deckMeetingInput" type="number" min="1" max="16" value="1" class="field-input" placeholder="Pertemuan 1–16" />
         <select id="deckStyleSelect" class="field-select">
           <option value="CAMPURAN">Template Campuran Akademik</option>
