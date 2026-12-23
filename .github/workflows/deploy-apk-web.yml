@@ -3,6 +3,9 @@ name: Build Android APK & Deploy Web Portal
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - "admin-android/**"
+      - ".github/workflows/build-admin-apk.yml"
   workflow_dispatch:
 
 permissions:

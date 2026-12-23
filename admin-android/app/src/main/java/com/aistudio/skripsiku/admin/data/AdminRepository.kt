@@ -3,10 +3,15 @@ package com.aistudio.skripsiku.admin.data
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -376,6 +381,97 @@ class AdminRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
+    suspend fun fetchLatestMainAppRelease(versionUrl: String): Result<UpdateConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanVersionUrl = versionUrl.trim().ifBlank { AdminConfig.DEFAULT_VERSION_URL }
+            val candidates = mutableListOf<UpdateConfig>()
+
+            fun httpGetJson(urlStr: String, accept: String): JSONObject? {
+                val sep = if ("?" in urlStr) "&" else "?"
+                val conn = (URL("$urlStr${sep}_cb=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    setRequestProperty("Accept", accept)
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("User-Agent", "SkripsiKu-Admin/1.0")
+                }
+                return try {
+                    if (conn.responseCode !in 200..299) null
+                    else {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        if (body.isBlank()) null else JSONObject(body)
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+
+            httpGetJson(cleanVersionUrl, "application/json")?.let { j ->
+                val code = j.optLong("versionCode", 0L)
+                val apk = j.optString("apkUrl", "").trim()
+                val rel = j.optString("releaseUrl", "").trim()
+                if (code > 0L && (apk.isNotBlank() || rel.isNotBlank())) {
+                    candidates += UpdateConfig(
+                        updateUrl = cleanVersionUrl,
+                        latestVersionCode = code,
+                        latestVersionName = j.optString("versionName", "1.0.$code").trim(),
+                        apkUrl = apk.ifBlank { rel },
+                        releaseUrl = rel.ifBlank { apk },
+                        sha256 = j.optString("sha256", "").trim().lowercase(),
+                        sizeBytes = j.optLong("sizeBytes", 0L),
+                        releaseNotes = j.optString("releaseNotes", "").trim(),
+                        publishedAt = j.optString("publishedAt", "").trim()
+                    )
+                }
+            }
+
+            httpGetJson(
+                "https://api.github.com/repos/subhandeomukti/Skripsiku-new/releases/latest",
+                "application/vnd.github+json"
+            )?.let { g ->
+                val tag = g.optString("tag_name", "").trim()
+                val cleanName = tag.removePrefix("v").removePrefix("V")
+                val code = Regex("""(\d+)$""").find(cleanName)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                val assets = g.optJSONArray("assets")
+                var apk = ""
+                var size = 0L
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val name = a.optString("name", "")
+                        val url = a.optString("browser_download_url", "").trim()
+                        if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                            apk = url
+                            size = a.optLong("size", 0L)
+                            break
+                        }
+                    }
+                }
+                if (code > 0L && apk.isNotBlank()) {
+                    candidates += UpdateConfig(
+                        updateUrl = cleanVersionUrl,
+                        latestVersionCode = code,
+                        latestVersionName = cleanName.ifBlank { "1.0.$code" },
+                        apkUrl = apk,
+                        releaseUrl = apk,
+                        sha256 = "",
+                        sizeBytes = size,
+                        releaseNotes = g.optString("body", "").trim().ifBlank { "Pembaruan SkripsiKu v$cleanName." },
+                        publishedAt = g.optString("published_at", "").trim()
+                    )
+                }
+            }
+
+            val best = candidates.maxWithOrNull(
+                Comparator { a, b ->
+                    val cmp = a.latestVersionCode.compareTo(b.latestVersionCode)
+                    if (cmp != 0) cmp else a.sha256.isNotBlank().compareTo(b.sha256.isNotBlank())
+                }
+            ) ?: error("Rilis APK utama belum ditemukan di version.json atau GitHub Releases.")
+            best
+        }
+    }
+
     suspend fun saveUpdateConfig(
         cfg: UpdateConfig,
         actorUid: String,
@@ -386,16 +482,16 @@ class AdminRepository(private val db: FirebaseFirestore) {
         val nowDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val fields = mutableMapOf<String, Any>(
             "updateUrl" to cfg.updateUrl.trim().ifBlank { AdminConfig.DEFAULT_VERSION_URL }.take(500),
-            "latestVersionCode" to cfg.latestVersionCode.coerceAtLeast(0L),
-            "latestVersionName" to cfg.latestVersionName.trim().take(50),
-            "apkUrl" to cfg.apkUrl.trim().take(500),
-            "releaseUrl" to cfg.releaseUrl.trim().take(500),
+            "latestVersionCode" to cfg.latestVersionCode.coerceIn(0L, 1_000_000L),
+            "latestVersionName" to cfg.latestVersionName.trim().take(40),
+            "apkUrl" to cfg.apkUrl.trim().take(1000),
+            "releaseUrl" to cfg.releaseUrl.trim().take(1000),
             "sha256" to cfg.sha256.trim().take(128),
-            "sizeBytes" to cfg.sizeBytes.coerceAtLeast(0L),
-            "releaseNotes" to cfg.releaseNotes.trim().take(2000),
-            "publishedAt" to cfg.publishedAt.trim().ifBlank { nowDate }.take(40),
-            "updatedByUid" to actorUid,
-            "updatedByEmail" to actorEmail.lowercase(),
+            "sizeBytes" to cfg.sizeBytes.coerceIn(0L, 500_000_000L),
+            "releaseNotes" to cfg.releaseNotes.trim().take(1500),
+            "publishedAt" to cfg.publishedAt.trim().ifBlank { nowDate }.take(64),
+            "updatedByUid" to actorUid.take(128),
+            "updatedByEmail" to actorEmail.lowercase().take(150),
             "updatedAt" to FieldValue.serverTimestamp()
         )
         if (snap.exists()) {

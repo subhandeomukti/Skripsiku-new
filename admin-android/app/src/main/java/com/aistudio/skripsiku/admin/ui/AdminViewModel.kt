@@ -228,6 +228,40 @@ class AdminViewModel : ViewModel() {
             repo.saveUpdateConfig(cfg, actor.uid, actor.email)
         }
 
+    fun broadcastUpdateAll() {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) {
+            _uiState.update { it.copy(statusMessage = "Hanya Founder yang dapat menjalankan Update All.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val currentUrl = _uiState.value.updateConfig.updateUrl.ifBlank { AdminConfig.DEFAULT_VERSION_URL }
+            val fetched = repo.fetchLatestMainAppRelease(currentUrl)
+            if (fetched.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        statusMessage = "Gagal mengambil rilis APK utama: ${fetched.exceptionOrNull()?.localizedMessage ?: "Error"}"
+                    )
+                }
+                return@launch
+            }
+            val latest = fetched.getOrThrow()
+            val saved = repo.saveUpdateConfig(latest, actor.uid, actor.email)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    statusMessage = if (saved.isSuccess) {
+                        "Update All aktif! SkripsiKu v${latest.latestVersionName} (Build ${latest.latestVersionCode}) dikirim ke semua HP pengguna."
+                    } else {
+                        "Gagal menyebarkan update: ${saved.exceptionOrNull()?.localizedMessage ?: "Error"}"
+                    }
+                )
+            }
+        }
+    }
+
     fun setJumpscareActive(active: Boolean) =
         performAction(if (active) "Jumpscare dipicu." else "Jumpscare dihentikan.") { actor ->
             require(actor.isFounder) { "Hanya Founder yang dapat mengontrol jumpscare." }

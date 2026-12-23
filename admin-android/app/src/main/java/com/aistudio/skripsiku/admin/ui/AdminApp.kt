@@ -277,6 +277,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                             isFounder = state.isFounder,
                             onSaveMaintenance = viewModel::saveMaintenance,
                             onSaveUpdate = viewModel::saveUpdateConfig,
+                            onUpdateAll = viewModel::broadcastUpdateAll,
                             onSetJumpscare = viewModel::setJumpscareActive
                         )
                     }

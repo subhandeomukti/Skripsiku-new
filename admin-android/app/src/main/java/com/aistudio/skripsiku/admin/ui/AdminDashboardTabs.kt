@@ -321,6 +321,7 @@ fun SystemTab(
     isFounder: Boolean,
     onSaveMaintenance: (Boolean, String) -> Unit,
     onSaveUpdate: (UpdateConfig) -> Unit,
+    onUpdateAll: () -> Unit,
     onSetJumpscare: (Boolean) -> Unit
 ) {
     if (!isFounder) {
@@ -367,7 +368,28 @@ fun SystemTab(
             }
         }
         item {
-            SectionCard(title = "Update APK Global") {
+            SectionCard(title = "Update APK Utama (Update All)") {
+                Text(
+                    text = "Update APK Admin tidak memicu update di HP pengguna. Tekan \"Update All\" hanya ketika Anda siap menyebarkan rilis APK utama terbaru ke semua pengguna.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                val activeLabel = if (ui.updateConfig.latestVersionCode > 0L) {
+                    "Aktif di semua HP: v${ui.updateConfig.latestVersionName} (Build ${ui.updateConfig.latestVersionCode})"
+                } else {
+                    "Belum ada siaran update global aktif."
+                }
+                Text(activeLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onUpdateAll,
+                    enabled = !ui.isBusy,
+                    modifier = Modifier.fillMaxWidth().testTag("broadcast_update_all_button")
+                ) {
+                    Text(if (ui.isBusy) "Memproses..." else "Update All — Sebarkan Rilis Terbaru ke Semua HP")
+                }
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(verCode, { verCode = it.filter(Char::isDigit) }, label = { Text("Latest Version Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(verName, { verName = it }, label = { Text("Latest Version Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -376,7 +398,7 @@ fun SystemTab(
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(notes, { notes = it }, label = { Text("Catatan Rilis") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                Button(
+                OutlinedButton(
                     onClick = {
                         onSaveUpdate(
                             ui.updateConfig.copy(
@@ -387,8 +409,9 @@ fun SystemTab(
                             )
                         )
                     },
+                    enabled = !ui.isBusy,
                     modifier = Modifier.fillMaxWidth().testTag("save_update_button")
-                ) { Text("Simpan Konfigurasi Update") }
+                ) { Text("Simpan Konfigurasi Manual") }
             }
         }
         item {

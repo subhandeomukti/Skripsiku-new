@@ -682,20 +682,18 @@ private fun AuthenticatedSkripsiApp(
                 .onSuccess { remote ->
                     lastUpdateCheckElapsedMs = SystemClock.elapsedRealtime()
                     lastUpdateCheckSucceeded = true
-                    updateCheckState = UpdateCheckUiState.Checked(remote)
-                    if (remote.isUpdateAvailable && (showError || remote.versionCode > dismissedUpdateVersionCode)) {
-                        showUpdatePromptDialog = true
+                    val approvedVersion = when {
+                        cloudFallback == null -> null
+                        remote.versionCode <= cloudFallback.versionCode -> remote
+                        else -> cloudFallback
                     }
-                    // Jika admin menemukan versi lebih baru dari yang tersimpan di Cloud Firestore,
-                    // sinkronkan otomatis ke /app_config/update agar semua HP lain langsung terinfo.
-                    val cloudCode = cloudUpdateConfig?.latestVersionCode ?: 0
-                    if (isAdmin && userEmail.isNotBlank() && remote.versionCode > cloudCode) {
-                        adminCloudRepo.syncCloudUpdateConfig(
-                            updateUrl = effectiveUpdateUrl,
-                            latestVersion = remote,
-                            updatedByUid = currentUserId,
-                            updatedByEmail = userEmail
-                        )
+                    if (approvedVersion != null) {
+                        updateCheckState = UpdateCheckUiState.Checked(approvedVersion)
+                        if (approvedVersion.isUpdateAvailable && (showError || approvedVersion.versionCode > dismissedUpdateVersionCode)) {
+                            showUpdatePromptDialog = true
+                        }
+                    } else {
+                        updateCheckState = UpdateCheckUiState.Idle
                     }
                 }
                 .onFailure { err ->
