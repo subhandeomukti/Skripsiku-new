@@ -88,24 +88,44 @@ test("app_admins: primary owner can add, list, and delete extra admin Gmail; add
   await assertSucceeds(regularUserDb.collection("app_admins").doc(USER_EMAIL).get());
   await assertFails(regularUserDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).get());
 
-  // Owner adds second admin
+  // Owner adds second admin as Admin Baru (45 jam) and can configure tier & AI override
   await assertSucceeds(
     ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).set({
       email: SECOND_ADMIN_EMAIL,
       addedByUid: OWNER_UID,
       addedByEmail: OWNER_EMAIL,
+      adminTier: "NEW",
+      aiAccessMode: "AUTO",
+      requiredUsageHours: 45,
+      note: "Admin baru 45 jam",
       createdAt: now,
       updatedAt: now,
+    })
+  );
+
+  // Founder can update adminTier / aiAccessMode / requiredUsageHours
+  await assertSucceeds(
+    ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).update({
+      adminTier: "LEGACY",
+      aiAccessMode: "FORCE_UNLIMITED",
+      requiredUsageHours: 45,
+      updatedAt: new Date(Date.now() - 1000),
     })
   );
 
   // Owner can list all admins
   await assertSucceeds(ownerDb.collection("app_admins").get());
 
-  // Second admin can now read own status, list admins, and add another admin
+  // Second admin can read own status & list admins, but CANNOT add/edit/delete admins (Founder only)
   await assertSucceeds(secondAdminDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).get());
   await assertSucceeds(secondAdminDb.collection("app_admins").get());
-  await assertSucceeds(
+  await assertFails(
+    secondAdminDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).update({
+      aiAccessMode: "FORCE_UNLIMITED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
     secondAdminDb.collection("app_admins").doc("dosen@gmail.com").set({
       email: "dosen@gmail.com",
       addedByUid: SECOND_ADMIN_UID,
@@ -949,4 +969,127 @@ test("class_rooms, participants, messages, slide_comments & guidance_submissions
       updatedAt: new Date(Date.now() - 1000),
     })
   );
+});
+
+test("watch_rooms: strictly scoped to Founder & cloud admins with participant, chat, and RTC isolation", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const secondAdminDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, {
+    email: SECOND_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, {
+    email: USER_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 2000);
+  await assertSucceeds(
+    ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).set({
+      email: SECOND_ADMIN_EMAIL,
+      addedByUid: OWNER_UID,
+      addedByEmail: OWNER_EMAIL,
+      adminTier: "LEGACY",
+      aiAccessMode: "AUTO",
+      requiredUsageHours: 45,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Regular student cannot create or list admin watch rooms
+  await assertFails(studentDb.collection("watch_rooms").get());
+  await assertFails(
+    studentDb.collection("watch_rooms").doc("watch_1").set({
+      roomCode: "SK1234",
+      title: "Ruang Nonton Bareng",
+      subtitle: "Belajar bersama, lebih seru!",
+      hostUid: USER_UID,
+      hostEmail: USER_EMAIL,
+      hostName: "Mahasiswa",
+      mediaMode: "IDLE",
+      videoTitle: "",
+      videoUrl: "",
+      playing: false,
+      positionMs: 0,
+      presenterUid: "",
+      presenterName: "",
+      hdEnabled: true,
+      locked: false,
+      live: true,
+      inviteUrl: "https://subhandeomukti.github.io/Skripsiku-new/?watch=SK1234",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Founder creates watch room
+  await assertSucceeds(
+    ownerDb.collection("watch_rooms").doc("watch_1").set({
+      roomCode: "SK1234",
+      title: "Ruang Nonton Bareng",
+      subtitle: "Belajar bersama, lebih seru!",
+      hostUid: OWNER_UID,
+      hostEmail: OWNER_EMAIL,
+      hostName: "Founder",
+      mediaMode: "VIDEO",
+      videoTitle: "Materi Riset",
+      videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+      playing: true,
+      positionMs: 12000,
+      presenterUid: OWNER_UID,
+      presenterName: "Founder",
+      hdEnabled: true,
+      locked: false,
+      live: true,
+      inviteUrl: "https://subhandeomukti.github.io/Skripsiku-new/?watch=SK1234",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Cloud admin joins participant, sends chat, and exchanges WebRTC signal
+  await assertSucceeds(secondAdminDb.collection("watch_rooms").get());
+  await assertSucceeds(
+    secondAdminDb.collection("watch_rooms").doc("watch_1").collection("participants").doc(SECOND_ADMIN_UID).set({
+      userId: SECOND_ADMIN_UID,
+      roomId: "watch_1",
+      displayName: "Admin Kedua",
+      email: SECOND_ADMIN_EMAIL,
+      hostFlag: false,
+      micOn: true,
+      screenSharing: false,
+      removedFlag: false,
+      joinedAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    secondAdminDb.collection("watch_rooms").doc("watch_1").collection("messages").doc("msg_1").set({
+      roomId: "watch_1",
+      userId: SECOND_ADMIN_UID,
+      senderName: "Admin Kedua",
+      text: "Gas nonton bareng!",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    secondAdminDb.collection("watch_rooms").doc("watch_1").collection("rtc_signals").doc("sig_1").set({
+      roomId: "watch_1",
+      fromUid: SECOND_ADMIN_UID,
+      toUid: OWNER_UID,
+      type: "OFFER",
+      sdp: "v=0",
+      candidate: "",
+      sdpMid: "",
+      sdpMLineIndex: 0,
+      createdAt: ts,
+    })
+  );
+  // Regular student cannot read participants or messages
+  await assertFails(studentDb.collection("watch_rooms").doc("watch_1").collection("participants").get());
+  await assertFails(studentDb.collection("watch_rooms").doc("watch_1").collection("messages").get());
 });

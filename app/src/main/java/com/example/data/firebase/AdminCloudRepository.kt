@@ -65,8 +65,23 @@ fun handleFirestoreError(exception: Throwable, operationType: OperationType, pat
 
 data class CloudAdminRecord(
     val email: String = "",
-    val addedByEmail: String = ""
-)
+    val addedByEmail: String = "",
+    val adminTier: String = "LEGACY",
+    val aiAccessMode: String = "AUTO",
+    val requiredUsageHours: Long = 45L,
+    val note: String = ""
+) {
+    fun isUnlimitedAiActive(totalUsageSeconds: Long): Boolean {
+        val tier = adminTier.trim().uppercase().ifBlank { "LEGACY" }
+        val mode = aiAccessMode.trim().uppercase().ifBlank { "AUTO" }
+        val requiredSec = requiredUsageHours.coerceAtLeast(0L) * 3600L
+        return when (mode) {
+            "FORCE_UNLIMITED" -> true
+            "FORCE_LIMITED" -> false
+            else -> if (tier == "LEGACY") true else totalUsageSeconds >= requiredSec
+        }
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -139,6 +154,53 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun observeMyCloudAdminRecord(email: String): Flow<CloudAdminRecord?> {
+        val normalized = email.trim().lowercase()
+        if (normalized.isBlank()) return flowOf(null)
+        if (normalized in AdminDefaults.BUILTIN_ADMINS) {
+            return flowOf(
+                CloudAdminRecord(
+                    email = normalized,
+                    addedByEmail = normalized,
+                    adminTier = "LEGACY",
+                    aiAccessMode = "FORCE_UNLIMITED",
+                    requiredUsageHours = 0L,
+                    note = "Founder"
+                )
+            )
+        }
+        val path = "app_admins/$normalized"
+        return callbackFlow {
+            val reg = adminsCollection().document(normalized)
+                .addSnapshotListener { snap, err ->
+                    if (err != null) {
+                        handleFirestoreError(err, OperationType.GET, path)
+                        trySend(null)
+                        return@addSnapshotListener
+                    }
+                    if (snap == null || !snap.exists()) {
+                        trySend(null)
+                    } else {
+                        trySend(
+                            CloudAdminRecord(
+                                email = (snap.getString("email") ?: snap.id).trim().lowercase(),
+                                addedByEmail = snap.getString("addedByEmail").orEmpty().trim().lowercase(),
+                                adminTier = snap.getString("adminTier")?.trim()?.uppercase()?.ifBlank { "LEGACY" } ?: "LEGACY",
+                                aiAccessMode = snap.getString("aiAccessMode")?.trim()?.uppercase()?.ifBlank { "AUTO" } ?: "AUTO",
+                                requiredUsageHours = (snap.get("requiredUsageHours") as? Number)?.toLong()?.coerceIn(0L, 5000L) ?: 45L,
+                                note = snap.getString("note").orEmpty().trim()
+                            )
+                        )
+                    }
+                }
+            awaitClose { reg.remove() }
+        }.catch { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(err, OperationType.GET, path)
+            emit(null)
+        }
+    }
+
     fun observeCloudAdmins(enabled: Boolean): Flow<List<CloudAdminRecord>> {
         if (!enabled) return flowOf(emptyList())
         val path = "app_admins"
@@ -155,7 +217,11 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
                         if (docEmail.isBlank()) null
                         else CloudAdminRecord(
                             email = docEmail,
-                            addedByEmail = doc.getString("addedByEmail").orEmpty().trim().lowercase()
+                            addedByEmail = doc.getString("addedByEmail").orEmpty().trim().lowercase(),
+                            adminTier = doc.getString("adminTier")?.trim()?.uppercase()?.ifBlank { "LEGACY" } ?: "LEGACY",
+                            aiAccessMode = doc.getString("aiAccessMode")?.trim()?.uppercase()?.ifBlank { "AUTO" } ?: "AUTO",
+                            requiredUsageHours = (doc.get("requiredUsageHours") as? Number)?.toLong()?.coerceIn(0L, 5000L) ?: 45L,
+                            note = doc.getString("note").orEmpty().trim()
                         )
                     }?.sortedBy { it.email }.orEmpty()
                     trySend(records)
@@ -381,10 +447,21 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
     suspend fun addCloudAdmin(
         email: String,
         addedByUid: String,
-        addedByEmail: String
+        addedByEmail: String,
+        adminTier: String = "LEGACY",
+        aiAccessMode: String = "AUTO",
+        requiredUsageHours: Long = 45L,
+        note: String = ""
     ): Result<Unit> {
         val normalized = email.trim().lowercase()
         val callerNormalized = addedByEmail.trim().lowercase()
+        val cleanTier = if (adminTier.uppercase() == "NEW") "NEW" else "LEGACY"
+        val cleanMode = when (aiAccessMode.uppercase()) {
+            "FORCE_UNLIMITED", "FORCE_LIMITED" -> aiAccessMode.uppercase()
+            else -> "AUTO"
+        }
+        val cleanHours = requiredUsageHours.coerceIn(0L, 5000L)
+        val cleanNote = note.trim().take(200)
         if (normalized.length < 5 || normalized.length > 150 || !normalized.contains("@")) {
             return Result.failure(IllegalArgumentException("Format email admin tidak valid."))
         }
@@ -400,6 +477,10 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
             if (existing.exists()) {
                 docRef.update(
                     hashMapOf<String, Any>(
+                        "adminTier" to cleanTier,
+                        "aiAccessMode" to cleanMode,
+                        "requiredUsageHours" to cleanHours,
+                        "note" to cleanNote,
                         "addedByUid" to addedByUid.take(128),
                         "addedByEmail" to callerNormalized.take(150),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -409,6 +490,10 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
                 docRef.set(
                     hashMapOf<String, Any>(
                         "email" to normalized,
+                        "adminTier" to cleanTier,
+                        "aiAccessMode" to cleanMode,
+                        "requiredUsageHours" to cleanHours,
+                        "note" to cleanNote,
                         "addedByUid" to addedByUid.take(128),
                         "addedByEmail" to callerNormalized.take(150),
                         "createdAt" to FieldValue.serverTimestamp(),

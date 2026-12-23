@@ -134,12 +134,16 @@
     },
     "AppAdmin": {
       "title": "AppAdmin",
-      "description": "Daftar Gmail admin yang disinkronkan via Cloud Firestore ke semua perangkat.",
+      "description": "Daftar Gmail admin, tier role (LEGACY/NEW), dan pengaturan AI tak terbatas yang dikelola Founder.",
       "type": "object",
       "properties": {
         "email": { "type": "string", "description": "Alamat Gmail admin huruf kecil (sama dengan ID dokumen)." },
-        "addedByUid": { "type": "string", "description": "UID admin yang menambahkan." },
-        "addedByEmail": { "type": "string", "description": "Email admin yang menambahkan." },
+        "addedByUid": { "type": "string", "description": "UID Founder yang menambahkan." },
+        "addedByEmail": { "type": "string", "description": "Email Founder yang menambahkan." },
+        "adminTier": { "type": "string", "enum": ["LEGACY", "NEW"], "description": "Admin Lama langsung unlimited AI; Admin Baru wajib 45 jam pemakaian SkripsiKu." },
+        "aiAccessMode": { "type": "string", "enum": ["AUTO", "FORCE_UNLIMITED", "FORCE_LIMITED"], "description": "Override hak akses AI tak terbatas yang diatur Founder." },
+        "requiredUsageHours": { "type": "integer", "description": "Target jam pemakaian SkripsiKu untuk Admin Baru (default 45)." },
+        "note": { "type": "string", "description": "Catatan role admin dari Founder." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Diisi dengan FieldValue.serverTimestamp()." }
       },
@@ -402,6 +406,32 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "WatchRoom": {
+      "title": "WatchRoom",
+      "description": "Ruang Nonton Bareng & Bagi Layar real-time khusus SkripsiKu Admin.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "hostUid": { "type": "string" },
+        "hostEmail": { "type": "string" },
+        "hostName": { "type": "string" },
+        "mediaMode": { "type": "string", "enum": ["IDLE", "VIDEO", "SCREEN_SHARE"] },
+        "videoTitle": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "playing": { "type": "boolean" },
+        "positionMs": { "type": "integer" },
+        "presenterUid": { "type": "string" },
+        "presenterName": { "type": "string" },
+        "hdEnabled": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "live": { "type": "boolean" },
+        "inviteUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "firestore": {
@@ -476,6 +506,10 @@
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppUpdateConfig" },
       "description": "Konfigurasi global sinkronisasi update APK ke semua perangkat"
+    },
+    "/watch_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/WatchRoom" },
+      "description": "Ruang Nonton Bareng & Bagi Layar khusus Founder dan Admin"
     }
   }
 }

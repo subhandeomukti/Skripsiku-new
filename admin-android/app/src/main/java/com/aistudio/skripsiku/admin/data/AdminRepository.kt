@@ -34,25 +34,58 @@ class AdminRepository(private val db: FirebaseFirestore) {
                 return@addSnapshotListener
             }
             val list = snap?.documents?.map { doc ->
+                val tier = doc.getString("adminTier")?.takeIf { it in listOf("LEGACY", "NEW") } ?: "LEGACY"
+                val mode = doc.getString("aiAccessMode")?.takeIf {
+                    it in listOf("AUTO", "FORCE_UNLIMITED", "FORCE_LIMITED")
+                } ?: "AUTO"
+                val hours = (doc.getLong("requiredUsageHours") ?: AdminConfig.DEFAULT_REQUIRED_USAGE_HOURS)
+                    .coerceIn(0L, 5000L)
                 AdminRecord(
                     email = doc.getString("email") ?: doc.id,
                     addedByEmail = doc.getString("addedByEmail").orEmpty(),
-                    createdAt = doc.getTimestamp("createdAt")
+                    adminTier = tier,
+                    aiAccessMode = mode,
+                    requiredUsageHours = hours,
+                    note = doc.getString("note").orEmpty(),
+                    createdAt = doc.getTimestamp("createdAt"),
+                    updatedAt = doc.getTimestamp("updatedAt")
                 )
-            }.orEmpty().sortedBy { it.email }
+            }.orEmpty().sortedWith(
+                compareBy<AdminRecord> { it.email != AdminConfig.FOUNDER_EMAIL }.thenBy { it.email }
+            )
             trySend(list)
         }
         awaitClose { reg.remove() }
     }
 
-    suspend fun addAdmin(targetEmail: String, actorUid: String, actorEmail: String): Result<Unit> = runCatching {
+    suspend fun addOrUpdateAdmin(
+        targetEmail: String,
+        adminTier: String,
+        aiAccessMode: String,
+        requiredUsageHours: Long,
+        note: String,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
         val email = targetEmail.trim().lowercase()
         require(email.contains("@") && email.contains(".")) { "Email tidak valid." }
+        val safeTier = if (adminTier.uppercase() == "NEW") "NEW" else "LEGACY"
+        val safeMode = when (aiAccessMode.uppercase()) {
+            "FORCE_UNLIMITED", "FORCE_LIMITED" -> aiAccessMode.uppercase()
+            else -> "AUTO"
+        }
+        val safeHours = requiredUsageHours.coerceIn(0L, 5000L)
+        val safeNote = note.trim().take(200)
+
         val ref = db.collection("app_admins").document(email)
         val snap = ref.get().await()
         if (snap.exists()) {
             ref.update(
                 mapOf(
+                    "adminTier" to safeTier,
+                    "aiAccessMode" to safeMode,
+                    "requiredUsageHours" to safeHours,
+                    "note" to safeNote,
                     "addedByUid" to actorUid,
                     "addedByEmail" to actorEmail.lowercase(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -64,6 +97,10 @@ class AdminRepository(private val db: FirebaseFirestore) {
                     "email" to email,
                     "addedByUid" to actorUid,
                     "addedByEmail" to actorEmail.lowercase(),
+                    "adminTier" to safeTier,
+                    "aiAccessMode" to safeMode,
+                    "requiredUsageHours" to safeHours,
+                    "note" to safeNote,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -462,13 +499,12 @@ class AdminRepository(private val db: FirebaseFirestore) {
                 }
             }
 
-            val best = candidates.maxWithOrNull(
+            candidates.maxWithOrNull(
                 Comparator { a, b ->
                     val cmp = a.latestVersionCode.compareTo(b.latestVersionCode)
                     if (cmp != 0) cmp else a.sha256.isNotBlank().compareTo(b.sha256.isNotBlank())
                 }
             ) ?: error("Rilis APK utama belum ditemukan di version.json atau GitHub Releases.")
-            best
         }
     }
 

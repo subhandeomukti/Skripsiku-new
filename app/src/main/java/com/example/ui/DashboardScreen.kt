@@ -159,6 +159,8 @@ fun DashboardScreen(
     myTeachingDecks: List<TeachingDeck> = emptyList(),
     pendingGuidanceCount: Int = 0,
     wordUsage: WordUsageSnapshot = WordUsageSnapshot(),
+    isUnlimitedWordQuota: Boolean = isAdmin,
+    adminAiProgressNote: String = "",
     onCheckWordUsageReset: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
@@ -671,9 +673,9 @@ fun DashboardScreen(
                             modifier = Modifier.height(32.dp)
                         )
                         HeroMetricItem(
-                            icon = if (isAdmin) Icons.Rounded.AllInclusive else Icons.Rounded.Schedule,
+                            icon = if (isUnlimitedWordQuota) Icons.Rounded.AllInclusive else Icons.Rounded.Schedule,
                             label = "Kuota AI",
-                            value = if (isAdmin) "Tanpa Batas" else "${formatter.format(usedWords)}/${formatter.format(wordUsage.limitWords)}",
+                            value = if (isUnlimitedWordQuota) "Tanpa Batas" else "${formatter.format(usedWords)}/${formatter.format(wordUsage.limitWords)}",
                             modifier = Modifier.weight(1f)
                         )
                         VerticalDivider(
@@ -689,6 +691,15 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("dashboard_prayer_card")
+                        )
+                    }
+
+                    if (adminAiProgressNote.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = adminAiProgressNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isUnlimitedWordQuota) SuccessGreen else AccentCobalt
                         )
                     }
 

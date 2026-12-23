@@ -7,13 +7,35 @@ object AdminConfig {
     const val FIRESTORE_DB_ID = "ai-studio-android-skripsik-bece95be-c0e1-4bb0-8451-082563aff5e2"
     const val STORAGE_BUCKET = "gen-lang-client-0014780412.firebasestorage.app"
     const val DEFAULT_VERSION_URL = "https://subhandeomukti.github.io/Skripsiku-new/version.json"
+    const val DEFAULT_REQUIRED_USAGE_HOURS = 45L
 }
 
 data class AdminRecord(
     val email: String = "",
     val addedByEmail: String = "",
-    val createdAt: Timestamp? = null
-)
+    val adminTier: String = "LEGACY",       // "LEGACY" (Admin Lama) | "NEW" (Admin Baru)
+    val aiAccessMode: String = "AUTO",      // "AUTO" | "FORCE_UNLIMITED" | "FORCE_LIMITED"
+    val requiredUsageHours: Long = AdminConfig.DEFAULT_REQUIRED_USAGE_HOURS,
+    val note: String = "",
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+) {
+    val isLegacy: Boolean get() = adminTier.equals("LEGACY", ignoreCase = true)
+
+    fun isUnlimitedAiActive(totalUsageSeconds: Long): Boolean {
+        return when (aiAccessMode.uppercase()) {
+            "FORCE_UNLIMITED" -> true
+            "FORCE_LIMITED" -> false
+            else -> if (isLegacy) true else totalUsageSeconds >= requiredUsageHours * 3600L
+        }
+    }
+
+    fun progressFraction(totalUsageSeconds: Long): Float {
+        if (isLegacy || requiredUsageHours <= 0L) return 1f
+        val targetSeconds = requiredUsageHours * 3600.0
+        return (totalUsageSeconds.toDouble() / targetSeconds).toFloat().coerceIn(0f, 1f)
+    }
+}
 
 data class LecturerRoleRecord(
     val email: String = "",
@@ -110,6 +132,63 @@ data class JumpscareConfig(
     val playSound: Boolean = true,
     val enableShake: Boolean = true,
     val exists: Boolean = false
+)
+
+data class WatchRoomRecord(
+    val id: String = "",
+    val roomCode: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val hostUid: String = "",
+    val hostEmail: String = "",
+    val hostName: String = "",
+    val mediaMode: String = "IDLE", // "IDLE" | "VIDEO" | "SCREEN_SHARE"
+    val videoTitle: String = "",
+    val videoUrl: String = "",
+    val playing: Boolean = false,
+    val positionMs: Long = 0L,
+    val presenterUid: String = "",
+    val presenterName: String = "",
+    val hdEnabled: Boolean = true,
+    val locked: Boolean = false,
+    val live: Boolean = true,
+    val inviteUrl: String = "",
+    val createdAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+)
+
+data class WatchParticipant(
+    val userId: String = "",
+    val roomId: String = "",
+    val displayName: String = "",
+    val email: String = "",
+    val hostFlag: Boolean = false,
+    val micOn: Boolean = false,
+    val screenSharing: Boolean = false,
+    val removedFlag: Boolean = false,
+    val joinedAt: Timestamp? = null,
+    val updatedAt: Timestamp? = null
+)
+
+data class WatchMessage(
+    val id: String = "",
+    val roomId: String = "",
+    val userId: String = "",
+    val senderName: String = "",
+    val text: String = "",
+    val createdAt: Timestamp? = null
+)
+
+data class WatchRtcSignal(
+    val id: String = "",
+    val roomId: String = "",
+    val fromUid: String = "",
+    val toUid: String = "",
+    val type: String = "",
+    val sdp: String = "",
+    val candidate: String = "",
+    val sdpMid: String = "",
+    val sdpMLineIndex: Long = 0L
 )
 
 sealed interface AdminAuthState {

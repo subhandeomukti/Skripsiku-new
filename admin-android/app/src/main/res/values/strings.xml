@@ -5,4 +5,11 @@
     <string name="sign_out">Keluar</string>
     <string name="access_denied_title">Akses Ditolak</string>
     <string name="access_denied_desc">Aplikasi ini khusus untuk Founder dan Admin terdaftar SkripsiKu.</string>
+    <string name="watch_room_title">Ruang Nonton Bareng</string>
+    <string name="watch_room_subtitle">Belajar bersama, lebih seru!</string>
+    <string name="share_screen_action">Bagikan Layar</string>
+    <string name="leave_room_action">Keluar dari Ruang</string>
+    <string name="screen_share_channel_name">Berbagi Layar SkripsiKu Admin</string>
+    <string name="screen_share_notif_title">Berbagi Layar Sedang Aktif</string>
+    <string name="screen_share_notif_body">Layar Anda sedang disiarkan ke Ruang Nonton Bareng SkripsiKu Admin.</string>
 </resources>

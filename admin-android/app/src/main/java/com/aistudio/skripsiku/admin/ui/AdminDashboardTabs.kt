@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
@@ -18,14 +19,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,9 +40,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
+import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
+import com.aistudio.skripsiku.admin.ui.theme.FrostCardLight
+import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
+import com.aistudio.skripsiku.admin.ui.theme.TealAction
+import com.aistudio.skripsiku.admin.ui.theme.TileIce
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -52,89 +57,25 @@ private fun formatTs(ts: com.google.firebase.Timestamp?): String {
 }
 
 @Composable
-fun AdminAccountsTab(
-    ui: AdminDashboardUiState,
-    isFounder: Boolean,
-    onAddAdmin: (String) -> Unit,
-    onRemoveAdmin: (String) -> Unit
-) {
-    var emailInput by remember { mutableStateOf("") }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            StatsOverviewCard(
-                admins = ui.admins.size,
-                activeLecturers = ui.lecturers.count { it.status == "ACTIVE" },
-                users = ui.userLogs.size,
-                pendingReports = ui.reports.count { it.status == "MENUNGGU" }
-            )
-        }
-        if (isFounder) {
-            item {
-                SectionCard(title = "Tambah Gmail Admin") {
-                    OutlinedTextField(
-                        value = emailInput,
-                        onValueChange = { emailInput = it },
-                        label = { Text("Email Google Admin") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("admin_email_input")
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            onAddAdmin(emailInput)
-                            emailInput = ""
-                        },
-                        enabled = emailInput.isNotBlank() && !ui.isBusy,
-                        modifier = Modifier.fillMaxWidth().testTag("add_admin_button")
-                    ) { Text("Tetapkan sebagai Admin") }
-                }
-            }
-        }
-        item {
-            Text("Daftar Admin Terdaftar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-        items(ui.admins, key = { it.email }) { admin ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(admin.email, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (admin.email == AdminConfig.FOUNDER_EMAIL) "Founder Utama" else "Ditambahkan: ${admin.addedByEmail.ifBlank { "-" }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (isFounder && admin.email != AdminConfig.FOUNDER_EMAIL) {
-                        IconButton(onClick = { onRemoveAdmin(admin.email) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus admin", tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun LecturersTab(
     ui: AdminDashboardUiState,
+    searchQuery: String,
     onSetLecturer: (String, String, String, Boolean, String) -> Unit
 ) {
     var email by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var inst by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
+
+    val filtered = if (searchQuery.isBlank()) ui.lecturers else ui.lecturers.filter {
+        it.email.contains(searchQuery, ignoreCase = true) ||
+            it.displayName.contains(searchQuery, ignoreCase = true) ||
+            it.institution.contains(searchQuery, ignoreCase = true)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -154,7 +95,9 @@ fun LecturersTab(
                             reason = ""
                         },
                         enabled = email.isNotBlank() && !ui.isBusy,
-                        modifier = Modifier.weight(1f).testTag("grant_dosen_button")
+                        colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("grant_dosen_button")
                     ) { Text("Aktifkan") }
                     OutlinedButton(
                         onClick = {
@@ -162,28 +105,35 @@ fun LecturersTab(
                             reason = ""
                         },
                         enabled = email.isNotBlank() && !ui.isBusy,
-                        modifier = Modifier.weight(1f).testTag("revoke_dosen_button")
-                    ) { Text("Cabut", color = MaterialTheme.colorScheme.error) }
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("revoke_dosen_button")
+                    ) { Text("Cabut", color = DangerCoral) }
                 }
             }
         }
-        items(ui.lecturers, key = { it.email }) { lec ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        items(filtered, key = { it.email }) { lec ->
+            FrostCard(containerColor = FrostCardLight) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(lec.displayName.ifBlank { lec.email }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(
-                            lec.status,
-                            color = if (lec.status == "ACTIVE") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = (if (lec.status == "ACTIVE") SuccessGreen else DangerCoral).copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                lec.status,
+                                color = if (lec.status == "ACTIVE") SuccessGreen else DangerCoral,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
-                    Text(lec.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(lec.email, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     if (lec.institution.isNotBlank()) Text(lec.institution, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, true, "Diaktifkan ulang") }) { Text("Aktifkan") }
-                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, false, "Dicabut dari list") }) { Text("Cabut", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, true, "Diaktifkan ulang") }) { Text("Aktifkan", color = TealAction) }
+                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, false, "Dicabut dari list") }) { Text("Cabut", color = DangerCoral) }
                     }
                 }
             }
@@ -191,10 +141,10 @@ fun LecturersTab(
         if (ui.auditLogs.isNotEmpty()) {
             item { Text("Log Audit RBAC Terbaru", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             items(ui.auditLogs.take(20), key = { it.id }) { log ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                FrostCard(containerColor = TileIce) {
                     Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                         Text("${log.action} • ${log.targetEmail}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${log.reason} (${formatTs(log.createdAt)})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${log.reason} (${formatTs(log.createdAt)})", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     }
                 }
             }
@@ -206,40 +156,51 @@ fun LecturersTab(
 fun UsersTab(
     ui: AdminDashboardUiState,
     isFounder: Boolean,
+    searchQuery: String,
     onResetQuota: (UserActivityRecord) -> Unit,
     onInspectDocs: (UserActivityRecord) -> Unit,
     onCloseInspect: () -> Unit,
     onDeleteLog: (String) -> Unit
 ) {
     if (!isFounder) {
-        SectionCard(title = "Khusus Founder") {
-            Text("Log aktivitas, reset kuota AI, dan inspeksi naskah hanya dapat diakses oleh akun Founder.", style = MaterialTheme.typography.bodyMedium)
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            SectionCard(title = "Khusus Founder") {
+                Text("Log aktivitas, reset kuota AI, dan inspeksi naskah hanya dapat diakses oleh akun Founder.", style = MaterialTheme.typography.bodyMedium)
+            }
         }
         return
     }
+    val filtered = if (searchQuery.isBlank()) ui.userLogs else ui.userLogs.filter {
+        it.email.contains(searchQuery, ignoreCase = true) ||
+            it.displayName.contains(searchQuery, ignoreCase = true)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(ui.userLogs, key = { it.userId }) { u ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        items(filtered, key = { it.userId }) { u ->
+            val usageHours = u.totalUsageSeconds / 3600.0
+            FrostCard(containerColor = FrostCardLight) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(u.displayName.ifBlank { u.email }, fontWeight = FontWeight.Bold)
-                    Text(u.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${u.deviceModel} • ${u.appVersion} • Login: ${u.loginCount}x", style = MaterialTheme.typography.bodySmall)
-                    Text("Kuota AI terpakai: ${u.aiQuotaUsedWords} kata (Reset: ${u.aiQuotaResetCount}x)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text(u.email, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Text(
+                        "${u.deviceModel} • ${u.appVersion} • Login: ${u.loginCount}x • Pakai: ${String.format(Locale.US, "%.1f", usageHours)} jam",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("Kuota AI terpakai: ${u.aiQuotaUsedWords} kata (Reset: ${u.aiQuotaResetCount}x)", style = MaterialTheme.typography.bodySmall, color = TealAction, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { onResetQuota(u) }) {
+                        OutlinedButton(onClick = { onResetQuota(u) }, shape = RoundedCornerShape(12.dp)) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Reset kuota AI")
-                            Spacer(Modifier.height(0.dp))
                             Text(" Reset Kuota")
                         }
                         IconButton(onClick = { onInspectDocs(u) }) {
-                            Icon(Icons.Rounded.Description, contentDescription = "Lihat naskah pengguna")
+                            Icon(Icons.Rounded.Description, contentDescription = "Lihat naskah pengguna", tint = TealAction)
                         }
                         IconButton(onClick = { onDeleteLog(u.userId) }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus log pengguna", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus log pengguna", tint = DangerCoral)
                         }
                     }
                 }
@@ -272,42 +233,53 @@ fun UsersTab(
 @Composable
 fun TemplatesTab(
     ui: AdminDashboardUiState,
+    searchQuery: String,
     onUpdateReport: (String, String, String) -> Unit,
     onDeleteTemplate: (String) -> Unit
 ) {
+    val filteredReports = if (searchQuery.isBlank()) ui.reports else ui.reports.filter {
+        it.templateName.contains(searchQuery, ignoreCase = true) ||
+            it.institution.contains(searchQuery, ignoreCase = true) ||
+            it.submittedByEmail.contains(searchQuery, ignoreCase = true)
+    }
+    val filteredTemplates = if (searchQuery.isBlank()) ui.templates else ui.templates.filter {
+        it.name.contains(searchQuery, ignoreCase = true) ||
+            it.institution.contains(searchQuery, ignoreCase = true)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("Laporan & Usulan Template", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        if (ui.reports.isEmpty()) {
-            item { Text("Belum ada laporan template masuk.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Text("Laporan & Usulan Template (${filteredReports.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        if (filteredReports.isEmpty()) {
+            item { Text("Belum ada laporan template masuk.", color = InkSecondary) }
         }
-        items(ui.reports, key = { it.id }) { rep ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        items(filteredReports, key = { it.id }) { rep ->
+            FrostCard(containerColor = FrostCardLight) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(rep.templateName.ifBlank { rep.submissionType }, fontWeight = FontWeight.Bold)
-                    Text("${rep.institution} • ${rep.category} • Status: ${rep.status}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text("${rep.institution} • ${rep.category} • Status: ${rep.status}", style = MaterialTheme.typography.bodySmall, color = TealAction, fontWeight = FontWeight.SemiBold)
                     Text(rep.reasonOrDetail, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { onUpdateReport(rep.id, "DISETUJUI", "Disetujui via SkripsiKu Admin") }) { Text("Setujui") }
+                        TextButton(onClick = { onUpdateReport(rep.id, "DISETUJUI", "Disetujui via SkripsiKu Admin") }) { Text("Setujui", color = SuccessGreen) }
                         TextButton(onClick = { onUpdateReport(rep.id, "PERLU_REVISI", "Mohon lengkapi pedoman resmi") }) { Text("Revisi") }
-                        TextButton(onClick = { onUpdateReport(rep.id, "DITOLAK", "Belum memenuhi kriteria") }) { Text("Tolak", color = MaterialTheme.colorScheme.error) }
+                        TextButton(onClick = { onUpdateReport(rep.id, "DITOLAK", "Belum memenuhi kriteria") }) { Text("Tolak", color = DangerCoral) }
                     }
                 }
             }
         }
-        item { Text("Template Cloud Terbit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        items(ui.templates, key = { it.id }) { tpl ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        item { Text("Template Cloud Terbit (${filteredTemplates.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        items(filteredTemplates, key = { it.id }) { tpl ->
+            FrostCard(containerColor = TileIce) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(tpl.name, fontWeight = FontWeight.SemiBold)
-                        Text("${tpl.institution} • ${tpl.category}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${tpl.institution} • ${tpl.category}", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     }
                     IconButton(onClick = { onDeleteTemplate(tpl.id) }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus template", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Rounded.Delete, contentDescription = "Hapus template", tint = DangerCoral)
                     }
                 }
             }
@@ -325,8 +297,10 @@ fun SystemTab(
     onSetJumpscare: (Boolean) -> Unit
 ) {
     if (!isFounder) {
-        SectionCard(title = "Khusus Founder") {
-            Text("Kontrol pemeliharaan global, Update APK, dan Jumpscare hanya dapat diubah oleh akun Founder.")
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            SectionCard(title = "Khusus Founder") {
+                Text("Kontrol pemeliharaan global, Update APK, dan Jumpscare hanya dapat diubah oleh akun Founder.")
+            }
         }
         return
     }
@@ -350,7 +324,7 @@ fun SystemTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -362,7 +336,12 @@ fun SystemTab(
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(maintMsg, { maintMsg = it }, label = { Text("Pesan Banner Maintenance") }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { onSaveMaintenance(maintOn, maintMsg) }, modifier = Modifier.fillMaxWidth().testTag("save_maintenance_button")) {
+                Button(
+                    onClick = { onSaveMaintenance(maintOn, maintMsg) },
+                    colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_maintenance_button")
+                ) {
                     Text("Simpan Pengaturan Maintenance")
                 }
             }
@@ -372,7 +351,7 @@ fun SystemTab(
                 Text(
                     text = "Update APK Admin tidak memicu update di HP pengguna. Tekan \"Update All\" hanya ketika Anda siap menyebarkan rilis APK utama terbaru ke semua pengguna.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = InkSecondary
                 )
                 Spacer(Modifier.height(6.dp))
                 val activeLabel = if (ui.updateConfig.latestVersionCode > 0L) {
@@ -380,14 +359,16 @@ fun SystemTab(
                 } else {
                     "Belum ada siaran update global aktif."
                 }
-                Text(activeLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
+                Text(activeLabel, style = MaterialTheme.typography.labelMedium, color = TealAction, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onUpdateAll,
                     enabled = !ui.isBusy,
-                    modifier = Modifier.fillMaxWidth().testTag("broadcast_update_all_button")
+                    colors = ButtonDefaults.buttonColors(containerColor = TealAction),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("broadcast_update_all_button")
                 ) {
-                    Text(if (ui.isBusy) "Memproses..." else "Update All — Sebarkan Rilis Terbaru ke Semua HP")
+                    Text(if (ui.isBusy) "Memproses..." else "Update All — Sebarkan ke Semua HP")
                 }
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(verCode, { verCode = it.filter(Char::isDigit) }, label = { Text("Latest Version Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -410,7 +391,8 @@ fun SystemTab(
                         )
                     },
                     enabled = !ui.isBusy,
-                    modifier = Modifier.fillMaxWidth().testTag("save_update_button")
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_update_button")
                 ) { Text("Simpan Konfigurasi Manual") }
             }
         }
@@ -422,13 +404,15 @@ fun SystemTab(
                     Button(
                         onClick = { onSetJumpscare(true) },
                         enabled = ui.jumpscare.exists && !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.weight(1f)
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerCoral),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) { Text("Picu") }
                     OutlinedButton(
                         onClick = { onSetJumpscare(false) },
                         enabled = ui.jumpscare.exists && !ui.isBusy,
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) { Text("Hentikan") }
                 }
             }
@@ -437,29 +421,9 @@ fun SystemTab(
 }
 
 @Composable
-private fun StatsOverviewCard(admins: Int, activeLecturers: Int, users: Int, pendingReports: Int) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            StatMini("Admin", admins.toString())
-            StatMini("Dosen", activeLecturers.toString())
-            StatMini("Pengguna", users.toString())
-            StatMini("Laporan", pendingReports.toString())
-        }
-    }
-}
-
-@Composable
-private fun StatMini(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+    FrostCard(containerColor = FrostCardLight) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             content()

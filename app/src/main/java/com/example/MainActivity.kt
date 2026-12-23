@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -528,6 +529,9 @@ private fun AuthenticatedSkripsiApp(
         isCloudAdmin = isCloudAdmin
     )
 
+    val myCloudAdminRecord by remember(adminCloudRepo, userEmail) {
+        adminCloudRepo.observeMyCloudAdminRecord(userEmail)
+    }.collectAsStateWithLifecycle(initialValue = null)
     val isPrimaryOwnerAdmin = userEmail.trim().equals(AdminDefaults.PRIMARY_ADMIN_EMAIL, ignoreCase = true)
     val isSystemMaintenance = remember(cloudMaintenanceConfig?.isMaintenance, isPrimaryOwnerAdmin) {
         val inMaintenance = cloudMaintenanceConfig?.isMaintenance == true
@@ -735,6 +739,37 @@ private fun AuthenticatedSkripsiApp(
 
     val myActivityLog by userActivityRepo.observeMyActivityLog(currentUserId)
         .collectAsStateWithLifecycle(initialValue = null)
+    val myPersistedUsageSeconds = myActivityLog?.totalUsageSeconds ?: 0L
+    val isUnlimitedAiForUser = remember(
+        isPrimaryOwnerAdmin,
+        isAdmin,
+        myCloudAdminRecord,
+        myPersistedUsageSeconds
+    ) {
+        when {
+            isPrimaryOwnerAdmin -> true
+            !isAdmin -> false
+            myCloudAdminRecord != null -> myCloudAdminRecord!!.isUnlimitedAiActive(myPersistedUsageSeconds)
+            else -> true
+        }
+    }
+    val adminAiProgressNote = remember(
+        isPrimaryOwnerAdmin,
+        isAdmin,
+        myCloudAdminRecord,
+        myPersistedUsageSeconds,
+        isUnlimitedAiForUser
+    ) {
+        val rec = myCloudAdminRecord
+        if (!isAdmin || isPrimaryOwnerAdmin || rec == null) ""
+        else if (isUnlimitedAiForUser) ""
+        else if (rec.aiAccessMode == "FORCE_LIMITED") "AI Unlimited sedang dibatasi sementara oleh Founder."
+        else {
+            val usedHrs = myPersistedUsageSeconds / 3600.0
+            val reqHrs = rec.requiredUsageHours.coerceAtLeast(1L)
+            String.format(Locale.forLanguageTag("id-ID"), "Admin Baru: %.1f / %d jam pakai SkripsiKu untuk AI Tanpa Batas", usedHrs, reqHrs)
+        }
+    }
     val appliedCloudResetCount by sharedWordUsageManager.appliedCloudResetCountFlow
         .collectAsStateWithLifecycle(initialValue = 0L)
     var quotaResetNotifySnack by remember(currentUserId) { mutableStateOf(false) }
@@ -843,8 +878,8 @@ private fun AuthenticatedSkripsiApp(
             editingTeachingDeck = null
         }
     }
-    LaunchedEffect(isAdmin, isPrimaryOwnerAdmin) {
-        viewModel.setUnlimitedWordQuota(isAdmin)
+    LaunchedEffect(isAdmin, isPrimaryOwnerAdmin, isUnlimitedAiForUser) {
+        viewModel.setUnlimitedWordQuota(isUnlimitedAiForUser)
         if (!isAdmin) {
             showAdminScreen = false
         }
@@ -2252,6 +2287,8 @@ private fun AuthenticatedSkripsiApp(
                                     myTeachingDecks = myTeachingDecks,
                                     pendingGuidanceCount = guidanceSubmissions.count { it.parsedStatus == GuidanceStatus.MENUNGGU },
                                     wordUsage = wordUsage,
+                                    isUnlimitedWordQuota = isUnlimitedAiForUser,
+                                    adminAiProgressNote = adminAiProgressNote,
                                     onCheckWordUsageReset = { viewModel.checkAndResetExpiredWordUsage() }
                                 )
                                 TAB_EDITOR -> EditorScreen(
@@ -2280,7 +2317,7 @@ private fun AuthenticatedSkripsiApp(
                                     onOpenExportPreview = { currentTab = TAB_EXPORT },
                                     onGoDashboard = { currentTab = TAB_HOME },
                                     wordUsage = wordUsage,
-                                    isUnlimitedWordQuota = isAdmin,
+                                    isUnlimitedWordQuota = isUnlimitedAiForUser,
                                     canUseAiWriter = canAccessAiWriter
                                 )
                                 TAB_AI -> {
@@ -2316,7 +2353,7 @@ private fun AuthenticatedSkripsiApp(
                                             ElicitAutoWriterScreen(
                                                 state = elicitState,
                                                 wordUsage = wordUsage,
-                                                isUnlimitedWordQuota = isAdmin,
+                                                isUnlimitedWordQuota = isUnlimitedAiForUser,
                                                 defaultIazJournalMode = openElicitInIazMode,
                                                 defaultIazMakalahMode = openElicitInIazMakalahMode,
                                                 defaultCampus = when {
