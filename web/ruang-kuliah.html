@@ -410,12 +410,15 @@
               </div>
               <div class="input-row">
                 <input id="templateSearchInput" type="text" class="field-input" placeholder="Cari nama kampus, jurnal, atau template..." />
-                <select id="templateCategoryFilter" class="field-select" style="width:auto;min-width:150px">
-                  <option value="ALL">Semua Kategori</option>
-                  <option value="SKRIPSI">Skripsi / TA</option>
-                  <option value="JURNAL">Artikel Jurnal</option>
+                <select id="templateCategoryFilter" class="field-select" style="width:auto;min-width:170px">
+                  <option value="ALL">Semua Kategori (12+)</option>
                   <option value="MAKALAH">Makalah</option>
-                  <option value="TESIS">Tesis / Disertasi</option>
+                  <option value="JURNAL">Jurnal</option>
+                  <option value="SKRIPSI">Skripsi / TA</option>
+                  <option value="LAPORAN_PENELITIAN">Laporan Penelitian</option>
+                  <option value="PROPOSAL_PENELITIAN">Proposal Penelitian</option>
+                  <option value="ARTIKEL_ILMIAH">Artikel Ilmiah</option>
+                  <option value="LAINNYA">Lainnya</option>
                 </select>
               </div>
             </div>
@@ -743,13 +746,17 @@
           <option value="SKRIPSI">Skripsi Lengkap</option>
         </select>
         <select id="docSetupCampusSelect" class="field-select">
-          <option value="SN-Dikti">SN-Dikti Standar Nasional</option>
-          <option value="UI">Universitas Indonesia (UI)</option>
-          <option value="UGM">Universitas Gadjah Mada (UGM)</option>
+          <option value="LAPORAN_PENELITIAN">Laporan Penelitian (STIS / LP2M)</option>
+          <option value="IAZ_MAKALAH_WAJIB">Makalah Wajib Institut KH. Abu Zairi</option>
+          <option value="BAITUL_HIKMAH_IAZ">Jurnal Baitul Hikmah — Institut KH. Abu Zairi</option>
+          <option value="ICHES_CONFERENCE">ICHES (International Conference)</option>
+          <option value="ABDI_UNISAP">ABDI UNISAP (Jurnal Pengabdian)</option>
+          <option value="SN-Dikti">SN-Dikti (4-3-3-3)</option>
+          <option value="UI">Universitas Indonesia (4-4-3-3)</option>
+          <option value="UGM">Universitas Gadjah Mada (Spasi 2.0)</option>
           <option value="ITB">Institut Teknologi Bandung (ITB)</option>
           <option value="UB">Universitas Brawijaya (UB)</option>
           <option value="IPB">IPB University</option>
-          <option value="BAITUL_HIKMAH">Jurnal Baitul Hikmah (2 Kolom)</option>
         </select>
       </div>
       <input id="docSetupTitleInput" type="text" class="field-input" placeholder="Judul Lengkap Naskah" />
@@ -777,6 +784,8 @@
         </select>
         <select id="docSetupFontSelect" class="field-select">
           <option value="Times New Roman">Times New Roman</option>
+          <option value="Book Antiqua">Book Antiqua</option>
+          <option value="Cambria">Cambria</option>
           <option value="Arial">Arial</option>
           <option value="Calibri">Calibri</option>
           <option value="Georgia">Georgia</option>
@@ -822,10 +831,13 @@
       <input id="repTplNameInput" type="text" class="field-input" placeholder="Nama Template / Panduan" />
       <input id="repInstInput" type="text" class="field-input" placeholder="Nama Kampus / Jurnal" />
       <select id="repCatSelect" class="field-select">
-        <option value="SKRIPSI">Skripsi / Tugas Akhir</option>
-        <option value="JURNAL">Artikel Jurnal</option>
         <option value="MAKALAH">Makalah</option>
-        <option value="TESIS">Tesis / Disertasi</option>
+        <option value="JURNAL">Jurnal</option>
+        <option value="SKRIPSI">Skripsi / Tugas Akhir</option>
+        <option value="LAPORAN_PENELITIAN">Laporan Penelitian</option>
+        <option value="PROPOSAL_PENELITIAN">Proposal Penelitian</option>
+        <option value="ARTIKEL_ILMIAH">Artikel Ilmiah</option>
+        <option value="LAINNYA">Lainnya</option>
       </select>
       <textarea id="repDetailInput" class="field-textarea" placeholder="Jelaskan aturan margin, font, spasi, atau tautan pedoman resmi..."></textarea>
       <div class="modal-actions">

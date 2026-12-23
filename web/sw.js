@@ -1,4 +1,4 @@
-const CACHE_NAME = "skripsiku-portal-v6";
+const CACHE_NAME = "skripsiku-portal-v7";
 const CORE_ASSETS = [
   "./",
   "./index.html",

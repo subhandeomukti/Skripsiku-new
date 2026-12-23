@@ -21,6 +21,20 @@ import {
   generateAcademicAiText
 } from "./firebase-core.js";
 import { createDocumentFromTemplate, insertTextIntoActiveSection } from "./studio-view.js";
+import { BUILTIN_TEMPLATES } from "./academic-data.js";
+
+function sortTemplates(list) {
+  return [...list].sort((a, b) => (Number(b.popularityScore || 0) - Number(a.popularityScore || 0)));
+}
+
+function mergeTemplates(cloudList) {
+  const cloudIds = new Set(cloudList.map((t) => t.id));
+  const merged = [
+    ...cloudList,
+    ...BUILTIN_TEMPLATES.filter((t) => !cloudIds.has(t.id))
+  ];
+  return sortTemplates(merged);
+}
 
 const ext = {
   user: null,
@@ -31,7 +45,7 @@ const ext = {
   activeChatId: "",
   messages: [],
   aiMode: "CHAT", // CHAT | AUTOWRITER
-  templates: [],
+  templates: sortTemplates(BUILTIN_TEMPLATES),
   reports: [],
   activityLogs: [],
   maintenance: { isMaintenance: false, maintenanceMessage: "" },
@@ -76,17 +90,20 @@ export function subscribeExtendedModules(user, role, isAdmin, isFounder) {
     )
   );
 
-  // Published Library Templates
+  // Published Library Templates (merge Cloud + Built-in Android catalog)
+  renderTemplates();
   ext.unsubs.push(
     onSnapshot(
       query(collection(db, "library_templates"), where("isPublished", "==", true)),
       (snap) => {
-        ext.templates = snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (b.popularityScore || 0) - (a.popularityScore || 0));
+        const cloud = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        ext.templates = mergeTemplates(cloud);
         renderTemplates();
       },
-      () => {}
+      () => {
+        ext.templates = sortTemplates(BUILTIN_TEMPLATES);
+        renderTemplates();
+      }
     )
   );
 
@@ -315,6 +332,16 @@ async function sendAiPrompt() {
 }
 
 // ---------------- Pustaka Template ----------------
+const TEMPLATE_CAT_LABELS = {
+  MAKALAH: "Makalah",
+  JURNAL: "Jurnal",
+  SKRIPSI: "Skripsi",
+  LAPORAN_PENELITIAN: "Laporan Penelitian",
+  PROPOSAL_PENELITIAN: "Proposal Penelitian",
+  ARTIKEL_ILMIAH: "Artikel Ilmiah",
+  LAINNYA: "Lainnya"
+};
+
 function renderTemplates() {
   const grid = $("templatesLibraryGrid");
   if (!grid) return;
@@ -322,27 +349,42 @@ function renderTemplates() {
   const cat = $("templateCategoryFilter")?.value || "ALL";
   const list = ext.templates.filter((t) => {
     if (cat !== "ALL" && t.category !== cat) return false;
-    if (search && !`${t.name} ${t.institution} ${t.description}`.toLowerCase().includes(search)) return false;
+    if (search && !`${t.name} ${t.institution} ${t.description} ${t.creatorOrSource || ""} ${t.sectionsSummary || ""}`.toLowerCase().includes(search)) return false;
     return true;
   });
   if (!list.length) {
-    grid.innerHTML = `<div class="status-banner">Belum ada template yang cocok di Pustaka Cloud.</div>`;
+    grid.innerHTML = `<div class="status-banner">Tidak ada template yang cocok dengan pencarian Anda.</div>`;
     return;
   }
-  grid.innerHTML = list.map((t) => `
+  grid.innerHTML = list.map((t) => {
+    const catLabel = TEMPLATE_CAT_LABELS[t.category] || t.category || t.docType;
+    const marginStr = `${t.marginTopCm ?? 4}-${t.marginLeftCm ?? 3}-${t.marginRightCm ?? 3}-${t.marginBottomCm ?? 3} cm`;
+    const badgeSrc = t.isBuiltin ? "Bawaan Resmi" : "Cloud";
+    const previewBlock = (t.rulesSummary || t.previewLines || t.sectionsSummary)
+      ? `<details style="margin-top:4px;font-size:0.8rem;color:var(--ink-muted)">
+          <summary style="cursor:pointer;font-weight:700;color:#1B8A6B;min-height:36px;display:flex;align-items:center">Lihat Struktur &amp; Aturan</summary>
+          ${t.sectionsSummary ? `<div style="margin:6px 0"><strong>Struktur:</strong> ${escapeHtml(t.sectionsSummary)}</div>` : ""}
+          ${t.rulesSummary ? `<div style="margin:6px 0"><strong>Aturan:</strong> ${escapeHtml(t.rulesSummary)}</div>` : ""}
+          ${t.previewLines ? `<pre style="margin:6px 0 0;padding:8px 10px;border-radius:10px;background:rgba(14,45,41,0.06);white-space:pre-wrap;font-family:'JetBrains Mono',monospace;font-size:0.74rem;line-height:1.45">${escapeHtml(t.previewLines)}</pre>` : ""}
+        </details>`
+      : "";
+    return `
     <article class="item-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span class="badge-pill">${escapeHtml(t.category || t.docType)}</span>
-        <span class="item-meta">${escapeHtml(t.institution || "Nasional")}</span>
+        <span class="badge-pill">${escapeHtml(catLabel)}</span>
+        <span class="item-meta">${escapeHtml(badgeSrc)} • ${escapeHtml(t.updatedLabel || "Terbaru")}</span>
       </div>
       <h4>${escapeHtml(t.name)}</h4>
-      <div class="item-meta">${escapeHtml((t.description || "").slice(0, 140))}</div>
-      <div class="item-meta">${escapeHtml(t.fontName)} ${t.fontSizePt}pt • Spasi ${t.lineSpacing} • ${escapeHtml(t.citationStyle)} • ${t.journalColumns || 1} kolom</div>
+      <div class="item-meta" style="font-weight:600">${escapeHtml(t.institution || "Umum / Nasional")}</div>
+      <div class="item-meta">${escapeHtml(t.description || "")}</div>
+      <div class="item-meta">Margin ${escapeHtml(marginStr)} • ${escapeHtml(t.fontName)} ${t.fontSizePt}pt • Spasi ${t.lineSpacing} • ${escapeHtml(t.citationStyle)}${t.citationMode === "FOOTNOTE" ? " (Footnote)" : ""} • ${t.journalColumns || 1} kolom</div>
+      ${previewBlock}
       <div class="cta-row">
         <button type="button" class="btn-accent btn-sm" data-sk-use-tpl="${escapeHtml(t.id)}">Pakai Template</button>
         ${t.fileUrl ? `<a class="btn-secondary btn-sm" href="${escapeHtml(t.fileUrl)}" target="_blank" rel="noopener">Unduh File</a>` : ""}
       </div>
-    </article>`).join("");
+    </article>`;
+  }).join("");
 }
 
 // ---------------- Jadwal Sholat (AlAdhan CORS API) ----------------

@@ -411,7 +411,7 @@ function openNewDocModal(docType = "MAKALAH", preset = null) {
   $("docSetupTitle").textContent = preset ? `Terapkan Template: ${preset.name || preset.label}` : `Buat ${docType} Baru`;
   $("docSetupIdInput").value = "";
   $("docSetupTypeSelect").value = preset?.docType || docType;
-  $("docSetupCampusSelect").value = preset?.campusTemplate || (docType === "JURNAL" ? "BAITUL_HIKMAH" : "SN-Dikti");
+  $("docSetupCampusSelect").value = preset?.campusTemplate || (docType === "JURNAL" ? "BAITUL_HIKMAH_IAZ" : "SN-Dikti");
   $("docSetupTitleInput").value = "";
   $("docSetupSubtitleInput").value = "";
   $("docSetupCourseInput").value = "";
@@ -420,14 +420,15 @@ function openNewDocModal(docType = "MAKALAH", preset = null) {
   $("docSetupLecturerInput").value = "";
   $("docSetupProdiInput").value = studio.profile?.studyProgram || "";
   $("docSetupFacultyInput").value = "";
-  $("docSetupCampusNameInput").value = studio.profile?.university || "";
+  const presetInst = preset?.institution && !/^umum\s*\/\s*nasional$/i.test(preset.institution) ? preset.institution : "";
+  $("docSetupCampusNameInput").value = presetInst || studio.profile?.university || "";
   $("docSetupYearInput").value = String(new Date().getFullYear());
   $("docSetupCitationSelect").value = preset?.citationStyle || "APA7";
   $("docSetupFontSelect").value = preset?.fontName || "Times New Roman";
   $("docSetupFontSizeInput").value = String(preset?.fontSizePt || (docType === "JURNAL" ? 11 : 12));
-  $("docSetupSpacingInput").value = String(preset?.lineSpacing || (docType === "JURNAL" ? 1.0 : 1.5));
+  $("docSetupSpacingInput").value = String(preset?.lineSpacing || (docType === "JURNAL" ? 1.15 : 1.5));
   $("docSetupMarginTop").value = String(preset?.marginTopCm ?? 4);
-  $("docSetupMarginLeft").value = String(preset?.marginLeftCm ?? 4);
+  $("docSetupMarginLeft").value = String(preset?.marginLeftCm ?? 3);
   $("docSetupMarginRight").value = String(preset?.marginRightCm ?? 3);
   $("docSetupMarginBottom").value = String(preset?.marginBottomCm ?? 3);
   $("docSetupColsSelect").value = String(preset?.journalColumns || 1);
@@ -493,7 +494,7 @@ async function saveDocSetup() {
     year: ($("docSetupYearInput").value.trim() || String(new Date().getFullYear())).slice(0, 10),
     campusTemplate: ($("docSetupCampusSelect").value || "SN-Dikti").slice(0, 40),
     citationStyle: ["APA7", "IEEE", "CHICAGO", "HARVARD"].includes($("docSetupCitationSelect").value) ? $("docSetupCitationSelect").value : "APA7",
-    citationMode: "IN_TEXT",
+    citationMode: pendingDocPreset?.citationMode === "FOOTNOTE" ? "FOOTNOTE" : "IN_TEXT",
     logoPosition: "ABOVE_TITLE",
     logoSizeCm: 3.0,
     journalColumns: Number($("docSetupColsSelect").value) === 2 ? 2 : 1,
@@ -501,7 +502,7 @@ async function saveDocSetup() {
     fontSizePt: Math.round(clampNum($("docSetupFontSizeInput").value, 10, 14, 12)),
     lineSpacing: clampNum($("docSetupSpacingInput").value, 1.0, 2.5, 1.5),
     marginTopCm: clampNum($("docSetupMarginTop").value, 1.0, 6.0, 4.0),
-    marginLeftCm: clampNum($("docSetupMarginLeft").value, 1.0, 6.0, 4.0),
+    marginLeftCm: clampNum($("docSetupMarginLeft").value, 1.0, 6.0, 3.0),
     marginRightCm: clampNum($("docSetupMarginRight").value, 1.0, 6.0, 3.0),
     marginBottomCm: clampNum($("docSetupMarginBottom").value, 1.0, 6.0, 3.0),
     customTemplateAttached: Boolean(pendingDocPreset?.isCustom),
@@ -519,14 +520,15 @@ async function saveDocSetup() {
     }
 
     const docId = safeId("doc");
-    const defaultSecs = getDefaultSections(docType);
-    const targetWords = docType === "SKRIPSI" ? 12000 : docType === "JURNAL" ? 3500 : 2000;
+    const defaultSecs = getDefaultSections(docType, meta.campusTemplate);
+    const totalInitWords = defaultSecs.reduce((acc, sec) => acc + countWords(sec.content || ""), 0);
+    const targetWords = docType === "SKRIPSI" ? 12000 : docType === "JURNAL" ? 3500 : 2500;
     const batch = writeBatch(db);
     batch.set(doc(db, "users", uid, "documents", docId), {
       userId: uid,
       docType,
       ...meta,
-      wordCount: 0,
+      wordCount: totalInitWords,
       targetWords,
       sectionCount: defaultSecs.length,
       completedSections: 0,
@@ -534,14 +536,15 @@ async function saveDocSetup() {
       createdAt: serverTimestamp()
     });
     defaultSecs.forEach((sec, idx) => {
+      const secContent = sec.content || "";
       batch.set(doc(db, "users", uid, "documents", docId, "sections", `sec_${idx + 1}`), {
         userId: uid,
         docId,
         orderIndex: idx,
         chapterGroup: sec.chapterGroup,
         sectionTitle: sec.sectionTitle,
-        content: "",
-        wordCount: 0,
+        content: secContent,
+        wordCount: countWords(secContent),
         completed: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
