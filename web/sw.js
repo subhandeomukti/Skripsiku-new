@@ -1,4 +1,4 @@
-const CACHE_NAME = "skripsiku-portal-v5";
+const CACHE_NAME = "skripsiku-portal-v6";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -6,8 +6,13 @@ const CORE_ASSETS = [
   "./ruang-kuliah.js",
   "./ruang-kuliah.webmanifest",
   "./styles.css",
+  "./studio.css",
   "./app.js",
   "./manifest.webmanifest",
+  "./js/firebase-core.js",
+  "./js/academic-data.js",
+  "./js/studio-view.js",
+  "./js/ai-template-prayer-admin.js",
   "./assets/skripsiku-icon.png"
 ];
 
@@ -42,6 +47,7 @@ self.addEventListener("fetch", (event) => {
     url.pathname.endsWith(".html") ||
     url.pathname.endsWith(".css") ||
     url.pathname.endsWith(".webmanifest") ||
+    url.pathname.includes("/js/") ||
     url.pathname.endsWith("download-config.js") ||
     url.pathname.endsWith("version.json") ||
     url.pathname.endsWith("ruang-kuliah.js") ||

@@ -1,19 +1,14 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
 import {
-  getAuth,
-  GoogleAuthProvider,
+  FOUNDER_EMAIL,
+  auth,
+  db,
+  googleProvider,
+  authPersistenceReady,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
-  setPersistence,
-  browserLocalPersistence,
-  browserSessionPersistence,
-  inMemoryPersistence,
   signOut,
-  onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js";
-import {
-  getFirestore,
+  onAuthStateChanged,
   collection,
   doc,
   getDoc,
@@ -27,32 +22,26 @@ import {
   limit,
   onSnapshot,
   writeBatch,
-  serverTimestamp
-} from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
-
-const FOUNDER_EMAIL = "subhandeomukti@gmail.com";
-const FIRESTORE_DB_ID = "ai-studio-android-skripsik-bece95be-c0e1-4bb0-8451-082563aff5e2";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyDuTZcIawzr9CzsHHTYER61T212xIsxFto",
-  authDomain: "gen-lang-client-0014780412.firebaseapp.com",
-  projectId: "gen-lang-client-0014780412",
-  storageBucket: "gen-lang-client-0014780412.firebasestorage.app",
-  messagingSenderId: "791594979252",
-  appId: "1:791594979252:web:skripsikuweb001"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app, FIRESTORE_DB_ID);
-const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: "select_account" });
-
-// Ensure Auth works on iOS Safari Private Mode & strict laptop storage partitioning.
-const authPersistenceReady = setPersistence(auth, browserLocalPersistence)
-  .catch(() => setPersistence(auth, browserSessionPersistence))
-  .catch(() => setPersistence(auth, inMemoryPersistence))
-  .catch(() => {});
+  serverTimestamp,
+  $,
+  showToast,
+  escapeHtml,
+  xmlEsc,
+  isInAppBrowser,
+  formatAuthError,
+  buildStoredZip,
+  recordUserWebLogin
+} from "./js/firebase-core.js";
+import {
+  subscribeStudioForUser,
+  updateStudioRole,
+  bindStudioEvents
+} from "./js/studio-view.js";
+import {
+  subscribeExtendedModules,
+  updateExtendedRole,
+  bindExtendedEvents
+} from "./js/ai-template-prayer-admin.js";
 
 const state = {
   user: null,
@@ -86,16 +75,6 @@ let unsubsHub = [];
 let unsubsRoom = [];
 
 // ---------------- Helpers ----------------
-const $ = (id) => document.getElementById(id);
-
-function showToast(msg) {
-  const el = $("toast");
-  if (!el) return;
-  el.textContent = msg;
-  el.classList.add("show");
-  clearTimeout(window.__skToastTimer);
-  window.__skToastTimer = setTimeout(() => el.classList.remove("show"), 3600);
-}
 
 function showAuthNotice(msg, isError = false) {
   const el = $("authNoticeBanner");
@@ -121,42 +100,7 @@ function showHubError(msg) {
   el.textContent = msg;
 }
 
-function isInAppBrowser() {
-  const ua = navigator.userAgent || "";
-  return /FBAN|FBAV|Instagram|Line\/|TikTok|BytedanceWebview|musical_ly|MicroMessenger|WhatsApp|Snapchat|Twitter/i.test(ua);
-}
 
-function formatAuthError(err) {
-  const code = err?.code || "";
-  if (code === "auth/unauthorized-domain") {
-    return `Domain "${window.location.hostname}" belum diizinkan untuk Login Google. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized Domains.`;
-  }
-  if (code === "auth/operation-not-allowed") {
-    return "Provider Login Google belum diaktifkan di Firebase Console → Authentication → Sign-in method.";
-  }
-  if (code === "auth/popup-blocked") {
-    return "Jendela login diblokir oleh browser. Izinkan pop-up untuk situs ini atau tekan Alternatif Login Redirect.";
-  }
-  if (code === "auth/popup-closed-by-user") {
-    return "Jendela login Google ditutup sebelum selesai. Silakan coba lagi.";
-  }
-  if (code === "auth/network-request-failed") {
-    return "Koneksi ke layanan login Google gagal. Periksa internet atau nonaktifkan pemblokir pelacak sementara.";
-  }
-  if (code === "auth/web-storage-unsupported") {
-    return "Penyimpanan browser diblokir (mis. Mode Privat Safari). Matikan Mode Privat atau izinkan cookie untuk login.";
-  }
-  return "Login Google gagal: " + (err?.message || code || "Terjadi kesalahan.");
-}
-
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function parseSlidesJson(jsonStr) {
   try {
@@ -247,96 +191,7 @@ function closeModal(id) {
   if (el) el.classList.remove("open");
 }
 
-// ---------------- Pure-JS Stored-ZIP PPTX Exporter ----------------
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(bytes) {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function buildStoredZip(entries) {
-  const enc = new TextEncoder();
-  const localParts = [];
-  const centralParts = [];
-  let offset = 0;
-
-  entries.forEach(({ name, content }) => {
-    const nameBytes = enc.encode(name);
-    const dataBytes = typeof content === "string" ? enc.encode(content) : content;
-    const sum = crc32(dataBytes);
-
-    const local = new Uint8Array(30 + nameBytes.length + dataBytes.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(8, 0, true);
-    lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0, true);
-    lv.setUint32(14, sum, true);
-    lv.setUint32(18, dataBytes.length, true);
-    lv.setUint32(22, dataBytes.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    lv.setUint16(28, 0, true);
-    local.set(nameBytes, 30);
-    local.set(dataBytes, 30 + nameBytes.length);
-    localParts.push(local);
-
-    const central = new Uint8Array(46 + nameBytes.length);
-    const cv = new DataView(central.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, 0, true);
-    cv.setUint32(16, sum, true);
-    cv.setUint32(20, dataBytes.length, true);
-    cv.setUint32(24, dataBytes.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint16(30, 0, true);
-    cv.setUint16(32, 0, true);
-    cv.setUint32(42, offset, true);
-    central.set(nameBytes, 46);
-    centralParts.push(central);
-
-    offset += local.length;
-  });
-
-  const centralSize = centralParts.reduce((acc, p) => acc + p.length, 0);
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, centralSize, true);
-  ev.setUint32(16, offset, true);
-
-  return new Blob([...localParts, ...centralParts, eocd], {
-    type: "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-  });
-}
-
-function xmlEsc(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
+// ---------------- Slide PPTX Exporter (uses shared buildStoredZip/xmlEsc from firebase-core.js) ----------------
 
 function buildSlideXml(slide, idx) {
   const bullets = [...(slide.bullets || [])];
@@ -436,7 +291,10 @@ function exportDeckToPptx(title, slides) {
     });
   });
 
-  const blob = buildStoredZip(entries);
+  const blob = buildStoredZip(
+    entries,
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  );
   const url = URL.createObjectURL(blob);
   const safeName = (title || "SkripsiKu_Slide").replace(/[^a-zA-Z0-9_\-]+/g, "_").slice(0, 60);
   try {
@@ -510,6 +368,8 @@ function updateRoleUI() {
   createBtn.classList.toggle("hidden", !isLecturerOrAdmin());
   dosenDeckSection.classList.toggle("hidden", !isLecturerOrAdmin());
   rbacTabBtn.classList.toggle("hidden", !state.isAdmin);
+  $("sidebarAdminBtn")?.classList.toggle("hidden", !state.isAdmin);
+  $("moreAdminBtn")?.classList.toggle("hidden", !state.isAdmin);
   guidanceTitle.textContent = isLecturerOrAdmin()
     ? "Antrean Bimbingan & ACC Masuk (Tinjauan Dosen)"
     : "Antrean Bimbingan & ACC Saya";
@@ -522,13 +382,47 @@ function updateRoleUI() {
       : "Beranda Mahasiswa";
   $("hubGreetingTitle").textContent = `Halo, ${name}`;
   $("hubGreetingSub").textContent = isLecturerOrAdmin()
-    ? "Susun PPT bahan ajar Pertemuan 1–16, kelola kelas live, kamera/mic, dan ACC bimbingan mahasiswa."
-    : "Gabung kelas kuliah via kode, ubah naskah ke slide Sempro/Sidang, ajukan bimbingan, dan ikut diskusi real-time.";
+    ? "Susun naskah EYD V, gunakan Auto-Writer AI (10.000 kata/24 jam), kelola kelas live, dan ACC bimbingan mahasiswa."
+    : "Tulis makalah/jurnal/skripsi, riset DOI, gunakan SkripsiKu AI, ekspor .DOCX/PDF, dan ikuti Ruang Kuliah real-time.";
 
   if (!state.isAdmin && !$("tabPanelRbac").classList.contains("hidden")) {
     selectHubTab("ruang");
   }
+  if (!state.isAdmin && $("pageAdmin") && !$("pageAdmin").classList.contains("hidden")) {
+    switchAppPage("beranda");
+  }
 }
+
+const APP_PAGE_MAP = {
+  beranda: "pageBeranda",
+  editor: "pageEditor",
+  riset: "pageRiset",
+  ai: "pageAi",
+  studio: "pageStudio",
+  template: "pageTemplate",
+  kuliah: "pageKuliah",
+  sholat: "pageSholat",
+  admin: "pageAdmin",
+  panduan: "pagePanduan"
+};
+
+function switchAppPage(pageKey) {
+  let key = String(pageKey || "beranda").toLowerCase();
+  if (!APP_PAGE_MAP[key]) key = "beranda";
+  if (key === "admin" && !state.isAdmin) key = "beranda";
+
+  Object.entries(APP_PAGE_MAP).forEach(([k, panelId]) => {
+    $(panelId)?.classList.toggle("hidden", k !== key);
+  });
+  document.querySelectorAll("[data-sk-page]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.skPage === key);
+  });
+  if (key === "sholat") {
+    window.__SK_LOAD_PRAYER__?.();
+  }
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+window.__SK_SWITCH_TAB__ = switchAppPage;
 
 function subscribeRoleForUser(user) {
   clearSubs(unsubsRole);
@@ -541,6 +435,8 @@ function subscribeRoleForUser(user) {
     const prev = state.role;
     state.role = state.isAdmin ? "ADMIN" : state.isLecturer ? "DOSEN" : "MAHASISWA";
     updateRoleUI();
+    updateStudioRole(state.role, state.isAdmin);
+    updateExtendedRole(state.role, state.isAdmin, isFounder);
     if (prev !== state.role) {
       if (state.role === "MAHASISWA" && prev === "DOSEN") {
         showToast("Status Dosen Anda dicabut oleh Admin — antarmuka otomatis diturunkan ke Mahasiswa.");
@@ -1312,6 +1208,22 @@ function bindEvents() {
     btn.addEventListener("click", () => selectHubTab(btn.dataset.hubTab));
   });
 
+  document.querySelectorAll("[data-sk-page]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetPage = btn.dataset.skPage;
+      if (state.activeRoomId && !$("liveRoomWorkspace").classList.contains("hidden")) {
+        leaveClassRoom(true);
+      }
+      switchAppPage(targetPage);
+    });
+  });
+
+  $("openMoreNavBtn")?.addEventListener("click", () => openModal("moreNavModal"));
+  $("openRbacShortcutBtn")?.addEventListener("click", () => {
+    switchAppPage("kuliah");
+    selectHubTab("rbac");
+  });
+
   // Create room
   $("quickCreateRoomBtn").addEventListener("click", () => {
     const sel = $("newRoomDeckSelect");
@@ -1961,6 +1873,8 @@ function bindEvents() {
 
 // ---------------- Init ----------------
 bindEvents();
+bindStudioEvents();
+bindExtendedEvents();
 
 if (isInAppBrowser()) {
   $("inAppBrowserBanner")?.classList.remove("hidden");
@@ -1990,21 +1904,39 @@ $("installWebAppBtn").addEventListener("click", async () => {
 onAuthStateChanged(auth, (user) => {
   state.user = user;
   if (user) {
+    const email = (user.email || "").trim().toLowerCase();
+    const isFounder = email === FOUNDER_EMAIL;
     showAuthNotice("");
     $("authGateSection").classList.add("hidden");
     $("hubWorkspace").classList.remove("hidden");
+    $("skBottomNav")?.classList.remove("hidden");
     $("signOutBtn").classList.remove("hidden");
     subscribeRoleForUser(user);
     subscribeHubStreams();
+    subscribeStudioForUser(user, state.role, state.isAdmin);
+    subscribeExtendedModules(user, state.role, state.isAdmin, isFounder);
+    recordUserWebLogin(user);
+
+    const urlPage = new URLSearchParams(window.location.search).get("page");
+    if (urlPage && APP_PAGE_MAP[urlPage]) {
+      switchAppPage(urlPage);
+    } else {
+      switchAppPage("beranda");
+    }
   } else {
     clearSubs(unsubsRole);
     clearSubs(unsubsHub);
     showHubError("");
     leaveClassRoom(false);
+    subscribeStudioForUser(null, "MAHASISWA", false);
+    subscribeExtendedModules(null, "MAHASISWA", false, false);
     $("authGateSection").classList.remove("hidden");
     $("hubWorkspace").classList.add("hidden");
+    $("skBottomNav")?.classList.add("hidden");
     $("signOutBtn").classList.add("hidden");
     $("roleBadge").classList.add("hidden");
+    $("sidebarAdminBtn")?.classList.add("hidden");
+    $("moreAdminBtn")?.classList.add("hidden");
   }
 });
 
