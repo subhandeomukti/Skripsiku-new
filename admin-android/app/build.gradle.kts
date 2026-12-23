@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -18,7 +20,31 @@ android {
     versionName = ciVersionName
   }
 
+  val adminKeystoreFile = rootProject.file("debug.keystore")
+  if (!adminKeystoreFile.exists()) {
+    val b64Candidate = listOf(
+      rootProject.file("debug.keystore.base64"),
+      rootProject.file("../debug.keystore.base64")
+    ).firstOrNull { it.exists() }
+    if (b64Candidate != null) {
+      val cleaned = b64Candidate.readText().replace(Regex("[^A-Za-z0-9+/=]"), "")
+      adminKeystoreFile.writeBytes(Base64.getDecoder().decode(cleaned))
+    }
+  }
+
+  signingConfigs {
+    create("permanentDebug") {
+      storeFile = adminKeystoreFile
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
+
   buildTypes {
+    debug {
+      signingConfig = signingConfigs.getByName("permanentDebug")
+    }
     release {
       isMinifyEnabled = false
     }

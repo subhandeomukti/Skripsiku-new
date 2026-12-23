@@ -42,93 +42,46 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Restore cached CI signing keystore (fallback)
-        uses: actions/cache@v4
-        with:
-          path: ~/.skripsiku-signing
-          key: skripsiku-ci-debug-keystore-v1
-
-      - name: Prepare signing keystore (matches GitHub cache fallback & SHA-1)
-        env:
-          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+      - name: Prepare permanent signing keystore (fixed SHA-1 forever)
         run: |
           python3 - <<'PY'
-          import base64, os, re, shutil, subprocess
+          import base64, os, re, subprocess, sys
 
           def decode_b64(raw: str) -> bytes:
               cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
               cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
               return base64.b64decode(cleaned)
 
-          android_dir = os.path.expanduser("~/.android")
-          target_ks = os.path.join(android_dir, "debug.keystore")
-          cache_dir = os.path.expanduser("~/.skripsiku-signing")
-          cached_ks = os.path.join(cache_dir, "debug.keystore")
-          os.makedirs(android_dir, exist_ok=True)
+          expected_sha1 = "218acda4429493f0a06aa379aacaeef69631bcec"
+          b64_path = next((p for p in ["debug.keystore.base64", "../debug.keystore.base64"] if os.path.exists(p)), None)
+          if not b64_path:
+              print("::error::File debug.keystore.base64 tidak ditemukan di repositori.")
+              sys.exit(1)
 
-          expected_sha1 = "6db8716614e0ee9e7c3bb0410fd0cf0baab433b2"
-          ks_b64 = os.environ.get("DEBUG_KEYSTORE_B64", "").strip()
-          summary_lines = []
-          restored = False
-
-          if ks_b64:
-              try:
-                  data = decode_b64(ks_b64)
-                  with open(target_ks, "wb") as f:
-                      f.write(data)
-                  chk = subprocess.run(
-                      ["keytool", "-list", "-keystore", target_ks, "-storepass", "android"],
-                      capture_output=True, text=True
-                  )
-                  if chk.returncode == 0:
-                      print("Menggunakan DEBUG_KEYSTORE_BASE64 dari GitHub Secrets.")
-                      summary_lines.append("- **Keystore**: Dari secret `DEBUG_KEYSTORE_BASE64` (valid)")
-                      restored = True
-                  else:
-                      print("PERINGATAN: DEBUG_KEYSTORE_BASE64 tidak valid, beralih ke cadangan cache GitHub Actions.")
-                      os.remove(target_ks)
-              except Exception as exc:
-                  print(f"PERINGATAN: Gagal decode DEBUG_KEYSTORE_BASE64 ({exc}), beralih ke cadangan cache GitHub Actions.")
-                  if os.path.exists(target_ks):
-                      os.remove(target_ks)
-
-          if not restored and os.path.exists(cached_ks):
-              shutil.copy2(cached_ks, target_ks)
-              print("Menggunakan debug.keystore cadangan dari cache GitHub Actions (sama dengan APK utama).")
-              summary_lines.append("- **Keystore**: Dari cache cadangan GitHub Actions (`skripsiku-ci-debug-keystore-v1`)")
-              restored = True
-
-          if not restored:
-              subprocess.run([
-                  "keytool", "-genkeypair", "-v", "-keystore", target_ks,
-                  "-storepass", "android", "-alias", "androiddebugkey", "-keypass", "android",
-                  "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
-                  "-dname", "CN=Android Debug,O=Android,C=US"
-              ], check=True)
-              os.makedirs(cache_dir, exist_ok=True)
-              shutil.copy2(target_ks, cached_ks)
-              print("Keystore cadangan baru dibuat dan disimpan ke cache GitHub Actions.")
-              summary_lines.append("- **Keystore**: Cadangan baru dibuat & disimpan ke cache GitHub Actions")
+          data = decode_b64(open(b64_path, "r", encoding="utf-8").read())
+          with open("debug.keystore", "wb") as f:
+              f.write(data)
 
           sha_proc = subprocess.run(
-              ["keytool", "-list", "-v", "-keystore", target_ks, "-storepass", "android", "-alias", "androiddebugkey"],
-              capture_output=True, text=True
+              ["keytool", "-list", "-v", "-keystore", "debug.keystore", "-storepass", "android", "-alias", "androiddebugkey"],
+              capture_output=True, text=True, check=True
           )
           sha_match = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", sha_proc.stdout or "")
-          if sha_match:
-              ci_sha1 = sha_match.group(1).upper()
-              ci_norm = ci_sha1.replace(":", "").lower()
-              print(f"SHA-1 APK Admin: {ci_sha1}")
-              if ci_norm == expected_sha1:
-                  summary_lines.append(f"- **SHA-1 APK Admin**: `{ci_sha1}` (COCOK dengan `google-services.json`)")
-              else:
-                  summary_lines.append(f"- **SHA-1 APK Admin**: `{ci_sha1}` (Belum cocok dengan `{expected_sha1}` — tambahkan ke Firebase Console bila Login Google gagal)")
+          if not sha_match:
+              print("::error::Gagal membaca SHA-1 dari debug.keystore permanen.")
+              sys.exit(1)
 
+          ci_sha1 = sha_match.group(1).upper()
+          if ci_sha1.replace(":", "").lower() != expected_sha1:
+              print(f"::error::SHA-1 tidak cocok ({ci_sha1}), seharusnya 21:8A:CD:A4:42:94:93:F0:A0:6A:A3:79:AA:CA:EE:F6:96:31:BC:EC.")
+              sys.exit(1)
+
+          print(f"SHA-1 Permanen APK Admin: {ci_sha1}")
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as sf:
-                  sf.write("### Status Keystore SkripsiKu Admin APK\n")
-                  sf.write("\n".join(summary_lines) + "\n\n")
+                  sf.write("### Status Keystore Permanen SkripsiKu Admin APK\n")
+                  sf.write(f"- **SHA-1 Permanen**: `{ci_sha1}` *(tetap sama selamanya di semua build)*\n\n")
           PY
 
       - name: Prepare Firebase google-services.json
