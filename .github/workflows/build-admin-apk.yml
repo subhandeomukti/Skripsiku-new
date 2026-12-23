@@ -1,6 +1,11 @@
 name: Build SkripsiKu Admin APK
 
 on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - "admin-android/**"
+      - ".github/workflows/build-admin-apk.yml"
   workflow_dispatch:
 
 permissions:
@@ -126,6 +131,124 @@ jobs:
                   sf.write("\n".join(summary_lines) + "\n\n")
           PY
 
+      - name: Prepare Firebase google-services.json
+        env:
+          ADMIN_GS_RAW: ${{ secrets.ADMIN_GOOGLE_SERVICES_JSON }}
+          MAIN_GS_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, sys
+
+          def decode_b64(raw: str) -> bytes:
+              cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
+              cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
+              return base64.b64decode(cleaned)
+
+          def parse_secret_json(raw: str) -> dict | None:
+              text = raw.strip()
+              if not text:
+                  return None
+              if "{" not in text:
+                  text = decode_b64(text).decode("utf-8", errors="ignore")
+              start = text.find("{")
+              end = text.rfind("}")
+              if start == -1 or end <= start:
+                  return None
+              candidate = text[start:end + 1]
+              try:
+                  return json.loads(candidate)
+              except Exception:
+                  candidate = re.sub(r'(?m)^\s*\d+[:\s]+(?=["{}\[\]])', '', candidate)
+                  return json.loads(candidate)
+
+          ADMIN_PKG = "com.aistudio.skripsiku.admin"
+          ADMIN_APP_ID = "1:791594979252:android:bec17fe71d6a61f53bace1"
+          ADMIN_ANDROID_CLIENT_ID = "791594979252-6hslg0hq835s7pvat25u8gu6erhsor4g.apps.googleusercontent.com"
+          ADMIN_SHA1 = "6db8716614e0ee9e7c3bb0410fd0cf0baab433b2"
+          WEB_CLIENT_ID = "791594979252-hirv3ctngp14cf4eib5sm4ep5j3flq2f.apps.googleusercontent.com"
+
+          target_path = "app/google-services.json"
+          if os.path.exists(target_path):
+              try:
+                  with open(target_path, "r", encoding="utf-8") as f:
+                      existing = json.load(f)
+                  clients = existing.get("client") or []
+                  pkgs = [
+                      c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+                      for c in clients if isinstance(c, dict)
+                  ]
+                  if ADMIN_PKG in pkgs:
+                      print("google-services.json sudah ada di repositori dan valid untuk SkripsiKu Admin.")
+                      sys.exit(0)
+              except Exception as exc:
+                  print(f"PERINGATAN: google-services.json yang ada tidak valid ({exc}), mencoba bangun ulang dari secret.")
+
+          raw_secret = os.environ.get("ADMIN_GS_RAW", "").strip() or os.environ.get("MAIN_GS_RAW", "").strip()
+          if not raw_secret:
+              print("::error::File admin-android/app/google-services.json tidak ikut ter-push dan secret GOOGLE_SERVICES_JSON kosong di GitHub.")
+              sys.exit(1)
+
+          try:
+              parsed = parse_secret_json(raw_secret)
+          except Exception as exc:
+              print(f"::error::Gagal membaca JSON dari secret GOOGLE_SERVICES_JSON: {exc}")
+              sys.exit(1)
+
+          if not isinstance(parsed, dict) or not isinstance(parsed.get("client"), list) or not parsed["client"]:
+              print("::error::Format GOOGLE_SERVICES_JSON di GitHub Secrets tidak lengkap.")
+              sys.exit(1)
+
+          clients = [c for c in parsed["client"] if isinstance(c, dict)]
+          admin_client = None
+          other_clients = []
+          for c in clients:
+              pkg = c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              if pkg == ADMIN_PKG:
+                  admin_client = c
+              else:
+                  other_clients.append(c)
+
+          if admin_client is None:
+              ref_client = clients[0]
+              api_keys = ref_client.get("api_key") or []
+              web_oauth = [
+                  o for o in (ref_client.get("oauth_client") or [])
+                  if isinstance(o, dict) and o.get("client_type") == 3
+              ]
+              if not web_oauth:
+                  web_oauth = [{"client_id": WEB_CLIENT_ID, "client_type": 3}]
+              admin_client = {
+                  "client_info": {
+                      "mobilesdk_app_id": ADMIN_APP_ID,
+                      "android_client_info": {"package_name": ADMIN_PKG},
+                  },
+                  "oauth_client": [
+                      {
+                          "client_id": ADMIN_ANDROID_CLIENT_ID,
+                          "client_type": 1,
+                          "android_info": {
+                              "package_name": ADMIN_PKG,
+                              "certificate_hash": ADMIN_SHA1,
+                          },
+                      },
+                      *web_oauth,
+                  ],
+                  "api_key": api_keys,
+                  "services": {
+                      "appinvite_service": {"other_platform_oauth_client": web_oauth}
+                  },
+              }
+              print("google-services.json Admin dibuat otomatis dari secret GOOGLE_SERVICES_JSON.")
+          else:
+              print("google-services.json Admin dipulihkan langsung dari GitHub Secret.")
+
+          parsed["client"] = [admin_client, *other_clients]
+          os.makedirs(os.path.dirname(target_path), exist_ok=True)
+          with open(target_path, "w", encoding="utf-8") as f:
+              json.dump(parsed, f, indent=2)
+          print(f"Tersimpan ke {target_path} (client[0]={ADMIN_PKG}).")
+          PY
+
       - name: Build SkripsiKu Admin APK
         run: |
           gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.0.${{ github.run_number }}" --no-daemon --console=plain
@@ -143,6 +266,8 @@ jobs:
             Pastikan email Google admin sudah didaftarkan oleh Founder di tab **Admin**.
           prerelease: true
           make_latest: "false"
+          overwrite_files: true
+          fail_on_unmatched_files: true
           files: admin-android/app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk
 
       - name: Write direct download link to Summary
