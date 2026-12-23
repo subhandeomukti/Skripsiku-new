@@ -40,6 +40,7 @@ data class AdminDashboardUiState(
     val updateConfig: UpdateConfig = UpdateConfig(),
     val jumpscare: JumpscareConfig = JumpscareConfig(),
     val statusMessage: String? = null,
+    val authErrorDetail: String? = null,
     val isBusy: Boolean = false
 )
 
@@ -138,11 +139,26 @@ class AdminViewModel : ViewModel() {
 
     fun signIn(context: Context) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true, statusMessage = null) }
+            _uiState.update { it.copy(isBusy = true, statusMessage = null, authErrorDetail = null) }
             val res = AdminAuthHelper.signInWithGoogle(context, auth)
             _uiState.update {
                 it.copy(
                     isBusy = false,
+                    authErrorDetail = res.exceptionOrNull()?.localizedMessage,
+                    statusMessage = res.exceptionOrNull()?.localizedMessage?.let { msg -> "Login gagal: $msg" }
+                )
+            }
+        }
+    }
+
+    fun signInWithBrowser(context: Context) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, statusMessage = null, authErrorDetail = null) }
+            val res = AdminAuthHelper.signInWithGoogleBrowser(context, auth)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    authErrorDetail = res.exceptionOrNull()?.localizedMessage,
                     statusMessage = res.exceptionOrNull()?.localizedMessage?.let { msg -> "Login gagal: $msg" }
                 )
             }

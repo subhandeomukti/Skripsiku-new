@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -138,7 +137,6 @@ fun DashboardScreen(
     hasAppUpdate: Boolean = false,
     latestVersionName: String? = null,
     onOpenAppUpdate: () -> Unit = {},
-    onOpenAdmin: () -> Unit = {},
     prayerSettings: PrayerSettings = PrayerSettings(),
     prayerSchedule: DailyPrayerSchedule? = null,
     playingAdzanTitle: String? = null,
@@ -330,15 +328,6 @@ fun DashboardScreen(
                         onClick = onOpenPrayer,
                         testTag = "open_prayer_menu_button"
                     )
-                    if (isAdmin) {
-                        HeaderIconAction(
-                            icon = Icons.Rounded.AdminPanelSettings,
-                            contentDescription = if (isFounder) "Menu Founder" else "Menu Admin",
-                            onClick = onOpenAdmin,
-                            showBadgeDot = hasAppUpdate,
-                            testTag = "open_admin_menu_button"
-                        )
-                    }
                     HeaderIconAction(
                         icon = Icons.Rounded.Logout,
                         contentDescription = "Keluar",

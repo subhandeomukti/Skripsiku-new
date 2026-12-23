@@ -2168,12 +2168,6 @@ private fun AuthenticatedSkripsiApp(
                                     hasAppUpdate = hasAppUpdate,
                                     latestVersionName = latestVersion?.versionName,
                                     onOpenAppUpdate = { showUpdatePromptDialog = true },
-                                    onOpenAdmin = {
-                                        showAdminScreen = true
-                                        if (updateCheckState is UpdateCheckUiState.Idle) {
-                                            triggerUpdateCheck(showError = true)
-                                        }
-                                    },
                                     prayerSettings = prayerSettings,
                                     prayerSchedule = effectivePrayerSchedule,
                                     playingAdzanTitle = playingAdzanTitle,
