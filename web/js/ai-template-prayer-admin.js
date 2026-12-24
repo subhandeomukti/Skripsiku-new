@@ -209,10 +209,12 @@ function updateAiModeButtons() {
   const canAuto = ext.role === "DOSEN" || ext.role === "ADMIN";
   const autoBtn = $("aiModeAutoWriterBtn");
   const chatBtn = $("aiModeChatBtn");
+  const quickBar = $("aiAutoWriterQuickPrompts");
   if (autoBtn) autoBtn.classList.toggle("hidden", !canAuto);
   if (!canAuto && ext.aiMode === "AUTOWRITER") ext.aiMode = "CHAT";
   if (chatBtn) chatBtn.classList.toggle("active", ext.aiMode === "CHAT");
   if (autoBtn) autoBtn.classList.toggle("active", ext.aiMode === "AUTOWRITER");
+  if (quickBar) quickBar.classList.toggle("hidden", !(canAuto && ext.aiMode === "AUTOWRITER"));
 }
 
 function selectAiChat(chatId) {
@@ -320,8 +322,8 @@ async function sendAiPrompt() {
     });
 
     const sysPrompt = ext.aiMode === "AUTOWRITER"
-      ? `Anda adalah ${APP_BRAND} AI Auto-Writer untuk Dosen dan Peneliti Indonesia. Tulis naskah akademik/bahan ajar lengkap terstruktur rapi sesuai EYD V, tanpa simbol Markdown (**, ###, *). Jangan mengarang DOI palsu.`
-      : `Anda adalah ${APP_BRAND} AI, asisten penulisan akademik Indonesia (Skripsi, Makalah, Jurnal, EYD V, sitasi APA 7/IEEE/Chicago/Harvard). Jawab jelas, terstruktur, ramah, dan tanpa simbol Markdown (**, ###, *).`;
+      ? `Anda adalah ${APP_BRAND} AI Auto-Writer khusus Dosen, Founder, dan Admin Institut KH. Abu Zairi Bondowoso. Susun naskah akademik/bahan ajar lengkap sesuai EYD V, tanpa ** / ### / * (namun boleh menggunakan tabel Markdown | kolom | kolom | untuk matriks/rubrik/jadwal/anggaran). Anda mendukung penuh 5 Template Wajib Institut KH. Abu Zairi: (1) Laporan Kegiatan PKM (Cover, Pengesahan LP2M, SK/Surat Selesai placeholder, Kata Pengantar, BAB I–IV), (2) Proposal Skripsi (Cover, Surat Keterangan Sempro, BAB I–III termasuk Tabel Penelitian Terdahulu 6 kolom), (3) Proposal Penelitian LP2M (A–M + Tabel Jadwal Bulan I–IV + Anggaran), (4) Proposal PKM LP2M (A–P + Jadwal Bulan I–IV + Anggaran 6 komponen + Tim Pelaksana), dan (5) Perangkat Pembelajaran & RPS Berbasis OBE khusus Dosen/Admin (Kontrak Perkuliahan CPL 1–4, Analisis Pembelajaran, Identitas RPS & Otorisasi, Matriks 16 Minggu Mg 1–16 dengan TOTAL BOBOT TEPAT 100%, Referensi APA, Rubrik CPMK 0–100, RTM PjBL). DILARANG mengarang DOI, NIDN, NUPTK, nomor SK, nama pejabat, nominal anggaran, atau data lapangan fiktif — gunakan placeholder [...] bila belum diberikan.`
+      : `Anda adalah ${APP_BRAND} AI, asisten penulisan akademik Indonesia (Skripsi, Makalah, Jurnal, Template Wajib Institut KH. Abu Zairi, EYD V, sitasi APA 7/IEEE/Chicago/Harvard). Jawab jelas, terstruktur, ramah, dan tanpa simbol Markdown (**, ###, *).`;
 
     const historyCtx = ext.messages.slice(-6).map((m) => `${m.role === "user" ? "Pengguna" : `${APP_BRAND} AI`}: ${m.text.slice(0, 600)}`).join("\n");
     const fullPrompt = historyCtx ? `${historyCtx}\nPengguna: ${text}` : text;
@@ -569,6 +571,33 @@ export function bindExtendedEvents() {
   });
   $("aiModeChatBtn")?.addEventListener("click", () => { ext.aiMode = "CHAT"; updateAiModeButtons(); });
   $("aiModeAutoWriterBtn")?.addEventListener("click", () => { ext.aiMode = "AUTOWRITER"; updateAiModeButtons(); });
+  window.__SK_OPEN_AUTOWRITER_PROMPT__ = (promptText = "") => {
+    if (!(ext.role === "DOSEN" || ext.role === "ADMIN")) {
+      showToast("Fitur Auto-Writer Template Wajib IAZ hanya untuk Dosen dan Admin.");
+      return;
+    }
+    ext.aiMode = "AUTOWRITER";
+    updateAiModeButtons();
+    window.__SK_SWITCH_TAB__?.("ai");
+    const input = $("aiPromptInput");
+    if (input && promptText) {
+      input.value = promptText;
+      input.focus();
+    }
+  };
+  $("aiAutoWriterQuickPrompts")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-ai-quick-prompt]");
+    if (!btn) return;
+    if (!(ext.role === "DOSEN" || ext.role === "ADMIN")) {
+      showToast("Fitur Auto-Writer Template Wajib IAZ hanya untuk Dosen dan Admin.");
+      return;
+    }
+    const input = $("aiPromptInput");
+    if (input) {
+      input.value = btn.getAttribute("data-ai-quick-prompt") || "";
+      input.focus();
+    }
+  });
   $("aiSendBtn")?.addEventListener("click", sendAiPrompt);
   $("aiPromptInput")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {

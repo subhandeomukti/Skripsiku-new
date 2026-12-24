@@ -459,11 +459,148 @@ class GeminiAcademicRepository {
         val isJournal = doc.parsedDocType == com.example.data.model.DocumentType.JURNAL
         val isIazMakalah = com.example.data.model.IazMakalahHelper.isIazMakalah(doc)
         val isLaporanPenelitian = com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)
+        val isCatalogTemplate = com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate)
+        val isRpsObe = com.example.data.model.AcademicTemplateCatalogHelper.isRpsObeTemplateId(doc.campusTemplate)
+        val isLaporanPkm = doc.campusTemplate.trim() == com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID
+        val isProposalPenelitian = doc.campusTemplate.trim() == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
+        val isProposalPkm = doc.campusTemplate.trim() == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
+        val isProposalSkripsi = doc.campusTemplate.trim() == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID
         val isAbdiUnisap = com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc)
         val isIches = com.example.data.model.IchesJournalHelper.isIches(doc)
         val isJournalAbstract = isJournal && (lowerTitle.contains("abstrak") || lowerTitle.contains("abstract"))
         val isJournalConclusion = isJournal && (lowerTitle.contains("kesimpulan") || lowerTitle.contains("simpulan") || lowerTitle.contains("conclusion") || lowerTitle.contains("penutup"))
-        val sectionSpecificGuidance = if (isLaporanPenelitian) {
+        val sectionSpecificGuidance = if (isRpsObe) {
+            val mkName = doc.courseName.ifBlank { doc.title.ifBlank { "Mata Kuliah" } }
+            val prodiName = doc.studyProgram.ifBlank { "Program Studi Ekonomi Syariah (S1)" }
+            val facultyName = doc.faculty.ifBlank { "Fakultas Ekonomi dan Bisnis Islam" }
+            val lecturerText = doc.lecturerName.ifBlank { doc.authorName.ifBlank { "[Nama Lengkap Dosen, Gelar]" } }
+            when {
+                lowerTitle.contains("kontrak perkuliahan") -> """
+                    - Tulis **Identitas & Kontrak Perkuliahan** resmi Institut KH. Abu Zairi ($facultyName — $prodiName) untuk mata kuliah "$mkName" dengan dosen pengampu $lecturerText.
+                    - Sertakan tabel Markdown identitas MK (`| Komponen | Keterangan | Komponen | Keterangan |` — biarkan `[Kode MK]`, `[2/3] SKS`, dan `[Nomor]` sebagai placeholder bila tidak diberikan, JANGAN mengarang NIDN/kode dokumen fiktif), lalu DESKRIPSI MATA KULIAH, CPL PRODI (CPL-1 s.d. CPL-4 berbasis nilai Islam/OBE), STRATEGI PEMBELAJARAN (16 pertemuan blended learning, Case Study, PBL, PjBL), dan ETIKA PERKULIAHAN (toleransi 15 menit, kehadiran min. 75%, etika berpakaian).
+                    - Jangan mengulang judul subbab di baris pertama.
+                """.trimIndent()
+                lowerTitle.contains("analisis pembelajaran") -> """
+                    - Tulis **Pemetaan Alur CPL ke CPMK (Minggu 1–16)** untuk mata kuliah "$mkName" secara jelas dan sistematis:
+                      * Baris pemetaan: CPL-1 & CPL-2 -> CPMK-1 (Minggu 1–3) | CPL-2 & CPL-3 -> CPMK-2 (Minggu 4–7) | CPL-3 -> CPMK-3 (Minggu 9–11) | CPL-4 -> CPMK-4 (Minggu 12–15).
+                      * Alur bernomor 1–6 mencakup CPMK-1 (Mg 1–3), CPMK-2 (Mg 4–7 termasuk Case Study 1), MINGGU 8: EVALUASI / UTS (15%), CPMK-3 (Mg 9–11), CPMK-4 (Mg 12–15 termasuk PjBL Minggu 14), dan MINGGU 16: EVALUASI / UAS (15%).
+                """.trimIndent()
+                lowerTitle.contains("identitas rps") || lowerTitle.contains("otorisasi") -> """
+                    - Tulis tabel Markdown **Identitas RPS** (`| Mata Kuliah | Kode | Rumpun MK | Bobot (SKS) | Semester | Tgl Penyusunan |`) untuk "$mkName" (pakai placeholder `[Kode MK]`, `[Ganjil/Genap]`, `[Tanggal]` bila belum diberikan) diikuti blok Otorisasi Dokumen (Pengembang RPS: $lecturerText, Koordinator RMK: [Nama Koordinator], Ka. Prodi: [Nama Kaprodi]). JANGAN mengarang nama pejabat atau NIP/NIDN.
+                """.trimIndent()
+                lowerTitle.contains("matriks") || lowerTitle.contains("16 minggu") -> """
+                    - WAJIB tulis **Matriks Rencana Pembelajaran 16 Minggu** dalam tabel Markdown baku TANPA baris kosong antarbaris tabel:
+                      | Mg | Sub-CPMK | Indikator Penilaian | Kriteria & Teknik | Bentuk, Metode & Media | Materi [Referensi] | Bobot (%) |
+                      |---|---|---|---|---|---|---|
+                    - WAJIB lengkap TEPAT 16 baris (Mg 1 s.d. Mg 16): Mg 8 adalah UTS (bobot 15%), Mg 16 adalah UAS (bobot 15%), Mg 5 memuat Case Study 1 (10%), Mg 14 memuat Project Based Learning / PjBL (10%), dan minggu lainnya masing-masing 5% sehingga **TOTAL BOBOT TEPAT 100%** (10×5 + 2×10 + 2×15 = 100%).
+                    - Setiap topik minggu, indikator, metode, dan materi harus spesifik dan relevan untuk mata kuliah "$mkName". Gunakan referensi nyata dari daftar terverifikasi bila ada atau buku rujukan akademik standar yang kredibel tanpa mengarang DOI palsu.
+                """.trimIndent()
+                lowerTitle.contains("referensi") -> """
+                    - Tulis **Daftar Referensi Utama (Format APA)** berisi 6–10 referensi buku/regulasi/artikel ilmiah yang relevan dengan mata kuliah "$mkName", diurutkan alfabetis A–Z. Utamakan sumber dari daftar referensi terverifikasi di atas; bila menggunakan literatur buku ajar klasik, JANGAN mengarang DOI atau URL palsu.
+                """.trimIndent()
+                lowerTitle.contains("rubrik") -> """
+                    - Tulis kalimat pengantar singkat lalu tabel Markdown **Rubrik Penilaian CPMK (Skala 0–100)** yang disesuaikan dengan konteks "$mkName":
+                      | Kriteria | Beginning (0–30) | Developing (31–50) | Proficient (51–79) | Exemplary (80–100) |
+                      |---|---|---|---|---|
+                    - Sertakan 4 baris kriteria wajib: Deskripsi, Pemahaman, Kelengkapan, dan Relevansi.
+                """.trimIndent()
+                lowerTitle.contains("rencana tugas") || lowerTitle.contains("rtm") -> """
+                    - Tulis tabel Markdown **Rencana Tugas Mahasiswa (RTM) — Project Based Learning (PjBL)** untuk mata kuliah "$mkName":
+                      | Komponen RTM | Uraian Tugas |
+                      |---|---|
+                    - Sertakan 6 baris wajib: Mata Kuliah / Kode, Bentuk Tugas (Project Based Learning / PjBL), Judul Tugas (Minggu ke-14), Sub-CPMK (Minggu 9–13), Format Luaran, dan Indikator Penilaian (persentase bobot komponen tugas WAJIB berjumlah 100%).
+                """.trimIndent()
+                else -> "- Susun bagian \"$section.sectionTitle\" sesuai Template Wajib Perangkat Pembelajaran & RPS OBE Institut KH. Abu Zairi untuk mata kuliah \"$mkName\"."
+            }
+        } else if (isLaporanPkm) {
+            val docYear = doc.year.ifBlank { "2026" }
+            when {
+                lowerTitle.contains("kata pengantar") -> """
+                    - Tulis **Kata Pengantar** Laporan Kegiatan PKM berjudul "${doc.title}" (2–3 paragraf resmi, diawali rasa syukur kepada Allah Swt., terima kasih kepada pengurus mitra, tokoh masyarakat, pemerintah desa, dan LP2M Institut KH. Abu Zairi Bondowoso).
+                    - DILARANG menambahkan sitasi akademik dan DILARANG mengarang nama pejabat atau nomor SK.
+                """.trimIndent()
+                lowerTitle.contains("tujuan") -> """
+                    - Tulis 4 poin bernomor (1.–4.) tujuan kegiatan PKM "${doc.title}" yang operasional dan konkret, TANPA sitasi.
+                """.trimIndent()
+                lowerTitle.contains("kesimpulan") || lowerTitle.contains("rekomendasi") -> """
+                    - Tulis bagian "${section.sectionTitle}" secara padat, konkret, dan aplikatif berdasarkan ruang lingkup PKM "${doc.title}". DILARANG menambahkan sitasi baru atau mengarang angka statistik lapangan fiktif.
+                """.trimIndent()
+                else -> """
+                    - Tulis bagian "${section.sectionTitle}" sesuai **Template Wajib Laporan Kegiatan PKM Institut KH. Abu Zairi** (tahun $docYear), bahasa Indonesia baku EYD V, sistematis dan aplikatif (2–4 paragraf atau poin rapi).
+                    - Jangan mengarang data lapangan, jumlah peserta, tanggal pelaksanaan, nominal anggaran, atau nama desa/pejabat fiktif — gunakan placeholder `[...]` jika belum diberikan pengguna.
+                    - DILARANG mengulang judul subbab di baris pertama.
+                """.trimIndent()
+            }
+        } else if (isProposalSkripsi) {
+            when {
+                lowerTitle.contains("penelitian terdahulu") -> """
+                    - Tulis kalimat pengantar singkat lalu sajikan tabel Markdown baku 6 kolom:
+                      | No | Peneliti (Tahun) — Judul | Metode | Hasil Penelitian | Persamaan | Perbedaan |
+                      |---|---|---|---|---|---|
+                    - Isi 3–5 baris studi terbaik yang BENAR-BENAR ada pada daftar referensi terverifikasi di atas. JANGAN mengarang peneliti, tahun, judul, atau DOI fiktif.
+                """.trimIndent()
+                lowerTitle.contains("kerangka berfikir") -> """
+                    - Tulis narasi singkat alur pikir penelitian lalu diagram konseptual format persis agar dirender otomatis:
+                      Gambar 1. Bagan Kerangka Berfikir Penelitian
+                      (Ilustrasi Konseptual: Fenomena & Masalah -> Kajian Teori & Penelitian Terdahulu -> Analisis Data -> Temuan & Kesimpulan)
+                      Sumber: data diolah oleh peneliti.
+                """.trimIndent()
+                lowerTitle.contains("identifikasi") || lowerTitle.contains("rumusan masalah") || lowerTitle.contains("tujuan penelitian") -> """
+                    - Tulis poin bernomor (1., 2., 3.) yang tajam, operasional, dan selaras satu sama lain dengan judul "${doc.title}". DILARANG menambahkan sitasi pada bagian ini.
+                """.trimIndent()
+                else -> """
+                    - Tulis bagian "${section.sectionTitle}" sesuai **Template Wajib Proposal Skripsi Institut KH. Abu Zairi** (BAB I–III), bahasa Indonesia akademik baku EYD V (2–5 paragraf padat atau poin rapi), sitasi APA 7 hanya dari daftar referensi terverifikasi di atas.
+                    - DILARANG mengulang judul subbab di baris pertama dan DILARANG mengarang data lapangan, responden, atau NUPTK fiktif.
+                """.trimIndent()
+            }
+        } else if (isProposalPenelitian) {
+            when {
+                lowerTitle.contains("jadwal kerja") -> """
+                    - Tulis tabel Markdown **L. Rencana dan Jadwal Kerja** 4 bulan:
+                      | No. | Kegiatan | Bulan I | Bulan II | Bulan III | Bulan IV |
+                      |---|---|---|---|---|---|
+                    - Isi 6 tahap kegiatan penelitian yang relevan dengan "${doc.title}" menggunakan tanda ✓ pada kolom bulan pelaksanaan.
+                """.trimIndent()
+                lowerTitle.contains("rencana anggaran") -> """
+                    - Uraikan komponen biaya penelitian sesuai pagu LP2M Institut KH. Abu Zairi (transportasi & pengumpulan data, bahan habis pakai/ATK, dokumentasi & transkripsi, pengolahan data, FGD/seminar validasi, serta publikasi luaran). Gunakan placeholder `Rp [Nominal]` bila angka belum ditentukan pengguna.
+                """.trimIndent()
+                lowerTitle.contains("identifikasi") || lowerTitle.contains("tujuan") || lowerTitle.contains("manfaat") || lowerTitle.contains("kerangka pemecahan") || lowerTitle.contains("evaluasi") -> """
+                    - Tulis poin bernomor yang konkret, operasional, dan selaras dengan judul "${doc.title}" sesuai Template Wajib Proposal Penelitian LP2M Institut KH. Abu Zairi. Tanpa sitasi paksa.
+                """.trimIndent()
+                else -> """
+                    - Tulis bagian "${section.sectionTitle}" sesuai **Template Wajib Proposal Penelitian LP2M Institut KH. Abu Zairi** (format A–M), bahasa Indonesia baku EYD V, sitasi APA 7 hanya dari daftar referensi terverifikasi di atas.
+                    - DILARANG mengulang judul subbab di baris pertama dan DILARANG mengarang data lapangan atau DOI palsu.
+                """.trimIndent()
+            }
+        } else if (isProposalPkm) {
+            when {
+                lowerTitle.contains("jadwal kerja") -> """
+                    - Tulis tabel Markdown **L. Rencana dan Jadwal Kerja** 4 bulan:
+                      | No | Kegiatan | Bulan I | Bulan II | Bulan III | Bulan IV |
+                      |---|---|---|---|---|---|
+                    - Isi 6 tahap kegiatan pengabdian untuk "${doc.title}" menggunakan tanda ✓ pada kolom bulan pelaksanaan.
+                """.trimIndent()
+                lowerTitle.contains("rencana anggaran") -> """
+                    - Tulis tabel Markdown **M. Rencana Anggaran** 6 komponen:
+                      | NO | KOMPONEN | VOLUME | SATUAN | KETERANGAN |
+                      |---|---|---|---|---|
+                    - Sertakan 6 komponen wajib: Persiapan dan koordinasi, Bahan sosialisasi dan ATK, Pelaksanaan kegiatan, Transportasi lokal, Monitoring dan tindak lanjut, Dokumentasi dan pelaporan (gunakan satuan `paket` tanpa mengarang pagu nominal fiktif).
+                """.trimIndent()
+                lowerTitle.contains("tim pelaksana") -> """
+                    - Tulis tabel Markdown **N. Tim Pelaksana dan Pembagian Tugas**:
+                      | NO | NAMA | KEDUDUKAN | TUGAS UTAMA |
+                      |---|---|---|---|
+                    - Gunakan placeholder `[Nama Ketua, Gelar]` dan `[Nama Anggota, Gelar]` bila belum diberikan pengguna; JANGAN mengarang NIDN/nama orang.
+                """.trimIndent()
+                lowerTitle.contains("identifikasi") || lowerTitle.contains("tujuan") || lowerTitle.contains("manfaat") || lowerTitle.contains("kerangka pemecahan") || lowerTitle.contains("evaluasi") || lowerTitle.contains("luaran") -> """
+                    - Tulis poin bernomor yang konkret, terukur, dan selaras dengan "${doc.title}" sesuai Template Wajib Proposal PKM LP2M Institut KH. Abu Zairi. Tanpa sitasi paksa.
+                """.trimIndent()
+                else -> """
+                    - Tulis bagian "${section.sectionTitle}" sesuai **Template Wajib Proposal PKM LP2M Institut KH. Abu Zairi** (format A–P), bahasa Indonesia baku EYD V, sitasi APA 7 hanya dari daftar referensi terverifikasi di atas.
+                    - DILARANG mengulang judul subbab di baris pertama dan DILARANG mengarang data lapangan atau DOI palsu.
+                """.trimIndent()
+            }
+        } else if (isLaporanPenelitian) {
             val authorRev = com.example.data.model.LaporanPenelitianHelper.formatAuthorReverse(doc.authorName)
             val docYear = doc.year.ifBlank { com.example.data.model.LaporanPenelitianHelper.DEFAULT_YEAR }
             val campus = doc.campusName.ifBlank { com.example.data.model.LaporanPenelitianHelper.DEFAULT_INSTITUTION }
@@ -910,6 +1047,11 @@ class GeminiAcademicRepository {
         }
 
         val journalHeaderNote = when {
+            isRpsObe -> "Naskah ini WAJIB mengikuti Template Wajib Perangkat Pembelajaran & RPS Berbasis OBE Institut KH. Abu Zairi Bondowoso (Khusus Dosen/Admin): Kontrak Perkuliahan (CPL 1–4), Analisis Pembelajaran, Identitas RPS & Otorisasi, Matriks 16 Minggu (TOTAL BOBOT 100%), Referensi APA, Rubrik CPMK (0–100), dan RTM PjBL."
+            isLaporanPkm -> "Naskah ini WAJIB mengikuti Template Wajib Laporan Kegiatan PKM Institut KH. Abu Zairi Bondowoso: Times New Roman 12 pt spasi 1,5, Margin 4-3-3-3 cm, Cover PKM, Lembar Pengesahan, SK/Surat Selesai, Kata Pengantar, Daftar Isi, BAB I–IV."
+            isProposalSkripsi -> "Naskah ini WAJIB mengikuti Template Wajib Proposal Skripsi Institut KH. Abu Zairi Bondowoso: Times New Roman 12 pt spasi 1,5, Margin 4-3-3-3 cm, Cover Proposal, Surat Keterangan Layak Seminar Proposal, BAB I–III (Tabel Penelitian Terdahulu 6 kolom), Daftar Pustaka APA 7."
+            isProposalPenelitian -> "Naskah ini WAJIB mengikuti Template Wajib Proposal Penelitian LP2M Institut KH. Abu Zairi Bondowoso: struktur A–M lengkap dengan Tabel Jadwal Kerja Bulan I–IV, Rencana Anggaran, dan Daftar Pustaka APA 7."
+            isProposalPkm -> "Naskah ini WAJIB mengikuti Template Wajib Proposal PKM LP2M Institut KH. Abu Zairi Bondowoso: struktur A–P lengkap dengan Tabel Jadwal Bulan I–IV, Tabel Anggaran 6 komponen, Tabel Tim Pelaksana, dan Daftar Pustaka APA 7."
             isLaporanPenelitian -> "Naskah ini WAJIB mengikuti Template Laporan Penelitian (STIS Abu Zairi / LP2M): Times New Roman 12 pt spasi 1,5, Margin 4-3-3-3 cm, Cover Tim Peneliti, Halaman Pengesahan, Kata Pengantar, Daftar Isi, Abstrak & Abstract, BAB I–VI, Daftar Pustaka APA 7, Lampiran 1."
             isIazMakalah -> "Naskah ini WAJIB mengikuti Template Makalah Institut KH. Abu Zairi (Bondowoso): Times New Roman 12 pt spasi 1,5, tanpa Abstrak, struktur Kata Pengantar, Daftar Isi, BAB I Pendahuluan, BAB II Pembahasan, BAB III Penutup, Daftar Pustaka APA 7."
             isAbdiUnisap -> "Naskah ini WAJIB mengikuti template resmi ABDI UNISAP: Jurnal Pengabdian Kepada Masyarakat (Volume 4, Nomor 2, Desember 2026) dengan Times New Roman 11 pt spasi 1,15, sitasi APA 7th Edition, dan judul Bahasa Indonesia maksimal 15 kata."
@@ -918,6 +1060,10 @@ class GeminiAcademicRepository {
             else -> ""
         }
         val journalBibliographyNote = when {
+            isRpsObe -> "- Ketentuan rujukan RPS OBE: gunakan format APA yang rapi dan alfabetis; jangan mengarang DOI atau URL palsu."
+            isCatalogTemplate && !(lowerTitle.contains("pengesahan") || lowerTitle.contains("sk penetapan") || lowerTitle.contains("surat keterangan") || lowerTitle.contains("kata pengantar") || lowerTitle.contains("rumusan masalah") || lowerTitle.contains("tujuan") || lowerTitle.contains("kesimpulan") || lowerTitle.contains("saran") || lowerTitle.contains("rekomendasi") || lowerTitle.contains("jadwal") || lowerTitle.contains("anggaran") || lowerTitle.contains("tim pelaksana") || lowerTitle.contains("luaran")) -> """
+                - Ketentuan rujukan Template Wajib Institut KH. Abu Zairi: gunakan sitasi APA 7 hanya dari daftar referensi terverifikasi di atas; seluruh rujukan yang dikutip otomatis masuk ke Daftar Pustaka APA 7 secara alfabetis.
+            """.trimIndent()
             isLaporanPenelitian && !(lowerTitle.contains("kata pengantar") || lowerTitle.contains("abstrak") || lowerTitle.contains("rumusan masalah") || lowerTitle.contains("tujuan penelitian") || lowerTitle.contains("kesimpulan") || lowerTitle.contains("saran")) -> """
                 - Ketentuan rujukan Laporan Penelitian: gunakan sitasi APA 7 hanya dari daftar referensi terverifikasi di atas; seluruh rujukan yang dikutip akan otomatis masuk ke Daftar Pustaka APA 7 secara alfabetis.
             """.trimIndent()
@@ -933,15 +1079,33 @@ class GeminiAcademicRepository {
             else -> ""
         }
 
-        val isNonCitedMakalahSection = (doc.parsedDocType == com.example.data.model.DocumentType.MAKALAH || isLaporanPenelitian) && (
+        val isNonCitedMakalahSection = (doc.parsedDocType == com.example.data.model.DocumentType.MAKALAH || isLaporanPenelitian || isCatalogTemplate) && (
             lowerTitle.contains("kata pengantar") ||
                 lowerTitle.contains("abstrak") ||
                 lowerTitle.contains("abstract") ||
+                lowerTitle.contains("lembar pengesahan") ||
+                lowerTitle.contains("sk penetapan") ||
+                lowerTitle.contains("surat keterangan") ||
+                lowerTitle.contains("kontrak perkuliahan") ||
+                lowerTitle.contains("analisis pembelajaran") ||
+                lowerTitle.contains("identitas rps") ||
+                lowerTitle.contains("otorisasi") ||
+                lowerTitle.contains("rubrik") ||
+                lowerTitle.contains("rencana tugas") ||
+                lowerTitle.contains("rtm") ||
+                lowerTitle.contains("jadwal kerja") ||
+                lowerTitle.contains("rencana anggaran") ||
+                lowerTitle.contains("tim pelaksana") ||
+                lowerTitle.contains("luaran") ||
+                lowerTitle.contains("identifikasi") ||
                 lowerTitle.contains("rumusan masalah") ||
                 lowerTitle.contains("tujuan penulisan") ||
                 lowerTitle.contains("tujuan penelitian") ||
+                lowerTitle.contains("tujuan kegiatan") ||
+                lowerTitle == "b. tujuan" ||
                 lowerTitle.contains("kesimpulan") ||
-                lowerTitle.contains("saran")
+                lowerTitle.contains("saran") ||
+                lowerTitle.contains("rekomendasi")
             )
 
         val prompt = when {
@@ -984,7 +1148,7 @@ class GeminiAcademicRepository {
             - Bahasa Indonesia akademik baku sesuai EYD V yang mudah dipahami mahasiswa, alami, runtut, dan tanpa frasa klise AI.
             - Jangan mengulang judul utama bab ("${section.chapterGroup}") atau menulis simbol Markdown (** atau ###).
             - ATURAN ANTI-FABRIKASI: Jangan pernah mengarang nama penulis, judul jurnal/buku, tahun terbit, nomor halaman, DOI, atau URL.
-            - Gunakan sitasi ${when { isAbdiUnisap -> "APA 7th Edition (Wajib ABDI UNISAP)"; isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) HANYA dari daftar referensi terverifikasi berikut:
+            - Gunakan sitasi ${when { isCatalogTemplate -> "APA 7 (Wajib Institut KH. Abu Zairi)"; isAbdiUnisap -> "APA 7th Edition (Wajib ABDI UNISAP)"; isIches -> "innote APA (Wajib ICHES)"; isJournal -> "APA 7 (Wajib Jurnal Baitul Hikmah)"; else -> doc.parsedCitationStyle.label }} (${doc.parsedCitationMode.label}) HANYA dari daftar referensi terverifikasi berikut:
             $refContext
             $sectionSpecificGuidance
             $journalBibliographyNote

@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,6 +103,7 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.InkTertiary
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PillSurfaceNeutral
+import com.example.ui.theme.StatusPill
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SurfacePureWhite
 import com.example.ui.theme.SurfaceSubtle
@@ -154,6 +156,8 @@ fun DashboardScreen(
     onOpenClassroomHubTab: (ClassroomTab) -> Unit = { onOpenClassroomHub() },
     onOpenDosenPpt: () -> Unit = {},
     onOpenDosenRpsTemplate: () -> Unit = {},
+    onOpenMandatoryIazTemplate: (String) -> Unit = {},
+    onAutoWriteMandatoryIazTemplate: (String) -> Unit = {},
     onOpenStudentPpt: () -> Unit = {},
     onOpenCrossPlatformPortal: () -> Unit = {},
     liveRoomsCount: Int = 0,
@@ -1230,6 +1234,254 @@ fun DashboardScreen(
                             .weight(1f)
                             .testTag("open_iaz_journal_button")
                     )
+                }
+
+                // FITUR UTAMA: 5 Template Wajib Institut KH. Abu Zairi + Pintasan SkripsiKu AI (Dosen/Admin)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = SurfacePureWhite,
+                    border = BorderStroke(1.dp, Color(0xFF16A34A).copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_wajib_iaz_section")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFECFDF5))
+                                    .border(1.dp, Color(0xFFBBF7D0), RoundedCornerShape(10.dp))
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                if (logoBmp != null) {
+                                    Image(
+                                        bitmap = logoBmp,
+                                        contentDescription = "Logo Institut KH. Abu Zairi",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(Icons.Rounded.LibraryBooks, contentDescription = null, tint = Color(0xFF166534), modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Template Wajib IAZ",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    StatusPill(
+                                        text = "Resmi",
+                                        containerColor = Color(0xFFDCFCE7),
+                                        contentColor = Color(0xFF166534)
+                                    )
+                                }
+                                Text(
+                                    text = if (isDosenView) {
+                                        "Institut KH. Abu Zairi · Siap pakai & ${BuildConfig.APP_DISPLAY_NAME} AI"
+                                    } else {
+                                        "Format resmi Institut KH. Abu Zairi Bondowoso"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Row 1: Laporan PKM & Proposal Skripsi
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CompactQuickTile(
+                                title = "Laporan PKM",
+                                subtitle = "BAB I–IV & SK",
+                                icon = Icons.Rounded.Description,
+                                onClick = {
+                                    onOpenMandatoryIazTemplate(
+                                        com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dashboard_wajib_laporan_pkm")
+                            )
+                            CompactQuickTile(
+                                title = "Proposal Skripsi",
+                                subtitle = "Sempro & BAB I–III",
+                                icon = Icons.Rounded.LibraryBooks,
+                                onClick = {
+                                    onOpenMandatoryIazTemplate(
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dashboard_wajib_proposal_skripsi")
+                            )
+                        }
+
+                        // Row 2: Proposal Penelitian & Proposal PKM
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CompactQuickTile(
+                                title = "Prop. Penelitian",
+                                subtitle = "LP2M (A–M)",
+                                icon = Icons.Rounded.Description,
+                                onClick = {
+                                    onOpenMandatoryIazTemplate(
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dashboard_wajib_proposal_penelitian")
+                            )
+                            CompactQuickTile(
+                                title = "Proposal PKM",
+                                subtitle = "LP2M (A–P)",
+                                icon = Icons.Rounded.AssignmentTurnedIn,
+                                onClick = {
+                                    onOpenMandatoryIazTemplate(
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("dashboard_wajib_proposal_pkm")
+                            )
+                        }
+
+                        // Khusus Dosen & Admin: RPS OBE + Pintasan Susun Otomatis dengan SkripsiKu AI
+                        if (isDosenView) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = AccentCobaltSoft.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clickable(onClick = onOpenDosenRpsTemplate)
+                                    .testTag("dashboard_wajib_rps_obe")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Description,
+                                        contentDescription = "Template RPS OBE Dosen",
+                                        tint = AccentCobalt,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "RPS & Perangkat OBE (Khusus Dosen)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InkPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Kontrak Kuliah, CPMK, 16 Minggu (100%), Rubrik & RTM",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(18.dp))
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(15.dp))
+                                    Text(
+                                        text = "Susun Otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI:",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AccentCobalt
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID to "Laporan PKM",
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID to "Proposal Skripsi",
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID to "Prop. Penelitian",
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID to "Proposal PKM",
+                                        com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID to "RPS OBE"
+                                    ).forEach { (tplId, label) ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (tplId == com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID) {
+                                                AccentCobalt
+                                            } else {
+                                                ObsidianBlack
+                                            },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .heightIn(min = 48.dp)
+                                                .clickable { onAutoWriteMandatoryIazTemplate(tplId) }
+                                                .testTag("dashboard_ai_wajib_${tplId.lowercase()}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AutoAwesome,
+                                                    contentDescription = "Susun $label dengan ${BuildConfig.APP_DISPLAY_NAME} AI",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Compact Template & Report Banner Pill (di bawah Fitur Utama untuk Mahasiswa)

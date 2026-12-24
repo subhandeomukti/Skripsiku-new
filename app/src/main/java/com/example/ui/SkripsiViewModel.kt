@@ -796,10 +796,21 @@ class SkripsiViewModel(
         journalTemplateId: String = com.example.data.model.IazMakalahHelper.TEMPLATE_ID,
         metadataDoc: AcademicDocument? = null,
         includeKataPengantar: Boolean = metadataDoc?.includeKataPengantar ?: true,
-        citationMode: CitationMode = metadataDoc?.parsedCitationMode ?: CitationMode.IN_TEXT
+        citationMode: CitationMode = metadataDoc?.parsedCitationMode ?: CitationMode.IN_TEXT,
+        isDosenOrAdmin: Boolean = false
     ) {
         val trimmed = rawPrompt.trim()
         if (trimmed.length < 4) return
+
+        val requestedTemplateId = metadataDoc?.campusTemplate?.takeIf { it.isNotBlank() } ?: journalTemplateId
+        if (com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(requestedTemplateId) && !isDosenOrAdmin) {
+            _elicitState.value = ElicitPipelineState(
+                stage = ElicitStage.ERROR,
+                rawPrompt = trimmed,
+                errorMessage = "Template Wajib IAZ RPS OBE hanya dapat disusun oleh akun Dosen, Founder, atau Admin."
+            )
+            return
+        }
 
         val current = _elicitState.value
         val lower = trimmed.lowercase()
@@ -811,7 +822,12 @@ class SkripsiViewModel(
             lower.contains("makalah baru") ||
             lower.contains("jurnal baru") ||
             lower.contains("laporan baru") ||
-            lower.contains("laporan penelitian")
+            lower.contains("laporan penelitian") ||
+            lower.contains("laporan pkm") ||
+            lower.contains("proposal skripsi") ||
+            lower.contains("proposal penelitian") ||
+            lower.contains("proposal pkm") ||
+            lower.contains("rps ")
 
         if (!looksLikeNewPaper && current.createdDocId.isNotBlank() && current.savedReferences.isNotEmpty()) {
             refineElicitReport(trimmed)
@@ -819,15 +835,26 @@ class SkripsiViewModel(
         }
 
         val rawParsed = parseElicitPrompt(trimmed, fallbackDocType)
+        val isCatalogMeta = metadataDoc != null &&
+            com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(metadataDoc.campusTemplate)
+        val isCatalogParam = com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(requestedTemplateId)
         val isLaporanMeta = metadataDoc != null && com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(metadataDoc)
-        val effectiveTemplateId = if (rawParsed.detectedDocType == DocumentType.SKRIPSI &&
-            !com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
-        ) {
-            com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID
-        } else {
-            journalTemplateId
+        val effectiveTemplateId = when {
+            isCatalogMeta -> metadataDoc!!.campusTemplate.trim()
+            isCatalogParam -> requestedTemplateId.trim()
+            rawParsed.detectedDocType == DocumentType.SKRIPSI &&
+                !com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId) ->
+                com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID
+            else -> journalTemplateId
         }
         val parsed = when {
+            isCatalogMeta -> rawParsed.copy(
+                cleanTitle = metadataDoc!!.title.trim().ifBlank { rawParsed.cleanTitle },
+                detectedDocType = DocumentType.SKRIPSI
+            )
+            isCatalogParam -> rawParsed.copy(
+                detectedDocType = DocumentType.SKRIPSI
+            )
             isLaporanMeta -> rawParsed.copy(
                 cleanTitle = metadataDoc!!.title.trim().ifBlank { rawParsed.cleanTitle },
                 detectedDocType = DocumentType.SKRIPSI
@@ -877,7 +904,9 @@ class SkripsiViewModel(
 
             val initialBatches = buildElicitSearchBatches(parsed.cleanTitle, sourceFilter)
             val keywords = extractAcademicKeywords(parsed.cleanTitle)
-            val isLaporanPenelitianRun = parsed.detectedDocType == DocumentType.SKRIPSI &&
+            val isCatalogRun = com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(effectiveTemplateId)
+            val isRpsObeRun = com.example.data.model.AcademicTemplateCatalogHelper.isRpsObeTemplateId(effectiveTemplateId)
+            val isLaporanPenelitianRun = !isCatalogRun && parsed.detectedDocType == DocumentType.SKRIPSI &&
                 com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(effectiveTemplateId)
             val isIazMakalahRun = parsed.detectedDocType == DocumentType.MAKALAH &&
                 com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(effectiveTemplateId)
@@ -885,8 +914,9 @@ class SkripsiViewModel(
                 com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(effectiveTemplateId)
             val isIchesRun = parsed.detectedDocType == DocumentType.JURNAL &&
                 com.example.data.model.IchesJournalHelper.isIchesTemplateId(effectiveTemplateId)
-            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL || isIazMakalahRun || isLaporanPenelitianRun) CitationStyle.APA7 else citationStyle
+            val effectiveCitationStyle = if (parsed.detectedDocType == DocumentType.JURNAL || isIazMakalahRun || isLaporanPenelitianRun || isCatalogRun) CitationStyle.APA7 else citationStyle
             val docTypeLabel = when {
+                isCatalogRun -> com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(effectiveTemplateId)
                 isLaporanPenelitianRun -> "Laporan Penelitian (STIS / LP2M)"
                 isIazMakalahRun -> "makalah wajib Institut KH. Abu Zairi"
                 parsed.detectedDocType == DocumentType.MAKALAH -> "makalah (tanpa Abstrak)"
@@ -895,6 +925,8 @@ class SkripsiViewModel(
                 else -> "artikel Jurnal Baitul Hikmah (Institut KH Abu Zairi)"
             }
             val layoutNote = when {
+                isRpsObeRun -> "Template Wajib IAZ · Khusus Dosen · Kontrak, CPMK, Matriks 16 Mg (100%), Rubrik & RTM"
+                isCatalogRun -> "Template Wajib Institut KH. Abu Zairi · APA 7 · Tabel & Struktur Resmi"
                 isLaporanPenelitianRun -> "Template Laporan Penelitian STIS/LP2M · Cover Tim Peneliti, Pengesahan, BAB I–VI & APA 7"
                 isIazMakalahRun -> "Template Wajib Makalah IAZ · Cover, Kata Pengantar, Daftar Isi & BAB I-III"
                 isAbdiRun -> "Template ABDI UNISAP · Times New Roman 11 pt · Abstrak ID 150–200 kata · APA 7"
@@ -1029,7 +1061,7 @@ class SkripsiViewModel(
                         }
                     )
 
-                if (ranked.isEmpty()) {
+                if (ranked.isEmpty() && !isRpsObeRun) {
                     updateElicitStep("search", ElicitStepStatus.ERROR, "Tidak ditemukan sumber relevan.")
                     _elicitState.value = _elicitState.value.copy(
                         stage = ElicitStage.ERROR,
@@ -1138,7 +1170,13 @@ class SkripsiViewModel(
     ) {
         val selectedKeys = chosenResults.map { elicitResultKey(it) }.toSet()
         val isJournal = docType == DocumentType.JURNAL
-        val isLaporanPenelitian = docType == DocumentType.SKRIPSI &&
+        val isCatalogTemplate = com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(journalTemplateId)
+        val isRpsObe = com.example.data.model.AcademicTemplateCatalogHelper.isRpsObeTemplateId(journalTemplateId)
+        val isLaporanPkm = journalTemplateId.trim() == com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID
+        val isProposalSkripsi = journalTemplateId.trim() == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID
+        val isProposalPenelitian = journalTemplateId.trim() == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
+        val isProposalPkm = journalTemplateId.trim() == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
+        val isLaporanPenelitian = !isCatalogTemplate && docType == DocumentType.SKRIPSI &&
             com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
         val isIazMakalah = docType == DocumentType.MAKALAH &&
             com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
@@ -1150,6 +1188,7 @@ class SkripsiViewModel(
             foundResults = chosenResults,
             selectedKeys = selectedKeys,
             statusText = when {
+                isCatalogTemplate -> "Menyiapkan ${com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(journalTemplateId)}..."
                 isLaporanPenelitian -> "Menyiapkan Template Laporan Penelitian (STIS / LP2M)..."
                 isIazMakalah -> "Menyiapkan Template Wajib Makalah Institut KH. Abu Zairi..."
                 isAbdi -> "Menyiapkan Template ABDI UNISAP (Pengabdian Masyarakat)..."
@@ -1169,23 +1208,31 @@ class SkripsiViewModel(
         val rawNewDoc = AcademicDocument(
             docType = docType.name,
             title = cleanTitle,
-            courseName = meta?.courseName.orEmpty(),
-            lecturerName = meta?.lecturerName.orEmpty(),
+            courseName = meta?.courseName?.takeIf { it.isNotBlank() }
+                ?: if (isRpsObe) cleanTitle.replace(Regex("^(perangkat pembelajaran obe|rps)\\s*[—:-]?\\s*", RegexOption.IGNORE_CASE), "").trim().ifBlank { cleanTitle } else "",
+            lecturerName = meta?.lecturerName?.takeIf { it.isNotBlank() }
+                ?: if (isRpsObe) profile?.displayName.orEmpty() else "",
             authorName = meta?.authorName?.takeIf { it.isNotBlank() } ?: profile?.displayName.orEmpty(),
             authorEmail = meta?.authorEmail?.takeIf { it.isNotBlank() } ?: profile?.email.orEmpty(),
             nim = meta?.nim?.takeIf { it.isNotBlank() } ?: profile?.nim.orEmpty(),
+            faculty = meta?.faculty.orEmpty(),
             studyProgram = meta?.studyProgram?.takeIf { it.isNotBlank() } ?: profile?.studyProgram.orEmpty(),
             year = meta?.year?.takeIf { it.isNotBlank() } ?: "2026",
             campusName = meta?.campusName?.takeIf { it.isNotBlank() }
                 ?: campusName.trim().ifBlank { profile?.university.orEmpty() },
             campusTemplate = when {
+                isCatalogTemplate -> journalTemplateId.trim()
                 isLaporanPenelitian -> com.example.data.model.LaporanPenelitianHelper.TEMPLATE_ID
                 isIazMakalah -> com.example.data.model.IazMakalahHelper.TEMPLATE_ID
                 isJournal -> journalTemplateId
                 else -> "SN-Dikti"
             },
-            includeKataPengantar = if (isLaporanPenelitian) true else (meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar),
-            citationStyle = if (isIazMakalah || isJournal || isLaporanPenelitian) CitationStyle.APA7.name else citationStyle.name,
+            includeKataPengantar = when {
+                isLaporanPkm || isLaporanPenelitian -> true
+                isCatalogTemplate -> false
+                else -> meta?.includeKataPengantar ?: elicitPendingIncludeKataPengantar
+            },
+            citationStyle = if (isIazMakalah || isJournal || isLaporanPenelitian || isCatalogTemplate) CitationStyle.APA7.name else citationStyle.name,
             citationMode = (meta?.parsedCitationMode ?: elicitPendingCitationMode).name,
             marginTopCm = 4.0,
             marginLeftCm = 3.0,
@@ -1201,6 +1248,7 @@ class SkripsiViewModel(
             }
         )
         val newDoc = when {
+            isCatalogTemplate -> com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(journalTemplateId.trim(), rawNewDoc, profile?.email.orEmpty())
             isLaporanPenelitian -> com.example.data.model.LaporanPenelitianHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isIazMakalah -> com.example.data.model.IazMakalahHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
             isAbdi -> com.example.data.model.AbdiUnisapJournalHelper.enforceDefaults(rawNewDoc, profile?.email.orEmpty())
@@ -1295,8 +1343,15 @@ class SkripsiViewModel(
                 index++
                 continue
             }
+            val secLowerSkip = sec.sectionTitle.lowercase()
             if ((isIazMakalah && com.example.data.model.IazMakalahHelper.isLampiranSection(sec)) ||
-                (isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isLampiranSection(sec))
+                (isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isLampiranSection(sec)) ||
+                (isCatalogTemplate && (
+                    secLowerSkip.contains("lembar pengesahan") ||
+                        secLowerSkip.contains("sk penetapan") ||
+                        secLowerSkip.contains("surat keterangan layak seminar") ||
+                        secLowerSkip == "a. judul"
+                    ))
             ) {
                 index++
                 continue
@@ -1327,6 +1382,16 @@ class SkripsiViewModel(
                     (sec.sectionTitle.contains("kesimpulan", ignoreCase = true) || sec.sectionTitle.contains("simpulan", ignoreCase = true))
                 val secLower = sec.sectionTitle.lowercase()
                 val baseInstruction = when {
+                    isRpsObe ->
+                        "Susun bagian '${sec.sectionTitle}' sesuai Template Wajib Perangkat Pembelajaran & RPS OBE Institut KH. Abu Zairi untuk mata kuliah '${createdDoc.courseName.ifBlank { cleanTitle }}'. Pertahankan format tabel Markdown baku; untuk Matriks 16 Minggu WAJIB 16 baris dengan TOTAL BOBOT TEPAT 100%."
+                    isLaporanPkm ->
+                        "Susun bagian '${sec.sectionTitle}' sesuai Template Wajib Laporan Kegiatan PKM Institut KH. Abu Zairi (EYD V, tanpa mengulang judul, tanpa mengarang data lapangan/SK/nominal)."
+                    isProposalSkripsi ->
+                        "Susun bagian '${sec.sectionTitle}' sesuai Template Wajib Proposal Skripsi Institut KH. Abu Zairi (EYD V, sitasi APA 7 dari ${savedRefs.size} referensi terverifikasi, tanpa mengulang judul)."
+                    isProposalPenelitian ->
+                        "Susun bagian '${sec.sectionTitle}' sesuai Template Wajib Proposal Penelitian LP2M Institut KH. Abu Zairi (A–M, EYD V, sitasi APA 7 dari ${savedRefs.size} referensi terverifikasi, tanpa mengulang judul)."
+                    isProposalPkm ->
+                        "Susun bagian '${sec.sectionTitle}' sesuai Template Wajib Proposal PKM LP2M Institut KH. Abu Zairi (A–P, EYD V, pertahankan tabel jadwal/anggaran/tim pelaksana, tanpa mengarang nominal/NIDN)."
                     isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isKataPengantarSection(sec) ->
                         "Susun KATA PENGANTAR sesuai Template Laporan Penelitian (STIS Abu Zairi / LP2M) dengan Assalamu'alaikum Warahmatullahi Wabarakatuh, hamdan wa syukron lillah, minadz al dzulum ila an-nur, dan 3 pihak berjasa (Ketua, dosen/civitas, LP2M), tanpa sitasi."
                     isLaporanPenelitian && com.example.data.model.LaporanPenelitianHelper.isAbstrakSection(sec) ->

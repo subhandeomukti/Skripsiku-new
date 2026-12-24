@@ -77,6 +77,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.AbdiUnisapJournalHelper
+import com.example.data.model.AcademicTemplateCatalogHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationMode
 import com.example.data.model.CitationStyle
@@ -114,6 +115,8 @@ fun ElicitAutoWriterScreen(
     isUnlimitedWordQuota: Boolean = false,
     defaultIazJournalMode: Boolean = false,
     defaultIazMakalahMode: Boolean = false,
+    preselectedTemplateId: String? = null,
+    isDosenOrAdmin: Boolean = false,
     defaultCampus: String,
     onSendPrompt: (
         prompt: String,
@@ -172,15 +175,28 @@ fun ElicitAutoWriterScreen(
     }
 
     var promptInput by remember { mutableStateOf("") }
-    var docType by remember(defaultIazJournalMode, defaultIazMakalahMode) {
-        mutableStateOf(if (defaultIazJournalMode) DocumentType.JURNAL else DocumentType.MAKALAH)
+    var docType by remember(defaultIazJournalMode, defaultIazMakalahMode, preselectedTemplateId, isDosenOrAdmin) {
+        mutableStateOf(
+            when {
+                !preselectedTemplateId.isNullOrBlank() &&
+                    AcademicTemplateCatalogHelper.isInstitutionalCatalogId(preselectedTemplateId) &&
+                    (!AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(preselectedTemplateId) || isDosenOrAdmin) ->
+                    DocumentType.SKRIPSI
+                defaultIazJournalMode -> DocumentType.JURNAL
+                else -> DocumentType.MAKALAH
+            }
+        )
     }
     var sourceFilter by remember { mutableStateOf(AcademicSourceFilter.ALL) }
     var refCount by remember(defaultIazJournalMode) { mutableIntStateOf(if (defaultIazJournalMode) 10 else 8) }
     var citationStyle by remember(defaultIazJournalMode) { mutableStateOf(CitationStyle.APA7) }
-    var journalTemplateId by remember(defaultIazJournalMode, defaultIazMakalahMode) {
+    var journalTemplateId by remember(defaultIazJournalMode, defaultIazMakalahMode, preselectedTemplateId, isDosenOrAdmin) {
         mutableStateOf(
             when {
+                !preselectedTemplateId.isNullOrBlank() &&
+                    AcademicTemplateCatalogHelper.isInstitutionalCatalogId(preselectedTemplateId) &&
+                    (!AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(preselectedTemplateId) || isDosenOrAdmin) ->
+                    preselectedTemplateId
                 defaultIazJournalMode -> BaitulHikmahJournalHelper.TEMPLATE_ID
                 else -> IazMakalahHelper.TEMPLATE_ID
             }
@@ -193,8 +209,12 @@ fun ElicitAutoWriterScreen(
     val isIazMakalahSelected = docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId)
     val isAbdiSelected = docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(journalTemplateId)
     val isIchesSelected = docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(journalTemplateId)
-    val isLaporanPenelitianSelected = docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+    val isCatalogSelected = docType == DocumentType.SKRIPSI && AcademicTemplateCatalogHelper.isInstitutionalCatalogId(journalTemplateId)
+    val isRpsObeSelected = isCatalogSelected && AcademicTemplateCatalogHelper.isRpsObeTemplateId(journalTemplateId) && isDosenOrAdmin
+    val isLaporanPenelitianSelected = !isCatalogSelected && docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
     val effectiveCampus = when {
+        isRpsObeSelected -> AcademicTemplateCatalogHelper.INSTITUTION_IKHAS
+        isCatalogSelected -> AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ
         isLaporanPenelitianSelected -> defaultCampus.ifBlank { LaporanPenelitianHelper.DEFAULT_INSTITUTION }
         isIazMakalahSelected -> IazMakalahHelper.AFFILIATION_DEFAULT
         isAbdiSelected && defaultCampus.isBlank() -> AbdiUnisapJournalHelper.AFFILIATION_DEFAULT
@@ -219,8 +239,29 @@ fun ElicitAutoWriterScreen(
         selectedLabelColor = Color.White
     )
 
-    val quickPrompts = remember(defaultIazJournalMode, docType, isIazMakalahSelected, isLaporanPenelitianSelected) {
+    val quickPrompts = remember(defaultIazJournalMode, docType, isIazMakalahSelected, isLaporanPenelitianSelected, journalTemplateId) {
         when {
+            isRpsObeSelected -> listOf(
+                "Buatkan perangkat pembelajaran RPS berbasis OBE untuk mata kuliah Ekonomi Kepesantrenan",
+                "Buatkan perangkat pembelajaran RPS berbasis OBE untuk mata kuliah Fikih Muamalah Kontemporer",
+                "Buatkan perangkat pembelajaran RPS berbasis OBE untuk mata kuliah Hukum Ekonomi Syariah"
+            )
+            isCatalogSelected && journalTemplateId == AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID -> listOf(
+                "Buatkan laporan kegiatan PKM berjudul Pendampingan Literasi Keuangan Syariah bagi UMKM Desa",
+                "Buatkan laporan kegiatan PKM berjudul Penguatan Tata Kelola Wakaf Produktif di Lingkungan Pesantren"
+            )
+            isCatalogSelected && journalTemplateId == AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID -> listOf(
+                "Buatkan proposal skripsi berjudul Implementasi Akad Murabahah pada Pembiayaan UMKM Syariah",
+                "Buatkan proposal skripsi berjudul Peran Literasi Keuangan Syariah terhadap Keputusan Penggunaan Paylater"
+            )
+            isCatalogSelected && journalTemplateId == AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID -> listOf(
+                "Buatkan proposal penelitian LP2M berjudul Digitalisasi Ekonomi Pesantren di Kabupaten Bondowoso",
+                "Buatkan proposal penelitian LP2M berjudul Efektivitas Mediasi Sengketa Ekonomi Syariah"
+            )
+            isCatalogSelected && journalTemplateId == AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID -> listOf(
+                "Buatkan proposal PKM LP2M berjudul Pelatihan Pencatatan Keuangan Digital bagi Pelaku UMKM Halal",
+                "Buatkan proposal PKM LP2M berjudul Edukasi Perlindungan Konsumen Transaksi Digital Syariah"
+            )
             isLaporanPenelitianSelected -> listOf(
                 "Buatkan laporan penelitian berjudul Perlindungan Hukum Anak di Era Digital",
                 "Buatkan laporan penelitian berjudul Efektivitas Mediasi Perkara Ekonomi Syariah di Pengadilan Agama",
@@ -359,7 +400,8 @@ fun ElicitAutoWriterScreen(
                                             citationStyle = CitationStyle.APA7
                                             if (refCount < 10) refCount = 10
                                             if (IazMakalahHelper.isIazMakalahTemplateId(journalTemplateId) ||
-                                                LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+                                                LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId) ||
+                                                AcademicTemplateCatalogHelper.isInstitutionalCatalogId(journalTemplateId)
                                             ) {
                                                 journalTemplateId = BaitulHikmahJournalHelper.TEMPLATE_ID
                                             }
@@ -398,6 +440,102 @@ fun ElicitAutoWriterScreen(
                                 colors = chipColors,
                                 label = { Text("Pilih Sumber Dulu", maxLines = 1) }
                             )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Template Wajib Institut KH. Abu Zairi:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID to "Laporan PKM",
+                                AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID to "Proposal Skripsi",
+                                AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID to "Proposal Penelitian",
+                                AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID to "Proposal PKM"
+                            ).forEach { (tplId, label) ->
+                                FilterChip(
+                                    selected = isCatalogSelected && journalTemplateId == tplId,
+                                    onClick = {
+                                        docType = DocumentType.SKRIPSI
+                                        journalTemplateId = tplId
+                                        citationStyle = CitationStyle.APA7
+                                        includeKataPengantar = tplId == AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID
+                                        if (refCount < 8) refCount = 8
+                                    },
+                                    colors = chipColors,
+                                    label = { Text(label, maxLines = 1) },
+                                    modifier = Modifier.height(48.dp).testTag("elicit_tpl_${tplId.lowercase()}")
+                                )
+                            }
+                            if (isDosenOrAdmin) {
+                                FilterChip(
+                                    selected = isRpsObeSelected,
+                                    onClick = {
+                                        docType = DocumentType.SKRIPSI
+                                        journalTemplateId = AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID
+                                        citationStyle = CitationStyle.APA7
+                                        includeKataPengantar = false
+                                    },
+                                    colors = chipColors,
+                                    label = { Text("RPS OBE (Dosen)", maxLines = 1) },
+                                    modifier = Modifier.height(48.dp).testTag("elicit_tpl_rps_obe_dosen")
+                                )
+                            }
+                        }
+                        if (isCatalogSelected) {
+                            Spacer(Modifier.height(8.dp))
+                            Surface(
+                                color = Color.White.copy(alpha = 0.96f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                    if (logoBmp != null) {
+                                        Image(
+                                            bitmap = logoBmp,
+                                            contentDescription = "Logo Institut KH. Abu Zairi Bondowoso",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.size(44.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = AcademicTemplateCatalogHelper.displayNameFor(journalTemplateId),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isRpsObeSelected) AccentCobalt else Color(0xFF0B6B2E)
+                                        )
+                                        Text(
+                                            text = when (journalTemplateId) {
+                                                AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID ->
+                                                    "Khusus Dosen/Admin: AI menyusun Kontrak Kuliah (CPL 1–4), Analisis Pembelajaran, Identitas RPS, Matriks 16 Minggu (100%), Referensi APA, Rubrik 0–100 & RTM PjBL."
+                                                AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID ->
+                                                    "Cover PKM, Lembar Pengesahan LP2M, placeholder SK/Surat Selesai, Kata Pengantar & BAB I–IV otomatis."
+                                                AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID ->
+                                                    "Cover Proposal, Kop & Surat Keterangan Sempro, BAB I–III termasuk Tabel Penelitian Terdahulu 6 kolom."
+                                                AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID ->
+                                                    "Struktur LP2M A–M lengkap, Jadwal Kerja Bulan I–IV, Rencana Anggaran & Daftar Pustaka APA 7."
+                                                AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID ->
+                                                    "Struktur LP2M A–P lengkap, Jadwal Bulan I–IV, Anggaran 6 komponen, Tim Pelaksana & APA 7."
+                                                else -> ""
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.Black
+                                        )
+                                    }
+                                }
+                            }
                         }
                         if (isLaporanPenelitianSelected) {
                             Spacer(Modifier.height(8.dp))
@@ -662,7 +800,7 @@ fun ElicitAutoWriterScreen(
                                     label = { Text("$cnt sumber", maxLines = 1) }
                                 )
                             }
-                            if (docType != DocumentType.JURNAL && !isLaporanPenelitianSelected) {
+                            if (docType != DocumentType.JURNAL && !isLaporanPenelitianSelected && !isCatalogSelected) {
                                 CitationStyle.entries.forEach { style ->
                                     FilterChip(
                                         selected = citationStyle == style,

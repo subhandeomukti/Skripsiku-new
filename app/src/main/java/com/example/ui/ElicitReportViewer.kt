@@ -307,8 +307,11 @@ fun ElicitReportViewer(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )
             } else {
+            val isCatalogReport = remember(journalTemplateId) {
+                com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(journalTemplateId)
+            }
             val isLaporanPenelitian = remember(docType, journalTemplateId) {
-                docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
+                !isCatalogReport && docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(journalTemplateId)
             }
             val displayRefs = remember(docType, journalTemplateId, sections, references) {
                 val filterCitedOnly = docType == DocumentType.JURNAL ||
@@ -338,6 +341,7 @@ fun ElicitReportViewer(
                         ) {
                             ReportMetaChip(
                                 when {
+                                    isCatalogReport -> com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(journalTemplateId)
                                     isLaporanPenelitian -> "Laporan Penelitian"
                                     docType == DocumentType.MAKALAH -> "Makalah (Tanpa Abstrak)"
                                     else -> docType.shortLabel

@@ -21,6 +21,7 @@ import {
 import {
   DOC_TYPES,
   CAMPUS_PRESETS,
+  BUILTIN_TEMPLATES,
   getDefaultSections,
   formatInTextCitation,
   formatBibliographyEntry,
@@ -169,6 +170,10 @@ function syncDosenTemplateControls() {
   }
   const menuStrip = $("dosenMenuStrip");
   if (menuStrip) menuStrip.classList.toggle("hidden", !allowed);
+  const berandaRpsTile = $("berandaRpsObeTile");
+  if (berandaRpsTile) berandaRpsTile.classList.toggle("hidden", !allowed);
+  const berandaAiBar = $("berandaIazAiBar");
+  if (berandaAiBar) berandaAiBar.classList.toggle("hidden", !allowed);
 }
 
 export function updateStudioRole(role, isAdmin) {
@@ -669,6 +674,26 @@ export function bindStudioEvents() {
   };
   $("newDosenRpsDocBtn")?.addEventListener("click", launchDosenRpsDoc);
   $("berandaDosenRpsBtn")?.addEventListener("click", launchDosenRpsDoc);
+  $("berandaMandatoryIazGrid")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-open-iaz-tpl]");
+    if (!btn) return;
+    const tplId = btn.getAttribute("data-open-iaz-tpl") || "";
+    if (tplId === "RPS_OBE_DOSEN") {
+      launchDosenRpsDoc();
+      return;
+    }
+    const found = BUILTIN_TEMPLATES.find((t) => t.campusTemplate === tplId);
+    openNewDocModal("SKRIPSI", found || { campusTemplate: tplId, docType: "SKRIPSI" });
+  });
+  $("berandaIazAiBar")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-beranda-iaz-ai]");
+    if (!btn) return;
+    if (!isDosenOrAdmin()) {
+      showToast("Fitur tulis otomatis AI hanya untuk Dosen dan Admin.");
+      return;
+    }
+    window.__SK_OPEN_AUTOWRITER_PROMPT__?.(btn.getAttribute("data-beranda-iaz-ai") || "");
+  });
 
   // Dashboard quick create & profile
   $("btnNewMakalah")?.addEventListener("click", () => openNewDocModal("MAKALAH"));
@@ -744,6 +769,12 @@ export function bindStudioEvents() {
     const docObj = studio.documents.find((d) => d.id === studio.activeDocId);
     const sec = studio.sections.find((s) => s.id === studio.activeSectionId);
     if (!docObj || !sec) return;
+    const tplId = String(docObj.campusTemplate || "").trim();
+    const isDosenOrAdmin = studio.role === "DOSEN" || studio.role === "ADMIN" || studio.isAdmin;
+    if (tplId === "RPS_OBE_DOSEN" && !isDosenOrAdmin) {
+      showToast("Template Wajib IAZ RPS OBE hanya dapat diproses dengan AI oleh akun Dosen atau Admin.");
+      return;
+    }
     const btn = $("editorAiAssistBtn");
     btn.disabled = true;
     btn.textContent = "Menyusun Draf...";
@@ -751,7 +782,19 @@ export function bindStudioEvents() {
       const refText = studio.references.length
         ? studio.references.slice(0, 8).map((r, i) => `- ${formatBibliographyEntry(r, docObj.citationStyle || "APA7", i + 1)}`).join("\n")
         : "Belum ada referensi tersimpan. Jangan mengarang nama peneliti atau DOI palsu.";
-      const prompt = `Tulis isi bab akademik Bahasa Indonesia baku (EYD V), alami, tanpa simbol Markdown (**, ###, *).\nDokumen: ${docObj.docType} — "${docObj.title}"\nBab: ${sec.chapterGroup}\nSubbab: ${sec.sectionTitle}\nGaya Sitasi: ${docObj.citationStyle}\nReferensi tersedia:\n${refText}\n\nTulis 3 sampai 4 paragraf akademik mendalam tanpa mengulang judul bab/subbab.`;
+      let templateNote = "";
+      if (tplId === "RPS_OBE_DOSEN") {
+        templateNote = "\nKetentuan Template Wajib IAZ — Perangkat Pembelajaran & RPS OBE (Khusus Dosen/Admin): pertahankan format tabel Markdown (| ... |) bila bagian berupa Identitas MK/RPS, Matriks 16 Minggu (WAJIB 16 baris Mg 1–16 dengan TOTAL BOBOT TEPAT 100%, UTS Mg 8 = 15%, UAS Mg 16 = 15%, Case Study Mg 5 = 10%, PjBL Mg 14 = 10%, lainnya 5%), Rubrik Penilaian CPMK skala 0–100, atau RTM PjBL. Jangan mengarang NIDN, nama pejabat, atau DOI palsu.";
+      } else if (tplId === "LAPORAN_PKM_IAZ") {
+        templateNote = "\nKetentuan Template Wajib IAZ — Laporan Kegiatan PKM (BAB I–IV): tulis formal, aplikatif, tanpa mengarang angka lapangan, tanggal, nominal anggaran, atau nomor SK (gunakan placeholder [...] bila belum diisi).";
+      } else if (tplId === "PROPOSAL_SKRIPSI_IAZ") {
+        templateNote = "\nKetentuan Template Wajib IAZ — Proposal Skripsi (BAB I–III): gunakan APA 7 hanya dari referensi tersedia. Untuk Penelitian Terdahulu wajib tabel Markdown 6 kolom (No | Peneliti (Tahun) — Judul | Metode | Hasil Penelitian | Persamaan | Perbedaan). Jangan mengarang NUPTK atau data lapangan.";
+      } else if (tplId === "PROPOSAL_PENELITIAN_IKHAS") {
+        templateNote = "\nKetentuan Template Wajib IAZ — Proposal Penelitian LP2M (A–M): gunakan APA 7 dari referensi tersedia. Untuk Jadwal Kerja wajib tabel Bulan I–IV dengan tanda ✓. Jangan mengarang pagu nominal atau DOI palsu.";
+      } else if (tplId === "PROPOSAL_PKM_IAZ") {
+        templateNote = "\nKetentuan Template Wajib IAZ — Proposal PKM LP2M (A–P): gunakan APA 7 dari referensi tersedia. Pertahankan tabel Markdown untuk Jadwal Kerja Bulan I–IV, Rencana Anggaran 6 komponen, dan Tim Pelaksana. Jangan mengarang nominal/NIDN palsu.";
+      }
+      const prompt = `Tulis isi bab akademik Bahasa Indonesia baku (EYD V), alami, tanpa simbol Markdown (**, ###, *). Jika struktur membutuhkan tabel, gunakan tabel Markdown baku (| kolom | kolom |).\nDokumen: ${docObj.docType} — "${docObj.title}"\nBab: ${sec.chapterGroup}\nSubbab: ${sec.sectionTitle}\nGaya Sitasi: ${docObj.citationStyle}${templateNote}\nReferensi tersedia:\n${refText}\n\nTulis isi bagian secara mendalam, terstruktur, dan langsung tanpa mengulang judul bab/subbab.`;
       const { text } = await generateAcademicAiText(prompt);
       await insertTextIntoActiveSection(text);
     } catch (err) {

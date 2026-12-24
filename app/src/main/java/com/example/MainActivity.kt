@@ -841,6 +841,7 @@ private fun AuthenticatedSkripsiApp(
     var openElicitInIazMode by remember { mutableStateOf(false) }
     var showIazMakalahScreen by remember { mutableStateOf(false) }
     var openElicitInIazMakalahMode by remember { mutableStateOf(false) }
+    var openElicitTemplateId by remember { mutableStateOf<String?>(null) }
     var showReportScreen by remember { mutableStateOf(false) }
     var reportTargetTemplate by remember { mutableStateOf<LibraryTemplateItem?>(null) }
     var showClassroomHub by remember { mutableStateOf(false) }
@@ -1786,7 +1787,8 @@ private fun AuthenticatedSkripsiApp(
                                         campusName = com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT,
                                         reviewFirst = reviewFirst,
                                         journalTemplateId = com.example.data.model.IazMakalahHelper.TEMPLATE_ID,
-                                        metadataDoc = metaDoc
+                                        metadataDoc = metaDoc,
+                                        isDosenOrAdmin = userRole.isDosenOrAdmin
                                     )
                                 },
                                 onCreateManualDraft = { doc ->
@@ -2319,6 +2321,46 @@ private fun AuthenticatedSkripsiApp(
                                             localSnackTrigger = "Template RPS OBE hanya tersedia untuk akun Dosen terverifikasi."
                                         }
                                     },
+                                    onOpenMandatoryIazTemplate = { templateId ->
+                                        val isRestrictedRps = com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(templateId)
+                                        if (isRestrictedRps && !userRole.isDosenOrAdmin) {
+                                            localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
+                                        } else {
+                                            val profile = (profileState as? UiState.Success)?.data
+                                            val displayUser = profile?.displayName?.ifBlank { authUser?.displayName.orEmpty() }.orEmpty()
+                                            editingSetupDoc = com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(
+                                                templateId,
+                                                AcademicDocument(
+                                                    docType = DocumentType.SKRIPSI.name,
+                                                    authorName = displayUser,
+                                                    authorEmail = userEmail,
+                                                    nim = profile?.nim.orEmpty(),
+                                                    lecturerName = if (isRestrictedRps) displayUser else ""
+                                                ),
+                                                fallbackEmail = userEmail
+                                            )
+                                            setupModeDocType = DocumentType.SKRIPSI
+                                        }
+                                    },
+                                    onAutoWriteMandatoryIazTemplate = { templateId ->
+                                        val isRestrictedRps = com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(templateId)
+                                        when {
+                                            !canAccessAiWriter -> {
+                                                localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                            }
+                                            isRestrictedRps && !userRole.isDosenOrAdmin -> {
+                                                localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
+                                            }
+                                            else -> {
+                                                openElicitInIazMode = false
+                                                openElicitInIazMakalahMode = false
+                                                openElicitTemplateId = templateId
+                                                viewModel.resetElicitState()
+                                                aiMode = SkripsiAiMode.AUTO_WRITER
+                                                currentTab = TAB_AI
+                                            }
+                                        }
+                                    },
                                     onOpenStudentPpt = {
                                         editingStudentDeck = null
                                         showStudentPptGenerator = true
@@ -2387,6 +2429,7 @@ private fun AuthenticatedSkripsiApp(
                                                 if (mode == SkripsiAiMode.CHAT) {
                                                     openElicitInIazMode = false
                                                     openElicitInIazMakalahMode = false
+                                                    openElicitTemplateId = null
                                                 }
                                             }
                                         },
@@ -2398,7 +2441,14 @@ private fun AuthenticatedSkripsiApp(
                                                 isUnlimitedWordQuota = isUnlimitedAiForUser,
                                                 defaultIazJournalMode = openElicitInIazMode,
                                                 defaultIazMakalahMode = openElicitInIazMakalahMode,
+                                                preselectedTemplateId = openElicitTemplateId,
+                                                isDosenOrAdmin = userRole.isDosenOrAdmin,
                                                 defaultCampus = when {
+                                                    openElicitTemplateId == com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID ->
+                                                        com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_IKHAS
+                                                    !openElicitTemplateId.isNullOrBlank() &&
+                                                        com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(openElicitTemplateId!!) ->
+                                                        com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ
                                                     openElicitInIazMode -> com.example.data.model.BaitulHikmahJournalHelper.AFFILIATION_DEFAULT
                                                     openElicitInIazMakalahMode -> com.example.data.model.IazMakalahHelper.AFFILIATION_DEFAULT
                                                     else -> profile?.university.orEmpty()
@@ -2418,7 +2468,8 @@ private fun AuthenticatedSkripsiApp(
                                                         reviewFirst = reviewFirst,
                                                         journalTemplateId = journalTemplateId,
                                                         includeKataPengantar = includeKataPengantar,
-                                                        citationMode = citationMode
+                                                        citationMode = citationMode,
+                                                        isDosenOrAdmin = userRole.isDosenOrAdmin
                                                     )
                                                 },
                                                 onToggleSelectRef = { key -> viewModel.toggleElicitResultSelection(key) },
@@ -2651,7 +2702,46 @@ private fun AuthenticatedSkripsiApp(
                                         shareExportedFile(context, svgFile, "image/svg+xml")
                                     },
                                     onNotify = { localSnackTrigger = it },
-                                    isDosenOrAdmin = userRole.isDosenOrAdmin
+                                    isDosenOrAdmin = userRole.isDosenOrAdmin,
+                                    onAutoWriteTemplateWithAi = { tpl ->
+                                        val isRestrictedRps = tpl.isDosenOnly ||
+                                            com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(tpl.campusTemplate)
+                                        when {
+                                            !canAccessAiWriter -> {
+                                                localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                            }
+                                            isRestrictedRps && !userRole.isDosenOrAdmin -> {
+                                                localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
+                                            }
+                                            com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(tpl.campusTemplate) -> {
+                                                openElicitInIazMode = false
+                                                openElicitInIazMakalahMode = false
+                                                openElicitTemplateId = tpl.campusTemplate
+                                                viewModel.resetElicitState()
+                                                aiMode = SkripsiAiMode.AUTO_WRITER
+                                                currentTab = TAB_AI
+                                            }
+                                            IazMakalahHelper.isIazMakalahTemplateId(tpl.campusTemplate) -> {
+                                                showIazMakalahScreen = true
+                                            }
+                                            tpl.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID -> {
+                                                openElicitInIazMode = true
+                                                openElicitInIazMakalahMode = false
+                                                openElicitTemplateId = null
+                                                viewModel.resetElicitState()
+                                                aiMode = SkripsiAiMode.AUTO_WRITER
+                                                currentTab = TAB_AI
+                                            }
+                                            else -> {
+                                                openElicitInIazMode = false
+                                                openElicitInIazMakalahMode = false
+                                                openElicitTemplateId = null
+                                                viewModel.resetElicitState()
+                                                aiMode = SkripsiAiMode.AUTO_WRITER
+                                                currentTab = TAB_AI
+                                            }
+                                        }
+                                    }
                                 )
                                 TAB_EXPORT -> ExportShareScreen(
                                     activeDoc = activeDoc,

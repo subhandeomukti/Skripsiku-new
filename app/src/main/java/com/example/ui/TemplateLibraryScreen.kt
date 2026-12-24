@@ -96,7 +96,8 @@ fun TemplateLibraryScreen(
     onAskAiAboutTemplate: (LibraryTemplateItem) -> Unit,
     onOpenReportHub: (LibraryTemplateItem?) -> Unit,
     onNotify: (String) -> Unit,
-    isDosenOrAdmin: Boolean = false
+    isDosenOrAdmin: Boolean = false,
+    onAutoWriteWithAi: ((LibraryTemplateItem) -> Unit)? = null
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<TemplateCategory?>(null) }
@@ -351,6 +352,19 @@ fun TemplateLibraryScreen(
                 previewTemplate = null
                 onAskAiAboutTemplate(activePreview)
             },
+            onAutoWriteWithAi = if (
+                isDosenOrAdmin &&
+                onAutoWriteWithAi != null &&
+                (com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(activePreview.campusTemplate) ||
+                    com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(activePreview.campusTemplate) ||
+                    com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(activePreview.campusTemplate) ||
+                    activePreview.campusTemplate == com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID)
+            ) {
+                {
+                    previewTemplate = null
+                    onAutoWriteWithAi(activePreview)
+                }
+            } else null,
             onReportIssue = {
                 previewTemplate = null
                 onOpenReportHub(activePreview)
@@ -481,6 +495,7 @@ private fun TemplateDetailBottomSheet(
     onDismiss: () -> Unit,
     onUse: () -> Unit,
     onAskAi: () -> Unit,
+    onAutoWriteWithAi: (() -> Unit)? = null,
     onReportIssue: () -> Unit,
     onNotify: (String) -> Unit
 ) {
@@ -608,6 +623,19 @@ private fun TemplateDetailBottomSheet(
                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.size(8.dp))
                 Text("Gunakan Template", fontWeight = FontWeight.Bold)
+            }
+
+            if (onAutoWriteWithAi != null) {
+                Button(
+                    onClick = onAutoWriteWithAi,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.AccentCobalt, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("detail_autowrite_ai_button")
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Susun dengan ${BuildConfig.APP_DISPLAY_NAME} AI", fontWeight = FontWeight.Bold)
+                }
             }
 
             OutlinedButton(

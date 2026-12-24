@@ -202,6 +202,47 @@
               </div>
             </div>
 
+            <div class="frosted-card" style="margin-bottom:16px;border:1px solid rgba(22,163,74,0.3)">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                <div>
+                  <span class="badge-pill" style="background:#dcfce7;color:#166534">Wajib IAZ · Resmi Kampus</span>
+                  <h3 style="margin:6px 0 2px;font-size:1.02rem">Template Wajib Institut KH. Abu Zairi</h3>
+                </div>
+              </div>
+              <div class="sk-quick-tiles" id="berandaMandatoryIazGrid">
+                <button type="button" class="sk-tile" data-open-iaz-tpl="LAPORAN_PKM_IAZ">
+                  <span class="sk-tile-title">Laporan Kegiatan PKM</span>
+                  <span class="sk-tile-sub">Pengesahan LP2M, SK &amp; BAB I–IV</span>
+                </button>
+                <button type="button" class="sk-tile" data-open-iaz-tpl="PROPOSAL_SKRIPSI_IAZ">
+                  <span class="sk-tile-title">Proposal Skripsi</span>
+                  <span class="sk-tile-sub">Surat Sempro &amp; BAB I–III (6 kolom)</span>
+                </button>
+                <button type="button" class="sk-tile" data-open-iaz-tpl="PROPOSAL_PENELITIAN_IKHAS">
+                  <span class="sk-tile-title">Proposal Penelitian</span>
+                  <span class="sk-tile-sub">LP2M (A–M), Jadwal &amp; Anggaran</span>
+                </button>
+                <button type="button" class="sk-tile" data-open-iaz-tpl="PROPOSAL_PKM_IAZ">
+                  <span class="sk-tile-title">Proposal PKM</span>
+                  <span class="sk-tile-sub">LP2M (A–P), RAB 6 Komp. &amp; Tim</span>
+                </button>
+                <button type="button" id="berandaRpsObeTile" class="sk-tile hidden" data-open-iaz-tpl="RPS_OBE_DOSEN" style="border-color:rgba(37,99,235,0.4);background:rgba(219,234,254,0.45)">
+                  <span class="sk-tile-title" style="color:#1D4ED8">RPS Berbasis OBE (Dosen)</span>
+                  <span class="sk-tile-sub">16 Minggu (100%), Rubrik &amp; RTM</span>
+                </button>
+              </div>
+              <div id="berandaIazAiBar" class="hidden" style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(15,23,42,0.08)">
+                <div style="font-size:0.78rem;font-weight:700;color:#1D4ED8;margin-bottom:6px">Susun Otomatis dengan SkripsiKu AI (Dosen &amp; Admin):</div>
+                <div class="cta-row" style="gap:6px">
+                  <button type="button" class="btn-secondary btn-sm" data-beranda-iaz-ai="Susun draf Laporan Kegiatan PKM Template Wajib Institut KH. Abu Zairi (Lembar Pengesahan, Kata Pengantar, BAB I–IV) berjudul: ">AI: Laporan PKM</button>
+                  <button type="button" class="btn-secondary btn-sm" data-beranda-iaz-ai="Susun draf Proposal Skripsi Template Wajib Institut KH. Abu Zairi (BAB I–III lengkap dengan Tabel Penelitian Terdahulu 6 kolom) berjudul: ">AI: Proposal Skripsi</button>
+                  <button type="button" class="btn-secondary btn-sm" data-beranda-iaz-ai="Susun draf Proposal Penelitian LP2M Template Wajib Institut KH. Abu Zairi (A–M lengkap dengan Tabel Jadwal Bulan I–IV &amp; Anggaran) berjudul: ">AI: Proposal Penelitian</button>
+                  <button type="button" class="btn-secondary btn-sm" data-beranda-iaz-ai="Susun draf Proposal PKM LP2M Template Wajib Institut KH. Abu Zairi (A–P lengkap dengan Tabel Jadwal, Anggaran 6 komponen, &amp; Tim Pelaksana) berjudul: ">AI: Proposal PKM</button>
+                  <button type="button" class="btn-accent btn-sm" data-beranda-iaz-ai="Susun Perangkat Pembelajaran &amp; RPS Berbasis OBE Template Wajib Institut KH. Abu Zairi (Kontrak Kuliah CPL 1–4, Analisis Pembelajaran, Identitas RPS, Matriks 16 Minggu total bobot 100%, Referensi APA, Rubrik CPMK 0–100, &amp; RTM PjBL) untuk Mata Kuliah: ">AI: RPS OBE</button>
+                </div>
+              </div>
+            </div>
+
             <div id="dosenMenuStrip" class="frosted-card hidden" style="margin-bottom:16px">
               <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
                 <div>
@@ -352,6 +393,13 @@
 
               <div class="frosted-card" style="padding:14px">
                 <div id="aiMessagesFeed" class="sk-ai-messages"></div>
+                <div id="aiAutoWriterQuickPrompts" class="hidden" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px">
+                  <button type="button" class="btn-secondary btn-sm" data-ai-quick-prompt="Susun draf Laporan Kegiatan PKM Template Wajib Institut KH. Abu Zairi (Lembar Pengesahan, Kata Pengantar, BAB I–IV) berjudul: ">Wajib IAZ: Laporan PKM</button>
+                  <button type="button" class="btn-secondary btn-sm" data-ai-quick-prompt="Susun draf Proposal Skripsi Template Wajib Institut KH. Abu Zairi (BAB I–III lengkap dengan Tabel Penelitian Terdahulu 6 kolom) berjudul: ">Wajib IAZ: Proposal Skripsi</button>
+                  <button type="button" class="btn-secondary btn-sm" data-ai-quick-prompt="Susun draf Proposal Penelitian LP2M Template Wajib Institut KH. Abu Zairi (A–M lengkap dengan Tabel Jadwal Bulan I–IV & Anggaran) berjudul: ">Wajib IAZ: Proposal Penelitian</button>
+                  <button type="button" class="btn-secondary btn-sm" data-ai-quick-prompt="Susun draf Proposal PKM LP2M Template Wajib Institut KH. Abu Zairi (A–P lengkap dengan Tabel Jadwal, Anggaran 6 komponen, & Tim Pelaksana) berjudul: ">Wajib IAZ: Proposal PKM</button>
+                  <button type="button" class="btn-accent btn-sm" data-ai-quick-prompt="Susun Perangkat Pembelajaran &amp; RPS Berbasis OBE Template Wajib Institut KH. Abu Zairi (Kontrak Kuliah CPL 1–4, Analisis Pembelajaran, Identitas RPS, Matriks 16 Minggu total bobot 100%, Referensi APA, Rubrik CPMK 0–100, & RTM PjBL) untuk Mata Kuliah: ">Wajib IAZ: RPS OBE (Dosen)</button>
+                </div>
                 <div class="input-row" style="margin-top:12px">
                   <textarea id="aiPromptInput" class="field-textarea" style="min-height:64px;flex:1" placeholder="Tanyakan teori, metodologi, rumusan masalah, atau minta perbaikan bahasa EYD V..."></textarea>
                   <button type="button" id="aiSendBtn" class="btn-primary btn-sm" style="align-self:flex-end">Kirim</button>
