@@ -354,7 +354,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 .padding(bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Semua Menu SkripsiKu Admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("Semua Menu ${BuildConfig.APP_DISPLAY_NAME}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
                             AdminNavTab.entries
                                 .filter { it != AdminNavTab.DEV_STAGING || state.isFounder }
@@ -588,7 +588,7 @@ private fun SignedOutAdminScreen(
                     )
                     Text(BuildConfig.APP_DISPLAY_NAME, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                     Text(
-                        "Panel khusus Founder & Admin SkripsiKu. Masuk menggunakan akun Google terdaftar.",
+                        "Panel khusus Founder & Admin ${BuildConfig.APP_DISPLAY_NAME.removeSuffix(" Admin")}. Masuk menggunakan akun Google terdaftar.",
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkSecondary

@@ -16,12 +16,8 @@ android {
     targetSdk = 37
     val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
     val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
-    val ciAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "SkripsiKu Admin"
-    val escapedAppDisplayName = ciAppDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
     versionName = ciVersionName
-    manifestPlaceholders["appLabel"] = ciAppDisplayName
-    buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedAppDisplayName\"")
   }
 
   val adminKeystoreFile = rootProject.file("debug.keystore")
@@ -46,10 +42,19 @@ android {
   }
 
   buildTypes {
+    val explicitAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() }
     debug {
+      val debugDisplayName = explicitAppDisplayName ?: "Kalam Admin"
+      val escapedDebugDisplayName = debugDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
+      manifestPlaceholders["appLabel"] = debugDisplayName
+      buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedDebugDisplayName\"")
       signingConfig = signingConfigs.getByName("permanentDebug")
     }
     release {
+      val releaseDisplayName = explicitAppDisplayName ?: "SkripsiKu Admin"
+      val escapedReleaseDisplayName = releaseDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
+      manifestPlaceholders["appLabel"] = releaseDisplayName
+      buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedReleaseDisplayName\"")
       isMinifyEnabled = false
     }
   }

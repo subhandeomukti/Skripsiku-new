@@ -1,5 +1,6 @@
 package com.aistudio.skripsiku.admin.ui
 
+import com.aistudio.skripsiku.admin.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -127,7 +128,7 @@ fun DashboardOverviewTab(
                     color = InkPrimary
                 )
                 Text(
-                    text = if (auth.isFounder) "Selamat Datang • Founder Utama" else "Selamat Datang • Admin SkripsiKu",
+                    text = if (auth.isFounder) "Selamat Datang • Founder Utama" else "Selamat Datang • Admin ${BuildConfig.APP_DISPLAY_NAME.removeSuffix(" Admin")}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkSecondary
                 )
@@ -205,7 +206,7 @@ fun DashboardOverviewTab(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.admin_brand_logo),
-                            contentDescription = "SkripsiKu Admin",
+                            contentDescription = BuildConfig.APP_DISPLAY_NAME,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(54.dp)

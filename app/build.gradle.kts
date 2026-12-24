@@ -19,14 +19,10 @@ android {
     val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
     val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
     val ciAppCheckToken = (project.findProperty("APP_CHECK_DEBUG_TOKEN") as? String)?.trim().orEmpty()
-    val ciAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "SkripsiKu"
     val escapedAppCheckToken = ciAppCheckToken.replace("\\", "\\\\").replace("\"", "\\\"")
-    val escapedAppDisplayName = ciAppDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
     versionName = ciVersionName
-    manifestPlaceholders["appLabel"] = ciAppDisplayName
     buildConfigField("String", "CI_APP_CHECK_DEBUG_TOKEN", "\"$escapedAppCheckToken\"")
-    buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedAppDisplayName\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -50,7 +46,12 @@ android {
   }
 
   buildTypes {
+    val explicitAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() }
     release {
+      val releaseDisplayName = explicitAppDisplayName ?: "SkripsiKu"
+      val escapedReleaseDisplayName = releaseDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
+      manifestPlaceholders["appLabel"] = releaseDisplayName
+      buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedReleaseDisplayName\"")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -59,6 +60,10 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      val debugDisplayName = explicitAppDisplayName ?: "Kalam"
+      val escapedDebugDisplayName = debugDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
+      manifestPlaceholders["appLabel"] = debugDisplayName
+      buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedDebugDisplayName\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

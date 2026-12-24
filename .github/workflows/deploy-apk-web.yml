@@ -272,16 +272,16 @@ jobs:
             chmod +x gradlew
             if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
               echo "Menyematkan FIREBASE_APPCHECK_DEBUG_TOKEN dari GitHub Secret."
-              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
             else
-              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu"
             fi
           else
             if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
               echo "Menyematkan FIREBASE_APPCHECK_DEBUG_TOKEN dari GitHub Secret."
-              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
             else
-              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu"
             fi
           fi
 

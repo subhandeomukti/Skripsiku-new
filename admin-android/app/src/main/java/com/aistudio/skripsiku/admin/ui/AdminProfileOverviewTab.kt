@@ -1,5 +1,6 @@
 package com.aistudio.skripsiku.admin.ui
 
+import com.aistudio.skripsiku.admin.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -158,7 +159,7 @@ fun AdminProfileOverviewTab(
                             color = Color.White
                         )
                         Text(
-                            text = if (auth.isFounder) "Founder Utama • ${auth.email}" else "Admin SkripsiKu • ${auth.email}",
+                            text = if (auth.isFounder) "Founder Utama • ${auth.email}" else "Admin ${BuildConfig.APP_DISPLAY_NAME.removeSuffix(" Admin")} • ${auth.email}",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.78f),
                             maxLines = 1,

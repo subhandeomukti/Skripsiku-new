@@ -767,7 +767,7 @@ private fun AuthenticatedSkripsiApp(
         else {
             val usedHrs = myPersistedUsageSeconds / 3600.0
             val reqHrs = rec.requiredUsageHours.coerceAtLeast(1L)
-            String.format(Locale.forLanguageTag("id-ID"), "Admin Baru: %.1f / %d jam pakai SkripsiKu untuk AI Tanpa Batas", usedHrs, reqHrs)
+            String.format(Locale.forLanguageTag("id-ID"), "Admin Baru: %.1f / %d jam pakai ${BuildConfig.APP_DISPLAY_NAME} untuk AI Tanpa Batas", usedHrs, reqHrs)
         }
     }
     val appliedCloudResetCount by sharedWordUsageManager.appliedCloudResetCountFlow
@@ -1763,7 +1763,7 @@ private fun AuthenticatedSkripsiApp(
                                 canUseAiWriter = canAccessAiWriter,
                                 onGenerateWithAi = { metaDoc, prompt, filter, count, reviewFirst ->
                                     if (!canAccessAiWriter) {
-                                        localSnackTrigger = "Fitur penulisan otomatis SkripsiKu AI khusus Dosen, Founder, & Admin."
+                                        localSnackTrigger = "Fitur penulisan otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
                                         return@IazMakalahScreen
                                     }
                                     showIazMakalahScreen = false
@@ -2303,14 +2303,14 @@ private fun AuthenticatedSkripsiApp(
                                         if (canAccessAiWriter) {
                                             viewModel.assistActiveSection(d, s, instr)
                                         } else {
-                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Dosen, Founder, & Admin."
+                                            localSnackTrigger = "Penulisan otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
                                         }
                                     },
                                     onAutoDraftAll = { d, secs ->
                                         if (canAccessAiWriter) {
                                             viewModel.autoDraftWholeDocument(d, secs)
                                         } else {
-                                            localSnackTrigger = "Penulisan otomatis dengan SkripsiKu AI khusus Dosen, Founder, & Admin."
+                                            localSnackTrigger = "Penulisan otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
                                         }
                                     },
                                     onOpenSettings = { editingSetupDoc = activeDoc },
@@ -2339,7 +2339,7 @@ private fun AuthenticatedSkripsiApp(
                                         onSelectAiMode = { mode ->
                                             if (!canAccessAiWriter && mode == SkripsiAiMode.AUTO_WRITER) {
                                                 aiMode = SkripsiAiMode.CHAT
-                                                localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Dosen, Founder, & Admin."
+                                                localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
                                             } else {
                                                 aiMode = mode
                                                 if (mode == SkripsiAiMode.CHAT) {
@@ -2363,7 +2363,7 @@ private fun AuthenticatedSkripsiApp(
                                                 },
                                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
                                                     if (!canAccessAiWriter) {
-                                                        localSnackTrigger = "Fitur tulis otomatis SkripsiKu AI khusus Dosen, Founder, & Admin."
+                                                        localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
                                                         return@ElicitAutoWriterScreen
                                                     }
                                                     viewModel.handleElicitPrompt(
@@ -2492,7 +2492,7 @@ private fun AuthenticatedSkripsiApp(
                                         onCreateNewDocFromAi = { textToInsert ->
                                             val newDoc = AcademicDocument(
                                                 docType = DocumentType.MAKALAH.name,
-                                                title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari SkripsiKu AI" },
+                                                title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari ${BuildConfig.APP_DISPLAY_NAME} AI" },
                                                 authorName = profile?.displayName.orEmpty(),
                                                 campusName = profile?.university.orEmpty(),
                                                 studyProgram = profile?.studyProgram.orEmpty(),
@@ -2636,7 +2636,7 @@ private fun AuthenticatedSkripsiApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "File .apk hanya dapat dipasang langsung di Android. Untuk pengguna iPhone (Safari), iPad, Laptop Windows/Mac, dan Komputer Desktop, gunakan Portal Web App (PWA) resmi SkripsiKu — dapat diinstal ke layar utama tanpa Play Store dan sinkron langsung dengan Ruang Kuliah.",
+                        text = "File .apk hanya dapat dipasang langsung di Android. Untuk pengguna iPhone (Safari), iPad, Laptop Windows/Mac, dan Komputer Desktop, gunakan Portal Web App (PWA) resmi ${BuildConfig.APP_DISPLAY_NAME} — dapat diinstal ke layar utama tanpa Play Store dan sinkron langsung dengan Ruang Kuliah.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
@@ -2665,7 +2665,7 @@ private fun AuthenticatedSkripsiApp(
                 androidx.compose.material3.TextButton(
                     onClick = {
                         val cb = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                        cb?.setPrimaryClip(android.content.ClipData.newPlainText("Portal SkripsiKu", portalUrl))
+                        cb?.setPrimaryClip(android.content.ClipData.newPlainText("Portal ${BuildConfig.APP_DISPLAY_NAME}", portalUrl))
                         showCrossPlatformPortalDialog = false
                         localSnackTrigger = "Tautan Portal Web (iPhone/Laptop/Android) disalin."
                     }

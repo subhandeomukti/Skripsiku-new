@@ -209,7 +209,7 @@ jobs:
 
       - name: Build SkripsiKu Admin APK
         run: |
-          gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.0.${{ github.run_number }}" --no-daemon --console=plain
+          gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.0.${{ github.run_number }}" -PAPP_DISPLAY_NAME="SkripsiKu Admin" --no-daemon --console=plain
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk

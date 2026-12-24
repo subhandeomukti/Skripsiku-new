@@ -2,6 +2,7 @@ package com.example.data.ai
 
 import android.graphics.BitmapFactory
 import android.util.Log
+import com.example.BuildConfig
 import com.example.data.model.AiChatGroundingPayload
 import com.example.data.model.AiChatMessage
 import com.example.data.model.AiChatSource
@@ -744,7 +745,7 @@ class SkripsiAiAssistantRepository(
                 statusLabel = if (useWebSearch) {
                     "Mencari informasi di Google Search..."
                 } else {
-                    "SkripsiKu AI sedang berpikir..."
+                    "${BuildConfig.APP_DISPLAY_NAME} AI sedang berpikir..."
                 }
             )
         )
@@ -813,7 +814,7 @@ class SkripsiAiAssistantRepository(
                         sb.isNotEmpty() -> "Menulis jawaban..."
                         isGroundedAttempt && grounding.webSearchQueries.isNotEmpty() -> "Membaca hasil pencarian web..."
                         isGroundedAttempt -> "Mencari informasi di Google Search..."
-                        else -> "SkripsiKu AI sedang berpikir..."
+                        else -> "${BuildConfig.APP_DISPLAY_NAME} AI sedang berpikir..."
                     }
                     emit(
                         AiStreamEvent(
