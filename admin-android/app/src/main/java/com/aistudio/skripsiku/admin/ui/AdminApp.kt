@@ -274,6 +274,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                             AdminNavTab.DEV_STAGING -> DevStagingTab(
                                 ui = uiState,
                                 isFounder = state.isFounder,
+                                onAutoRefreshDevBuild = viewModel::refreshDevStagingSilently,
                                 onFetchDevBuild = viewModel::fetchDevStagingBuild,
                                 onSaveDevConfig = viewModel::saveDevStagingConfig,
                                 onPromoteToProduction = viewModel::promoteStagingToProduction,

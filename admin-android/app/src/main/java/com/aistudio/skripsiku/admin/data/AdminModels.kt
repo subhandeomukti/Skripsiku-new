@@ -12,6 +12,13 @@ object AdminConfig {
     const val DEFAULT_DEV_MAIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk"
     const val DEFAULT_DEV_ADMIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk"
     const val DEFAULT_DEV_WORKFLOW_URL = "https://github.com/subhandeomukti/Skripsiku-new/actions/workflows/build-dev-staging.yml"
+    const val DEFAULT_DEV_BRANCH = "main"
+    const val DEFAULT_DEV_VERSION_CODE = 2L
+    const val DEFAULT_DEV_VERSION_NAME = "1.0.2-dev"
+    const val DEFAULT_DEV_SHA256 = "e8c66449f0440680e0d83fdbb5417732ecd44ae1ce969e52d37387f78300cc54"
+    const val DEFAULT_DEV_SIZE_BYTES = 80_271_257L
+    const val DEFAULT_DEV_NOTES = "Build tes developer (Staging) sebelum disebarkan lewat Update All."
+    const val DEFAULT_DEV_PUBLISHED_AT = "2026-12-24T09:04:54Z"
     const val DEFAULT_REQUIRED_USAGE_HOURS = 45L
 }
 
@@ -128,16 +135,16 @@ data class UpdateConfig(
 
 data class DevStagingConfig(
     val devVersionUrl: String = AdminConfig.DEFAULT_DEV_VERSION_URL,
-    val stagingBranch: String = "dev",
-    val latestVersionCode: Long = 0L,
-    val latestVersionName: String = "",
+    val stagingBranch: String = AdminConfig.DEFAULT_DEV_BRANCH,
+    val latestVersionCode: Long = AdminConfig.DEFAULT_DEV_VERSION_CODE,
+    val latestVersionName: String = AdminConfig.DEFAULT_DEV_VERSION_NAME,
     val mainApkUrl: String = AdminConfig.DEFAULT_DEV_MAIN_APK_URL,
     val adminApkUrl: String = AdminConfig.DEFAULT_DEV_ADMIN_APK_URL,
     val releaseUrl: String = AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL,
-    val sha256: String = "",
-    val sizeBytes: Long = 0L,
-    val releaseNotes: String = "",
-    val publishedAt: String = "",
+    val sha256: String = AdminConfig.DEFAULT_DEV_SHA256,
+    val sizeBytes: Long = AdminConfig.DEFAULT_DEV_SIZE_BYTES,
+    val releaseNotes: String = AdminConfig.DEFAULT_DEV_NOTES,
+    val publishedAt: String = AdminConfig.DEFAULT_DEV_PUBLISHED_AT,
     val testMaintenance: Boolean = false,
     val testMaintenanceMessage: String = "Pratinjau pemeliharaan khusus Founder sebelum rilis publik.",
     val updatedByEmail: String = "",

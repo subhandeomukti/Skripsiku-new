@@ -569,23 +569,30 @@ class AdminRepository(private val db: FirebaseFirestore) {
                 return@addSnapshotListener
             }
             if (snap != null && snap.exists()) {
+                val docCode = snap.getLong("latestVersionCode") ?: 0L
+                val useDocVersion = docCode > 0L
                 trySend(
                     DevStagingConfig(
                         devVersionUrl = snap.getString("devVersionUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_URL }
                             ?: AdminConfig.DEFAULT_DEV_VERSION_URL,
-                        stagingBranch = snap.getString("stagingBranch")?.ifBlank { "dev" } ?: "dev",
-                        latestVersionCode = snap.getLong("latestVersionCode") ?: 0L,
-                        latestVersionName = snap.getString("latestVersionName").orEmpty(),
+                        stagingBranch = snap.getString("stagingBranch")?.ifBlank { AdminConfig.DEFAULT_DEV_BRANCH }
+                            ?: AdminConfig.DEFAULT_DEV_BRANCH,
+                        latestVersionCode = if (useDocVersion) docCode else AdminConfig.DEFAULT_DEV_VERSION_CODE,
+                        latestVersionName = snap.getString("latestVersionName")?.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME }
+                            ?: AdminConfig.DEFAULT_DEV_VERSION_NAME,
                         mainApkUrl = snap.getString("mainApkUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }
                             ?: AdminConfig.DEFAULT_DEV_MAIN_APK_URL,
                         adminApkUrl = snap.getString("adminApkUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }
                             ?: AdminConfig.DEFAULT_DEV_ADMIN_APK_URL,
                         releaseUrl = snap.getString("releaseUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }
                             ?: AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL,
-                        sha256 = snap.getString("sha256").orEmpty(),
-                        sizeBytes = snap.getLong("sizeBytes") ?: 0L,
-                        releaseNotes = snap.getString("releaseNotes").orEmpty(),
-                        publishedAt = snap.getString("publishedAt").orEmpty(),
+                        sha256 = snap.getString("sha256")?.ifBlank { AdminConfig.DEFAULT_DEV_SHA256 }
+                            ?: AdminConfig.DEFAULT_DEV_SHA256,
+                        sizeBytes = snap.getLong("sizeBytes")?.takeIf { it > 0L } ?: AdminConfig.DEFAULT_DEV_SIZE_BYTES,
+                        releaseNotes = snap.getString("releaseNotes")?.ifBlank { AdminConfig.DEFAULT_DEV_NOTES }
+                            ?: AdminConfig.DEFAULT_DEV_NOTES,
+                        publishedAt = snap.getString("publishedAt")?.ifBlank { AdminConfig.DEFAULT_DEV_PUBLISHED_AT }
+                            ?: AdminConfig.DEFAULT_DEV_PUBLISHED_AT,
                         testMaintenance = snap.getBoolean("testMaintenance") ?: false,
                         testMaintenanceMessage = snap.getString("testMaintenanceMessage").orEmpty(),
                         updatedByEmail = snap.getString("updatedByEmail").orEmpty(),

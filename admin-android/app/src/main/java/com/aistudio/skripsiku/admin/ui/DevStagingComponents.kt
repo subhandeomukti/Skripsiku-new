@@ -12,12 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LaptopWindows
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,67 +66,42 @@ internal fun ComparisonBadgeCard(
 }
 
 @Composable
-internal fun MissingStagingBuildNotice(
-    onOpenWorkflow: () -> Unit,
-    onCopyWorkflowWindows: () -> Unit
+internal fun PermanentStagingStatusBanner(
+    versionName: String,
+    versionCode: Long,
+    branch: String,
+    sizeMbText: String,
+    publishedAt: String
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = WarningAmber.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
+        color = SuccessGreen.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.40f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Rounded.Info, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Verified, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
                 Text(
-                    "Build dev-staging belum tersedia di GitHub",
+                    "Tautan Permanen Aktif & Otomatis Sinkron",
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary,
                     fontSize = 13.sp
                 )
             }
             Text(
-                "Jalankan workflow \"Build Developer Staging APK\" di GitHub Actions terlebih dahulu, lalu tekan \"Cek Build Tes Terbaru\" atau masukkan URL APK kustom di bawah.",
+                "Build #$versionCode ($versionName) • Branch $branch" +
+                    (if (sizeMbText.isNotBlank()) " • $sizeMbText" else "") +
+                    (if (publishedAt.isNotBlank()) "\nDiperbarui: ${publishedAt.take(19).replace('T', ' ')}" else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = InkSecondary
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onOpenWorkflow,
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .height(48.dp)
-                        .testTag("open_dev_workflow_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Jalankan Build Tes", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = onCopyWorkflowWindows,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("copy_dev_workflow_windows_button")
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Salin Link", fontSize = 12.sp, color = RoyalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
         }
     }
 }

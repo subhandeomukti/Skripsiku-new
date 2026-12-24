@@ -133,6 +133,7 @@ class AdminViewModel : ViewModel() {
             streamJobs += viewModelScope.launch {
                 repo.observeDevStagingConfig().collect { cfg -> _uiState.update { it.copy(devStaging = cfg) } }
             }
+            refreshDevStagingSilently()
         }
     }
 
@@ -273,6 +274,26 @@ class AdminViewModel : ViewModel() {
                         "Gagal menyebarkan update: ${saved.exceptionOrNull()?.localizedMessage ?: "Error"}"
                     }
                 )
+            }
+        }
+    }
+
+    fun refreshDevStagingSilently() {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) return
+        viewModelScope.launch {
+            val currentCfg = _uiState.value.devStaging
+            val fetched = repo.fetchLatestDevStagingRelease(currentCfg.devVersionUrl, currentCfg)
+            if (fetched.isSuccess) {
+                val latest = fetched.getOrThrow()
+                val changed = !currentCfg.exists ||
+                    latest.latestVersionCode != currentCfg.latestVersionCode ||
+                    latest.sha256 != currentCfg.sha256 ||
+                    latest.publishedAt != currentCfg.publishedAt
+                _uiState.update { it.copy(devStaging = latest.copy(exists = true)) }
+                if (changed) {
+                    repo.saveDevStagingConfig(latest, actor.uid, actor.email)
+                }
             }
         }
     }

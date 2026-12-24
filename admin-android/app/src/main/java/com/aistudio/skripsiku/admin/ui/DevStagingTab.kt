@@ -5,8 +5,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.Refresh
@@ -38,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,11 +70,13 @@ import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
 import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
+import java.util.Locale
 
 @Composable
 fun DevStagingTab(
     ui: AdminDashboardUiState,
     isFounder: Boolean,
+    onAutoRefreshDevBuild: () -> Unit,
     onFetchDevBuild: () -> Unit,
     onSaveDevConfig: (DevStagingConfig) -> Unit,
     onPromoteToProduction: (DevStagingConfig) -> Unit,
@@ -116,18 +123,23 @@ fun DevStagingTab(
     var testMaint by remember { mutableStateOf(dev.testMaintenance) }
     var testMaintMsg by remember { mutableStateOf(dev.testMaintenanceMessage) }
 
+    var showAdvancedFields by remember { mutableStateOf(false) }
     var showUpdatePreview by remember { mutableStateOf(false) }
     var showMaintPreview by remember { mutableStateOf(false) }
     var showPromoteConfirm by remember { mutableStateOf(false) }
 
+    LaunchedEffect(isFounder) {
+        onAutoRefreshDevBuild()
+    }
+
     LaunchedEffect(dev) {
         devVersionUrl = dev.devVersionUrl.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_URL }
-        stagingBranch = dev.stagingBranch.ifBlank { "dev" }
-        verCode = dev.latestVersionCode.toString()
-        verName = dev.latestVersionName
+        stagingBranch = dev.stagingBranch.ifBlank { AdminConfig.DEFAULT_DEV_BRANCH }
+        verCode = (if (dev.latestVersionCode > 0L) dev.latestVersionCode else AdminConfig.DEFAULT_DEV_VERSION_CODE).toString()
+        verName = dev.latestVersionName.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME }
         mainApkUrl = dev.mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }
         adminApkUrl = dev.adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }
-        releaseNotes = dev.releaseNotes
+        releaseNotes = dev.releaseNotes.ifBlank { AdminConfig.DEFAULT_DEV_NOTES }
         testMaint = dev.testMaintenance
         testMaintMsg = dev.testMaintenanceMessage.ifBlank {
             "Pratinjau pemeliharaan khusus Founder sebelum rilis publik."
@@ -136,13 +148,13 @@ fun DevStagingTab(
 
     fun buildDraftConfig(): DevStagingConfig = dev.copy(
         devVersionUrl = devVersionUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_VERSION_URL },
-        stagingBranch = stagingBranch.trim().ifBlank { "dev" },
-        latestVersionCode = verCode.toLongOrNull() ?: 0L,
-        latestVersionName = verName.trim(),
+        stagingBranch = stagingBranch.trim().ifBlank { AdminConfig.DEFAULT_DEV_BRANCH },
+        latestVersionCode = verCode.toLongOrNull() ?: AdminConfig.DEFAULT_DEV_VERSION_CODE,
+        latestVersionName = verName.trim().ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME },
         mainApkUrl = mainApkUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
         adminApkUrl = adminApkUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
         releaseUrl = dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL },
-        releaseNotes = releaseNotes.trim(),
+        releaseNotes = releaseNotes.trim().ifBlank { AdminConfig.DEFAULT_DEV_NOTES },
         testMaintenance = testMaint,
         testMaintenanceMessage = testMaintMsg.trim()
     )
@@ -160,16 +172,6 @@ fun DevStagingTab(
         }
     }
 
-    fun openStagingDownload(url: String, defaultUrl: String, label: String) {
-        val clean = url.trim().ifBlank { defaultUrl }
-        val isUnbuiltDefault = dev.latestVersionCode <= 0L && clean == defaultUrl
-        if (isUnbuiltDefault) {
-            onStatusMessage("Build dev-staging belum dibuat. Tekan \"Jalankan Build Tes\" di atas lalu \"Cek Build Tes Terbaru\", atau isi URL APK kustom.")
-            return
-        }
-        openUrl(clean, label)
-    }
-
     fun copyUrl(url: String, label: String) {
         val clean = url.trim()
         if (clean.isBlank()) {
@@ -181,7 +183,13 @@ fun DevStagingTab(
         onStatusMessage("$label disalin ke clipboard (siap dibuka di Windows / Emulator).")
     }
 
-    val isStagingMissing = dev.latestVersionCode <= 0L
+    val activeVersionCode = if (dev.latestVersionCode > 0L) dev.latestVersionCode else AdminConfig.DEFAULT_DEV_VERSION_CODE
+    val activeVersionName = dev.latestVersionName.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME }
+    val sizeMbText = if (dev.sizeBytes > 0L) {
+        String.format(Locale.US, "%.1f MB", dev.sizeBytes / (1024.0 * 1024.0))
+    } else {
+        ""
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -210,7 +218,7 @@ fun DevStagingTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(Icons.Rounded.Science, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Text("KHUSUS FOUNDER • SERVER TES", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("KHUSUS FOUNDER • LINK PERMANEN", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -221,7 +229,7 @@ fun DevStagingTab(
                         color = Color.White
                     )
                     Text(
-                        "Terisolasi penuh dari pengguna & admin lain. Cek build dari tag dev-staging, uji di Android atau Windows, baru promosikan ke Update All.",
+                        "Semua tautan dev-staging sudah tersimpan permanen dan otomatis sinkron setiap kali menu ini dibuka.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.82f)
                     )
@@ -232,8 +240,8 @@ fun DevStagingTab(
                     ) {
                         ComparisonBadgeCard(
                             title = "Server Tes",
-                            version = if (dev.latestVersionCode > 0L) "v${dev.latestVersionName.ifBlank { "1.0.${dev.latestVersionCode}-dev" }}" else "Belum dicek",
-                            buildLabel = "Build ${dev.latestVersionCode}",
+                            version = "v$activeVersionName",
+                            buildLabel = "Build $activeVersionCode",
                             modifier = Modifier.weight(1f)
                         )
                         ComparisonBadgeCard(
@@ -244,24 +252,42 @@ fun DevStagingTab(
                         )
                     }
 
-                    Button(
-                        onClick = onFetchDevBuild,
-                        enabled = !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = RoyalNavy),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("fetch_dev_staging_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (ui.isBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = RoyalNavy)
-                            Spacer(Modifier.width(8.dp))
-                        } else {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = onFetchDevBuild,
+                            enabled = !ui.isBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = RoyalNavy),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(48.dp)
+                                .testTag("fetch_dev_staging_button")
+                        ) {
+                            if (ui.isBusy) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = RoyalNavy)
+                                Spacer(Modifier.width(6.dp))
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text("Segarkan Build", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                         }
-                        Text("Cek Build Tes Terbaru", fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = { openUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "GitHub Actions Build Tes") },
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("open_dev_workflow_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Build Baru", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -274,18 +300,13 @@ fun DevStagingTab(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("Uji di Android & Windows", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    Text(
-                        "Pasang langsung APK tes di HP Android Anda atau salin tautan unduhan langsung untuk dibuka di Emulator / Browser Windows.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
+                    PermanentStagingStatusBanner(
+                        versionName = activeVersionName,
+                        versionCode = activeVersionCode,
+                        branch = stagingBranch.ifBlank { AdminConfig.DEFAULT_DEV_BRANCH },
+                        sizeMbText = sizeMbText,
+                        publishedAt = dev.publishedAt.ifBlank { AdminConfig.DEFAULT_DEV_PUBLISHED_AT }
                     )
-
-                    if (isStagingMissing) {
-                        MissingStagingBuildNotice(
-                            onOpenWorkflow = { openUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "GitHub Actions Build Tes") },
-                            onCopyWorkflowWindows = { copyUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "Link GitHub Actions Build Tes (Windows)") }
-                        )
-                    }
 
                     StagingDownloadCard(
                         title = "SkripsiKu Utama Tes",
@@ -293,9 +314,7 @@ fun DevStagingTab(
                         url = mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
                         installTag = "install_dev_main_apk_button",
                         copyTag = "copy_dev_main_apk_windows_button",
-                        onInstallAndroid = {
-                            openStagingDownload(mainApkUrl, AdminConfig.DEFAULT_DEV_MAIN_APK_URL, "SkripsiKu Utama Tes")
-                        },
+                        onInstallAndroid = { openUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "SkripsiKu Utama Tes") },
                         onCopyWindows = { copyUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Link SkripsiKu Utama Tes (Windows)") }
                     )
 
@@ -305,21 +324,12 @@ fun DevStagingTab(
                         url = adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
                         installTag = "install_dev_admin_apk_button",
                         copyTag = "copy_dev_admin_apk_windows_button",
-                        onInstallAndroid = {
-                            openStagingDownload(adminApkUrl, AdminConfig.DEFAULT_DEV_ADMIN_APK_URL, "SkripsiKu Admin Tes")
-                        },
+                        onInstallAndroid = { openUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "SkripsiKu Admin Tes") },
                         onCopyWindows = { copyUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Link SkripsiKu Admin Tes (Windows)") }
                     )
 
                     OutlinedButton(
-                        onClick = {
-                            val targetReleaseUrl = dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }
-                            if (isStagingMissing && targetReleaseUrl == AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL) {
-                                openUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "GitHub Actions Build Tes")
-                            } else {
-                                openUrl(targetReleaseUrl, "Rilis dev-staging")
-                            }
-                        },
+                        onClick = { openUrl(dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }, "Rilis dev-staging") },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -328,13 +338,7 @@ fun DevStagingTab(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (isStagingMissing) "Buka GitHub Actions (Buat Build dev-staging)" else "Buka Halaman Rilis dev-staging",
-                            color = RoyalNavy,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text("Buka Halaman Rilis dev-staging", color = RoyalNavy, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -346,13 +350,7 @@ fun DevStagingTab(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Pratinjau UI & Pengaturan Tes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
-                    Text(
-                        "Uji tampilan dialog update dan banner pemeliharaan di layar Anda sendiri sebelum mengirim ke pengguna.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
-                    )
-
+                    Text("Pratinjau UI & Simulasi Maintenance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -383,60 +381,6 @@ fun DevStagingTab(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = devVersionUrl,
-                        onValueChange = { devVersionUrl = it },
-                        label = { Text("URL Manifest Server Tes (dev-version.json)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = stagingBranch,
-                            onValueChange = { stagingBranch = it },
-                            label = { Text("Branch Tes") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = verCode,
-                            onValueChange = { verCode = it.filter(Char::isDigit) },
-                            label = { Text("Build Code") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    OutlinedTextField(
-                        value = verName,
-                        onValueChange = { verName = it },
-                        label = { Text("Version Name Tes") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = mainApkUrl,
-                        onValueChange = { mainApkUrl = it },
-                        label = { Text("URL APK Utama Tes") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = adminApkUrl,
-                        onValueChange = { adminApkUrl = it },
-                        label = { Text("URL APK Admin Tes") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = releaseNotes,
-                        onValueChange = { releaseNotes = it },
-                        label = { Text("Catatan Rilis Tes") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -452,24 +396,116 @@ fun DevStagingTab(
                             modifier = Modifier.testTag("dev_test_maintenance_switch")
                         )
                     }
-                    OutlinedTextField(
-                        value = testMaintMsg,
-                        onValueChange = { testMaintMsg = it },
-                        label = { Text("Pesan Pratinjau Maintenance") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
 
-                    Button(
-                        onClick = { onSaveDevConfig(buildDraftConfig()) },
-                        enabled = !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
-                        shape = RoundedCornerShape(14.dp),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("save_dev_staging_button")
+                            .clickable { showAdvancedFields = !showAdvancedFields },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Simpan ke Server Tes", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Pengaturan URL & Data Lanjutan (Opsional)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RoyalNavy
+                        )
+                        Icon(
+                            if (showAdvancedFields) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = "Buka pengaturan lanjutan",
+                            tint = RoyalNavy
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showAdvancedFields) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = devVersionUrl,
+                                onValueChange = { devVersionUrl = it },
+                                label = { Text("URL Manifest Server Tes (dev-version.json)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = stagingBranch,
+                                    onValueChange = { stagingBranch = it },
+                                    label = { Text("Branch Tes") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = verCode,
+                                    onValueChange = { verCode = it.filter(Char::isDigit) },
+                                    label = { Text("Build Code") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            OutlinedTextField(
+                                value = verName,
+                                onValueChange = { verName = it },
+                                label = { Text("Version Name Tes") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = mainApkUrl,
+                                onValueChange = { mainApkUrl = it },
+                                label = { Text("URL APK Utama Tes") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = adminApkUrl,
+                                onValueChange = { adminApkUrl = it },
+                                label = { Text("URL APK Admin Tes") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = releaseNotes,
+                                onValueChange = { releaseNotes = it },
+                                label = { Text("Catatan Rilis Tes") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = testMaintMsg,
+                                onValueChange = { testMaintMsg = it },
+                                label = { Text("Pesan Pratinjau Maintenance") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        devVersionUrl = AdminConfig.DEFAULT_DEV_VERSION_URL
+                                        stagingBranch = AdminConfig.DEFAULT_DEV_BRANCH
+                                        mainApkUrl = AdminConfig.DEFAULT_DEV_MAIN_APK_URL
+                                        adminApkUrl = AdminConfig.DEFAULT_DEV_ADMIN_APK_URL
+                                        onStatusMessage("Dikembalikan ke tautan permanen GitHub dev-staging.")
+                                    },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Reset Permanen", color = RoyalNavy)
+                                }
+                                Button(
+                                    onClick = { onSaveDevConfig(buildDraftConfig()) },
+                                    enabled = !ui.isBusy,
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("save_dev_staging_button")
+                                ) {
+                                    Text("Simpan", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -486,7 +522,7 @@ fun DevStagingTab(
                 ) {
                     Text("Promosikan ke Publik", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Text(
-                        "Jika pengujian di Android & Windows sudah aman, salin versi & APK Utama Server Tes ke konfigurasi Update All untuk semua pengguna.",
+                        "Jika pengujian di Android & Windows sudah aman, kirim build Server Tes ini ke Update All untuk semua pengguna.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )
@@ -518,7 +554,7 @@ fun DevStagingTab(
         testMaint = testMaint,
         testMaintMsg = testMaintMsg,
         onDismissUpdatePreview = { showUpdatePreview = false },
-        onDownloadPreviewApk = { url -> openStagingDownload(url, AdminConfig.DEFAULT_DEV_MAIN_APK_URL, "SkripsiKu Utama Tes") },
+        onDownloadPreviewApk = { url -> openUrl(url.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "SkripsiKu Utama Tes") },
         onDismissMaintPreview = { showMaintPreview = false },
         onDismissPromoteConfirm = { showPromoteConfirm = false },
         onConfirmPromote = {
