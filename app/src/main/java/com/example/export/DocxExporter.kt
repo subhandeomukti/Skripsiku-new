@@ -9,6 +9,7 @@ import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.LogoPosition
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
@@ -39,7 +40,16 @@ object DocxExporter {
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
         val outFile = File(dir, "$safeName.docx")
         val logoFile = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
-        val logoBytes = logoFile?.readBytes()
+        val logoBytes = logoFile?.readBytes() ?: if (AcademicTemplateCatalogHelper.isIazBranded(doc)) {
+            runCatching { IazMakalahLogoProvider.loadPngBytes(context) }.getOrNull()
+        } else null
+        val logoAspectRatio = logoBytes?.let { bytes ->
+            runCatching {
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                if (opts.outWidth > 0 && opts.outHeight > 0) opts.outWidth.toDouble() / opts.outHeight.toDouble() else null
+            }.getOrNull()
+        } ?: 0.85
 
         if (com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)) {
             LaporanPenelitianDocxBuilder.build(context, outFile, doc, sections, references)
@@ -64,7 +74,14 @@ object DocxExporter {
                 injectIntoTemplate(tplFile, outFile, doc, sections, references)
             } else {
                 val figImages = mutableListOf<DocxEmbeddedImage>()
-                val bodyXml = buildBodyParagraphsXml(doc, sections, references, hasLogo = logoBytes != null, figImages = figImages)
+                val bodyXml = buildBodyParagraphsXml(
+                    doc = doc,
+                    sections = sections,
+                    references = references,
+                    hasLogo = logoBytes != null,
+                    logoAspectRatio = logoAspectRatio,
+                    figImages = figImages
+                )
                 createFreshDocx(outFile, doc, bodyXml, logoBytes, figImages)
             }
         }
@@ -456,22 +473,25 @@ object DocxExporter {
         sections: List<DocumentSection>,
         references: List<ReferenceItem>,
         hasLogo: Boolean,
+        logoAspectRatio: Double,
         figImages: MutableList<DocxEmbeddedImage>
     ): String {
         val sb = StringBuilder()
         val font = escapeXml(doc.fontName.ifBlank { "Times New Roman" })
         val halfPt: Int = (doc.fontSizePt.toInt() * 2).coerceIn(20, 28)
         val lineVal = (doc.lineSpacing * 240).roundToInt().coerceIn(240, 600)
-        val logoXml = if (hasLogo) buildLogoParagraphXml(doc) else ""
+        val logoXml = if (hasLogo) buildLogoParagraphXml(doc, logoAspectRatio) else ""
+        val isCatalogDoc = AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate)
+        val effectiveLogoPos = if (isCatalogDoc && doc.logoLocalPath.isBlank()) LogoPosition.BELOW_TITLE else doc.parsedLogoPosition
 
         if (doc.parsedDocType != DocumentType.JURNAL) {
-            if (doc.parsedLogoPosition == LogoPosition.ABOVE_TITLE && hasLogo) sb.appendLine(logoXml)
+            if (effectiveLogoPos == LogoPosition.ABOVE_TITLE && hasLogo) sb.appendLine(logoXml)
             val heading = AcademicTemplateCatalogHelper.customCoverHeading(doc)
                 ?: if (doc.parsedDocType == DocumentType.MAKALAH) "MAKALAH" else "SKRIPSI"
             sb.appendLine(centeredPara(heading, true, halfPt + 4, font, 160))
             sb.appendLine(centeredPara(doc.title.uppercase(), true, halfPt + 4, font, 140))
             if (doc.subtitle.isNotBlank()) sb.appendLine(centeredPara(doc.subtitle, false, halfPt, font, 180))
-            if (doc.parsedLogoPosition == LogoPosition.BELOW_TITLE && hasLogo) sb.appendLine(logoXml)
+            if (effectiveLogoPos == LogoPosition.BELOW_TITLE && hasLogo) sb.appendLine(logoXml)
             if (doc.courseName.isNotBlank()) sb.appendLine(centeredPara("Mata Kuliah: ${doc.courseName}", false, halfPt, font, 120))
             if (doc.lecturerName.isNotBlank()) sb.appendLine(centeredPara("Dosen Pengampu: ${doc.lecturerName}", false, halfPt, font, 240))
             if (doc.authorName.isNotBlank()) {
@@ -479,7 +499,7 @@ object DocxExporter {
                 sb.appendLine(centeredPara(doc.authorName, true, halfPt, font, 40))
                 if (doc.nim.isNotBlank()) sb.appendLine(centeredPara("NIM: ${doc.nim}", false, halfPt, font, 220))
             }
-            if (doc.parsedLogoPosition == LogoPosition.BELOW_AUTHOR && hasLogo) sb.appendLine(logoXml)
+            if (effectiveLogoPos == LogoPosition.BELOW_AUTHOR && hasLogo) sb.appendLine(logoXml)
             listOf(doc.studyProgram, doc.faculty, doc.campusName, doc.year).filter { it.isNotBlank() }.forEach {
                 sb.appendLine(centeredPara(it.uppercase(), true, halfPt, font, 60))
             }
@@ -540,13 +560,15 @@ object DocxExporter {
 
             // 2. Daftar Isi tepat setelah Kata Pengantar dan sebelum BAB I
             sb.appendLine(centeredPara("DAFTAR ISI", true, halfPt + 2, font, 180))
-            MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar).forEach { (label, isMajor) ->
-                if (isMajor) {
-                    sb.appendLine(leftBoldHeadingPara(label, halfPt, font))
-                } else {
-                    sb.appendLine(tocLinePara("    $label", halfPt, font))
+            MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar)
+                .filterNot { it.first.equals("DAFTAR ISI", ignoreCase = true) }
+                .forEach { (label, isMajor) ->
+                    if (isMajor) {
+                        sb.appendLine(leftBoldHeadingPara(label, halfPt, font))
+                    } else {
+                        sb.appendLine(tocLinePara("    $label", halfPt, font))
+                    }
                 }
-            }
             sb.appendLine(pageBreakPara())
 
             val stdFigures = com.example.data.model.FigureHelper.extractFigures(sections)
@@ -673,15 +695,21 @@ object DocxExporter {
         return sb.toString()
     }
 
-    private fun buildLogoParagraphXml(doc: AcademicDocument): String {
-        val emu = (doc.logoSizeCm.coerceIn(1.5, 5.5) * 360000).roundToInt()
+    private fun buildLogoParagraphXml(doc: AcademicDocument, logoAspectRatio: Double): String {
+        val sizeCm = doc.logoSizeCm.coerceIn(1.5, 5.5).let {
+            if (AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate) && it < 3.0) 3.6 else it
+        }
+        val baseEmu = (sizeCm * 360000).roundToInt()
+        val aspect = logoAspectRatio.coerceIn(0.4, 2.5)
+        val cx = if (aspect >= 1.0) baseEmu else (baseEmu * aspect).roundToInt()
+        val cy = if (aspect >= 1.0) (baseEmu / aspect).roundToInt() else baseEmu
         return """
-            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="120" w:after="160"/></w:pPr>
-            <w:r><w:drawing><wp:inline><wp:extent cx="$emu" cy="$emu"/><wp:docPr id="1" name="LogoKampus"/>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="180" w:after="200"/></w:pPr>
+            <w:r><w:drawing><wp:inline><wp:extent cx="$cx" cy="$cy"/><wp:docPr id="1" name="LogoKampus"/>
             <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
             <pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>
             <pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-            <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$emu" cy="$emu"/></a:xfrm>
+            <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>
             <a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>
             </a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
         """.trimIndent()

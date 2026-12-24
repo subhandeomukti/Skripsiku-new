@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.AcademicDocument
+import com.example.data.model.AcademicTemplateCatalogHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
@@ -39,7 +40,7 @@ object HtmlShareExporter {
             doc.parsedDocType == DocumentType.JURNAL &&
                 !doc.customTemplateAttached &&
                 !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true) -> buildBaitulHikmahHtml(doc, sections, references)
-            else -> buildStandardHtml(doc, sections, references)
+            else -> buildStandardHtml(context, doc, sections, references)
         }
         outFile.writeText(html, Charsets.UTF_8)
         return outFile
@@ -549,19 +550,36 @@ object HtmlShareExporter {
     }
 
     private fun buildStandardHtml(
+        context: Context,
         doc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>
     ): String = buildString {
         val isMakalah = doc.parsedDocType == DocumentType.MAKALAH
+        val logoB64 = runCatching {
+            val customBytes = doc.logoLocalPath.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it).readBytes() }
+            val bytes = customBytes ?: if (AcademicTemplateCatalogHelper.isIazBranded(doc)) {
+                IazMakalahLogoProvider.loadPngBytes(context)
+            } else null
+            if (bytes != null && bytes.isNotEmpty()) Base64.encodeToString(bytes, Base64.NO_WRAP) else ""
+        }.getOrDefault("")
+        val coverHeading = AcademicTemplateCatalogHelper.customCoverHeading(doc) ?: doc.parsedDocType.label.uppercase()
         appendLine("""<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/>""")
         appendLine("""<meta name="viewport" content="width=device-width,initial-scale=1"/>""")
         appendLine("""<title>${esc(doc.title)}</title>""")
-        appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}.subhead{display:flex;font-weight:bold;margin:16px 0 6px}.subhead-num{min-width:0.8cm;flex-shrink:0}.subhead-title{flex:1}p{text-align:justify;text-indent:1.27cm}p.subbody{text-indent:1.27cm;margin:0 0 8px 0.8cm;text-align:justify}p.sublist{text-indent:-0.6cm;margin:0 0 6px 1.4cm;text-align:justify}p.bib-apa7{text-indent:-1.27cm;margin:0 0 0 1.27cm;line-height:2.0;text-align:left}table.acad{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}table.acad th,table.acad td{border:1px solid #334155;padding:6px 8px;text-align:left;vertical-align:top;color:#000}table.acad th{background:#F1F5F9;font-weight:bold}$FIGURE_CSS</style></head><body>""")
-        appendLine("""<h1>${esc(doc.title)}</h1>""")
-        if (doc.authorName.isNotBlank()) {
-            appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) " (${esc(doc.nim)})" else ""}</p>""")
+        appendLine("""<style>body{font-family:"Times New Roman",serif;max-width:780px;margin:32px auto;padding:0 24px;line-height:${doc.lineSpacing};color:#000000}.cover{text-align:center;padding:42px 12px 60px;border-bottom:1px solid #cbd5e1;margin-bottom:32px;page-break-after:always}.cover img{width:135px;height:auto;margin:24px auto;display:block}h1,h2{text-align:center}h3{margin-top:20px;font-weight:bold}.subhead{display:flex;font-weight:bold;margin:16px 0 6px}.subhead-num{min-width:0.8cm;flex-shrink:0}.subhead-title{flex:1}p{text-align:justify;text-indent:1.27cm}p.subbody{text-indent:1.27cm;margin:0 0 8px 0.8cm;text-align:justify}p.sublist{text-indent:-0.6cm;margin:0 0 6px 1.4cm;text-align:justify}p.bib-apa7{text-indent:-1.27cm;margin:0 0 0 1.27cm;line-height:2.0;text-align:left}table.acad{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}table.acad th,table.acad td{border:1px solid #334155;padding:6px 8px;text-align:left;vertical-align:top;color:#000}table.acad th{background:#F1F5F9;font-weight:bold}$FIGURE_CSS</style></head><body>""")
+        appendLine("""<div class="cover"><p style="text-align:center;text-indent:0;font-weight:bold;font-size:13pt">${esc(coverHeading)}</p><h1>${esc(doc.title)}</h1>""")
+        if (logoB64.isNotEmpty()) {
+            appendLine("""<img src="data:image/png;base64,$logoB64" alt="Logo Institusi"/>""")
         }
+        if (doc.authorName.isNotBlank()) {
+            appendLine("""<p style="text-align:center;text-indent:0"><strong>${esc(doc.authorName)}</strong>${if (doc.nim.isNotBlank()) "<br/>NIM: ${esc(doc.nim)}" else ""}</p>""")
+        }
+        val instLines = listOf(doc.studyProgram, doc.faculty, doc.campusName, doc.year).filter { it.isNotBlank() }
+        if (instLines.isNotEmpty()) {
+            appendLine("""<p style="text-align:center;text-indent:0;font-weight:bold;margin-top:20px">${instLines.joinToString("<br/>") { esc(it.uppercase()) }}</p>""")
+        }
+        appendLine("</div>")
         val frontSections = sections.filter {
             it.chapterGroup.equals("AWAL", ignoreCase = true) &&
                 !(it.sectionTitle.contains("Kata Pengantar", ignoreCase = true) && !doc.includeKataPengantar)
@@ -603,10 +621,12 @@ object HtmlShareExporter {
             BaitulHikmahJournalHelper.filterCitedAndSortAlphabetically(sections, references)
         } else references
         appendLine("""<h2>DAFTAR ISI</h2>""")
-        MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar).forEach { (label, isMajor) ->
-            val style = if (isMajor) "font-weight:bold;text-indent:0;margin:6px 0 2px" else "text-indent:0;margin:2px 0 2px 24px"
-            appendLine("""<p style="$style">${esc(label)}</p>""")
-        }
+        MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar)
+            .filterNot { it.first.equals("DAFTAR ISI", ignoreCase = true) }
+            .forEach { (label, isMajor) ->
+                val style = if (isMajor) "font-weight:bold;text-indent:0;margin:6px 0 2px" else "text-indent:0;margin:2px 0 2px 24px"
+                appendLine("""<p style="$style">${esc(label)}</p>""")
+            }
         val stdFigures = FigureHelper.extractFigures(sections)
         if (stdFigures.isNotEmpty()) {
             appendLine(renderFigureListHtml(stdFigures, headingTag = "h2"))

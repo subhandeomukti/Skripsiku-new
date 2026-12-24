@@ -17,6 +17,7 @@ import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.FigureHelper
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.MakalahStructureHelper
 import com.example.data.model.ReferenceItem
 import com.example.data.network.BibSpan
@@ -107,17 +108,48 @@ object PdfExporter {
             y = marginT
         }
 
+        fun drawCenteredWrapped(
+            text: String,
+            paint: Paint,
+            stepH: Float = 22f,
+            extraAfter: Float = 0f
+        ) {
+            val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (words.isEmpty()) return
+            val centeredPaint = Paint(paint).apply { textAlign = Paint.Align.CENTER }
+            var line = ""
+            for (w in words) {
+                val cand = if (line.isEmpty()) w else "$line $w"
+                if (centeredPaint.measureText(cand) > maxW && line.isNotEmpty()) {
+                    if (y + stepH > PAGE_H - marginB) newPage()
+                    canvas.drawText(line, PAGE_W / 2f, y, centeredPaint)
+                    y += stepH
+                    line = w
+                } else {
+                    line = cand
+                }
+            }
+            if (line.isNotEmpty()) {
+                if (y + stepH > PAGE_H - marginB) newPage()
+                canvas.drawText(line, PAGE_W / 2f, y, centeredPaint)
+                y += stepH
+            }
+            y += extraAfter
+        }
+
         fun drawWrapped(
             text: String,
             paint: Paint,
             indent: Float = 0f,
             hangingIndent: Float = 0f,
             extraAfter: Float = 8f,
-            lineSpacingMult: Float = doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f)
+            lineSpacingMult: Float = doc.lineSpacing.toFloat().coerceIn(1.1f, 2.0f),
+            justify: Boolean = false
         ) {
             val lineH = paint.textSize * lineSpacingMult
             val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }
             if (words.isEmpty()) return
+            val lines = mutableListOf<String>()
             var line = ""
             var first = true
             for (w in words) {
@@ -125,19 +157,34 @@ object PdfExporter {
                 val avail = (maxW - leftOff).coerceAtLeast(80f)
                 val cand = if (line.isEmpty()) w else "$line $w"
                 if (paint.measureText(cand) > avail && line.isNotEmpty()) {
-                    if (y + lineH > PAGE_H - marginB) newPage()
-                    canvas.drawText(line, marginL + leftOff, y, paint)
-                    y += lineH
+                    lines += line
                     line = w
                     first = false
                 } else {
                     line = cand
                 }
             }
-            if (line.isNotEmpty()) {
-                val leftOff = if (first) indent else hangingIndent
+            if (line.isNotEmpty()) lines += line
+
+            val spaceW = paint.measureText(" ").coerceAtLeast(1f)
+            lines.forEachIndexed { idx, ln ->
                 if (y + lineH > PAGE_H - marginB) newPage()
-                canvas.drawText(line, marginL + leftOff, y, paint)
+                val leftOff = if (idx == 0) indent else hangingIndent
+                val startX = marginL + leftOff
+                val isLast = idx == lines.lastIndex
+                val tokens = ln.split(" ").filter { it.isNotBlank() }
+                if (justify && !isLast && tokens.size > 1) {
+                    val wordsW = tokens.sumOf { paint.measureText(it).toDouble() }.toFloat()
+                    val avail = (maxW - leftOff).coerceAtLeast(80f)
+                    val gap = ((avail - wordsW) / (tokens.size - 1)).coerceIn(spaceW, spaceW * 4.5f)
+                    var cx = startX
+                    tokens.forEach { tk ->
+                        canvas.drawText(tk, cx, y, paint)
+                        cx += paint.measureText(tk) + gap
+                    }
+                } else {
+                    canvas.drawText(ln, startX, y, paint)
+                }
                 y += lineH
             }
             y += extraAfter
@@ -292,12 +339,21 @@ object PdfExporter {
             y += 8f
         }
 
-        // Cover header with optional campus logo honoring size and position
+        // Cover header with campus logo (falls back to official IAZ logo for all IAZ-branded templates)
+        val isIazDoc = AcademicTemplateCatalogHelper.isIazBranded(doc)
+        val isCatalogDoc = AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate)
         val logoBitmap = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { path ->
             val file = File(path)
             if (file.exists()) runCatching { android.graphics.BitmapFactory.decodeFile(path) }.getOrNull() else null
+        } ?: if (isIazDoc) {
+            runCatching { IazMakalahLogoProvider.loadBitmap(context) }.getOrNull()
+        } else null
+        val logoPx = (doc.logoSizeCm.coerceIn(1.5, 5.5) * 28.35).toFloat().let {
+            if (isCatalogDoc && it < 96f) 108f else it
         }
-        val logoPx = (doc.logoSizeCm.coerceIn(1.5, 5.5) * 28.35).toFloat()
+        val effectiveLogoPos = if (isCatalogDoc && doc.logoLocalPath.isBlank()) {
+            com.example.data.model.LogoPosition.BELOW_TITLE
+        } else doc.parsedLogoPosition
 
         fun drawCoverLogo() {
             val bmp = logoBitmap ?: return
@@ -307,36 +363,29 @@ object PdfExporter {
             val left = (PAGE_W - drawW) / 2f
             val dest = android.graphics.RectF(left, y, left + drawW, y + drawH)
             canvas.drawBitmap(bmp, null, dest, null)
-            y += drawH + 22f
+            y += drawH + 26f
         }
 
         y += 64f
-        if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.ABOVE_TITLE) drawCoverLogo()
-        val coverHeading = com.example.data.model.AcademicTemplateCatalogHelper.customCoverHeading(doc)
+        if (effectiveLogoPos == com.example.data.model.LogoPosition.ABOVE_TITLE) drawCoverLogo()
+        val coverHeading = AcademicTemplateCatalogHelper.customCoverHeading(doc)
             ?: doc.parsedDocType.label.uppercase()
-        canvas.drawText(coverHeading, PAGE_W / 2f, y, titlePaint)
-        y += 30f
+        drawCenteredWrapped(coverHeading, titlePaint, stepH = 22f, extraAfter = 14f)
         val coverTitle = doc.title.ifBlank { "Naskah Akademik" }
-        coverTitle.chunked(42).forEach { chunk ->
-            canvas.drawText(chunk.trim(), PAGE_W / 2f, y, titlePaint)
-            y += 22f
-        }
-        y += 18f
-        if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.BELOW_TITLE) drawCoverLogo()
-        y += 12f
+        drawCenteredWrapped(coverTitle, titlePaint, stepH = 22f, extraAfter = 22f)
+        if (effectiveLogoPos == com.example.data.model.LogoPosition.BELOW_TITLE) drawCoverLogo()
+        y += 10f
         listOf(doc.authorName, if (doc.nim.isNotBlank()) "NIM: ${doc.nim}" else "", doc.courseName, doc.lecturerName)
             .filter { it.isNotBlank() }
             .forEach {
-                canvas.drawText(it, PAGE_W / 2f, y, Paint(bodyPaint).apply { textAlign = Paint.Align.CENTER })
-                y += 20f
+                drawCenteredWrapped(it, bodyPaint, stepH = 19f, extraAfter = 2f)
             }
-        y += 10f
-        if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.BELOW_AUTHOR) drawCoverLogo()
+        y += 12f
+        if (effectiveLogoPos == com.example.data.model.LogoPosition.BELOW_AUTHOR) drawCoverLogo()
         listOf(doc.studyProgram, doc.faculty, doc.campusName, doc.year)
             .filter { it.isNotBlank() }
             .forEach {
-                canvas.drawText(it.uppercase(), PAGE_W / 2f, y, Paint(headingPaint).apply { textAlign = Paint.Align.CENTER })
-                y += 20f
+                drawCenteredWrapped(it.uppercase(), headingPaint, stepH = 19f, extraAfter = 2f)
             }
 
         val finalRefs = if (doc.parsedDocType == DocumentType.MAKALAH) {
@@ -366,9 +415,9 @@ object PdfExporter {
                     AcademicTextFormatter.parseBlocks(parts.bodyParagraphs).forEach { b ->
                         when (b) {
                             is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
-                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
+                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f, justify = true)
                             is AcademicBlock.Table -> drawAcademicTable(b)
-                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f, justify = true)
                         }
                     }
                     val rightBody = Paint(bodyPaint).apply { textAlign = Paint.Align.RIGHT }
@@ -387,9 +436,9 @@ object PdfExporter {
                     AcademicTextFormatter.parseBlocks(sec.content).forEach { b ->
                         when (b) {
                             is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
-                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
+                            is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f, justify = true)
                             is AcademicBlock.Table -> drawAcademicTable(b)
-                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                            is AcademicBlock.Paragraph -> drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f, justify = true)
                         }
                     }
                 }
@@ -399,13 +448,15 @@ object PdfExporter {
             if (frontSections.isNotEmpty()) newPage()
             canvas.drawText("DAFTAR ISI", PAGE_W / 2f, y, titlePaint)
             y += 24f
-            MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar).forEach { (label, isMajor) ->
-                if (isMajor) {
-                    drawWrapped(label, headingPaint, indent = 0f, extraAfter = 3f)
-                } else {
-                    drawWrapped(label, bodyPaint, indent = 18f, hangingIndent = 18f, extraAfter = 3f)
+            MakalahStructureHelper.buildTocEntries(sections, finalRefs.isNotEmpty(), includeKataPengantar = doc.includeKataPengantar)
+                .filterNot { it.first.equals("DAFTAR ISI", ignoreCase = true) }
+                .forEach { (label, isMajor) ->
+                    if (isMajor) {
+                        drawWrapped(label, headingPaint, indent = 0f, extraAfter = 3f)
+                    } else {
+                        drawWrapped(label, bodyPaint, indent = 18f, hangingIndent = 18f, extraAfter = 3f)
+                    }
                 }
-            }
 
             val stdFigures = com.example.data.model.FigureHelper.extractFigures(sections)
             if (stdFigures.isNotEmpty()) {
@@ -454,9 +505,9 @@ object PdfExporter {
                     when (val b = blocks[bi]) {
                         is AcademicBlock.Subheading -> if (isMakalah) drawSubheading(b.text.trimEnd('.')) else drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
                         is AcademicBlock.ListItem -> if (isMakalah) {
-                            drawWrapped("${b.marker} ${b.text}", bodyPaint, indent = subOffset, hangingIndent = subOffset + 16f, extraAfter = 4f)
+                            drawWrapped("${b.marker} ${b.text}", bodyPaint, indent = subOffset, hangingIndent = subOffset + 16f, extraAfter = 4f, justify = true)
                         } else {
-                            drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
+                            drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f, justify = true)
                         }
                         is AcademicBlock.Table -> drawAcademicTable(b)
                         is AcademicBlock.Paragraph -> {
@@ -488,11 +539,11 @@ object PdfExporter {
                                 canvas.drawLine(marginL + subOffset, y, marginL + subOffset + 130f, y, dividerPaint)
                                 y += 8f
                             } else if (isMakalah && t.startsWith("[") && Regex("^\\[\\d+]").containsMatchIn(t)) {
-                                drawWrapped(t, footnotePaint, indent = subOffset, hangingIndent = subOffset + 14f, extraAfter = 4f)
+                                drawWrapped(t, footnotePaint, indent = subOffset, hangingIndent = subOffset + 14f, extraAfter = 4f, justify = true)
                             } else if (isMakalah) {
-                                drawWrapped(b.text, bodyPaint, indent = subOffset + 36f, hangingIndent = subOffset, extraAfter = 8f)
+                                drawWrapped(b.text, bodyPaint, indent = subOffset + 36f, hangingIndent = subOffset, extraAfter = 8f, justify = true)
                             } else {
-                                drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                                drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f, justify = true)
                             }
                         }
                     }
@@ -515,7 +566,7 @@ object PdfExporter {
                 while (bi < blocks.size) {
                     when (val b = blocks[bi]) {
                         is AcademicBlock.Subheading -> drawWrapped(b.text.trimEnd('.'), headingPaint, 0f, extraAfter = 6f)
-                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f)
+                        is AcademicBlock.ListItem -> drawWrapped("${b.marker} ${b.text}", bodyPaint, 16f, hangingIndent = 16f, extraAfter = 4f, justify = true)
                         is AcademicBlock.Table -> drawAcademicTable(b)
                         is AcademicBlock.Paragraph -> {
                             val consumedFig = FigureHelper.consumeFigureBlock(blocks, bi)
@@ -537,7 +588,7 @@ object PdfExporter {
                                 bi = consumedFig.nextBlockIndex
                                 continue
                             }
-                            drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f)
+                            drawWrapped(b.text, bodyPaint, 24f, extraAfter = 8f, justify = true)
                         }
                     }
                     bi++

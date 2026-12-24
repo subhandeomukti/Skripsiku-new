@@ -33,6 +33,19 @@ object AcademicTemplateCatalogHelper {
 
     fun isDosenOnlyTemplateId(id: String): Boolean = isRpsObeTemplateId(id)
 
+    fun isIazBranded(doc: AcademicDocument): Boolean {
+        if (isInstitutionalCatalogId(doc.campusTemplate)) return true
+        val tpl = doc.campusTemplate
+        if (tpl.contains("IAZ", ignoreCase = true) ||
+            tpl.contains("IKHAS", ignoreCase = true) ||
+            tpl.contains("ABU_ZAIRI", ignoreCase = true)
+        ) return true
+        val campus = doc.campusName
+        return campus.contains("Abu Zairi", ignoreCase = true) ||
+            campus.contains("IAZ", ignoreCase = true) ||
+            campus.contains("IKHAS", ignoreCase = true)
+    }
+
     fun displayNameFor(id: String): String = when (id.trim()) {
         LAPORAN_PKM_TEMPLATE_ID -> "Wajib IAZ — Laporan Kegiatan PKM"
         PROPOSAL_PENELITIAN_TEMPLATE_ID -> "Wajib IAZ — Proposal Penelitian LP2M"
@@ -76,6 +89,8 @@ object AcademicTemplateCatalogHelper {
                 marginRightCm = 3.0,
                 marginBottomCm = 3.0,
                 includeKataPengantar = true,
+                logoPosition = LogoPosition.BELOW_TITLE.name,
+                logoSizeCm = if (doc.logoSizeCm < 2.0) 3.4 else doc.logoSizeCm,
                 targetWords = if (doc.targetWords <= 0L) 6000L else doc.targetWords
             )
             PROPOSAL_PENELITIAN_TEMPLATE_ID -> doc.copy(
@@ -94,6 +109,8 @@ object AcademicTemplateCatalogHelper {
                 marginRightCm = 3.0,
                 marginBottomCm = 3.0,
                 includeKataPengantar = false,
+                logoPosition = LogoPosition.BELOW_TITLE.name,
+                logoSizeCm = if (doc.logoSizeCm < 2.0) 3.4 else doc.logoSizeCm,
                 targetWords = if (doc.targetWords <= 0L) 4500L else doc.targetWords
             )
             PROPOSAL_PKM_TEMPLATE_ID -> doc.copy(
@@ -112,6 +129,8 @@ object AcademicTemplateCatalogHelper {
                 marginRightCm = 3.0,
                 marginBottomCm = 3.0,
                 includeKataPengantar = false,
+                logoPosition = LogoPosition.BELOW_TITLE.name,
+                logoSizeCm = if (doc.logoSizeCm < 2.0) 3.4 else doc.logoSizeCm,
                 targetWords = if (doc.targetWords <= 0L) 4000L else doc.targetWords
             )
             PROPOSAL_SKRIPSI_TEMPLATE_ID -> doc.copy(
@@ -131,6 +150,8 @@ object AcademicTemplateCatalogHelper {
                 marginRightCm = 3.0,
                 marginBottomCm = 3.0,
                 includeKataPengantar = false,
+                logoPosition = LogoPosition.BELOW_TITLE.name,
+                logoSizeCm = if (doc.logoSizeCm < 2.0) 3.4 else doc.logoSizeCm,
                 targetWords = if (doc.targetWords <= 0L) 5500L else doc.targetWords
             )
             RPS_OBE_DOSEN_TEMPLATE_ID -> doc.copy(
@@ -155,6 +176,8 @@ object AcademicTemplateCatalogHelper {
                 marginRightCm = 2.5,
                 marginBottomCm = 2.5,
                 includeKataPengantar = false,
+                logoPosition = LogoPosition.BELOW_TITLE.name,
+                logoSizeCm = if (doc.logoSizeCm < 2.0) 3.2 else doc.logoSizeCm,
                 targetWords = if (doc.targetWords <= 0L) 5000L else doc.targetWords
             )
             else -> doc

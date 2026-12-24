@@ -1281,6 +1281,7 @@ export function buildAcademicHtmlDocument(docObj, sections, refs) {
     <p><strong>${esc(getCoverHeadingLabel(docObj))}</strong></p>
     <h1 style="font-size:15pt">${esc(docObj.title)}</h1>
     ${docObj.subtitle ? `<p><em>${esc(docObj.subtitle)}</em></p>` : ""}
+    ${/(IAZ|IKHAS|ABU ZAIRI|RPS_OBE_DOSEN)/i.test(`${docObj.campusTemplate || ""} ${docObj.campusName || ""}`) ? `<img src="./assets/iaz-logo.png" alt="Logo Institut KH. Abu Zairi" style="width:130px;height:auto;margin:20px auto;display:block"/>` : ""}
     ${docObj.courseName ? `<p>Mata Kuliah: ${esc(docObj.courseName)}</p>` : ""}
     ${docObj.lecturerName ? `<p>Dosen Pengampu: ${esc(docObj.lecturerName)}</p>` : ""}
     <p style="margin-top:24px"><strong>${esc(docObj.authorName || "")}${docObj.nim ? " (" + esc(docObj.nim) + ")" : ""}</strong></p>
