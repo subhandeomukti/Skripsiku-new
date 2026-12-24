@@ -1,0 +1,242 @@
+name: Build Developer Staging APK (Tes Founder)
+
+on:
+  push:
+    branches: [ dev, staging ]
+  workflow_dispatch:
+    inputs:
+      target_app:
+        description: "Aplikasi tes yang ingin di-build"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - main
+          - admin
+      release_notes:
+        description: "Catatan rilis tes developer"
+        required: false
+        default: "Build tes developer (Staging) sebelum disebarkan lewat Update All."
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "dev-staging-apk"
+  cancel-in-progress: false
+
+jobs:
+  build-dev-staging:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_DIR/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_DIR/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_DIR/licenses/android-sdk-preview-license"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Restore cached CI signing keystore (fallback)
+        uses: actions/cache@v4
+        with:
+          path: ~/.skripsiku-signing
+          key: skripsiku-ci-debug-keystore-v1
+
+      - name: Prepare main & admin staging environment
+        env:
+          DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_B64_OR_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ADMIN_GS_RAW: ${{ secrets.ADMIN_GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, shutil, subprocess, sys
+
+          def decode_b64(raw: str) -> bytes:
+              cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
+              cleaned += '=' * ((4 - len(cleaned) % 4) %4)
+              return base64.b64decode(cleaned)
+
+          def parse_secret_json(raw: str):
+              text = raw.strip()
+              if not text:
+                  return None
+              if "{" not in text:
+                  text = decode_b64(text).decode("utf-8", errors="ignore")
+              start = text.find("{")
+              end = text.rfind("}")
+              if start == -1 or end <= start:
+                  return None
+              cand = text[start:end + 1]
+              try:
+                  return json.loads(cand)
+              except Exception:
+                  cand = re.sub(r'(?m)^\s*\d+[:\s]+(?=["{}\[\]])', '', cand)
+                  return json.loads(cand)
+
+          # 1. Restore permanent debug.keystore if present
+          for target_ks in ["debug.keystore", "admin-android/debug.keystore"]:
+              if not os.path.exists(target_ks):
+                  if os.path.exists("debug.keystore.base64"):
+                      with open(target_ks, "wb") as f:
+                          f.write(decode_b64(open("debug.keystore.base64", "r", encoding="utf-8").read()))
+                  elif os.environ.get("DEBUG_KEYSTORE_B64", "").strip():
+                      with open(target_ks, "wb") as f:
+                          f.write(decode_b64(os.environ["DEBUG_KEYSTORE_B64"]))
+                  elif os.path.exists(os.path.expanduser("~/.skripsiku-signing/debug.keystore")):
+                      shutil.copy2(os.path.expanduser("~/.skripsiku-signing/debug.keystore"), target_ks)
+
+          # 2. Prepare app/google-services.json
+          main_gs = parse_secret_json(os.environ.get("GOOGLE_SERVICES_B64_OR_JSON", ""))
+          if not os.path.exists("app/google-services.json"):
+              if not main_gs:
+                  print("::error::GOOGLE_SERVICES_JSON tidak ditemukan untuk build staging.")
+                  sys.exit(1)
+              with open("app/google-services.json", "w", encoding="utf-8") as f:
+                  json.dump(main_gs, f, indent=2)
+
+          # 3. Prepare admin-android/app/google-services.json
+          if not os.path.exists("admin-android/app/google-services.json"):
+              raw_admin = parse_secret_json(os.environ.get("ADMIN_GS_RAW", "")) or main_gs
+              if raw_admin and isinstance(raw_admin.get("client"), list) and raw_admin["client"]:
+                  ADMIN_PKG = "com.aistudio.skripsiku.admin"
+                  clients = [c for c in raw_admin["client"] if isinstance(c, dict)]
+                  admin_c = next((c for c in clients if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == ADMIN_PKG), None)
+                  others = [c for c in clients if c is not admin_c]
+                  if admin_c is None:
+                      ref = clients[0]
+                      web_oauth = [o for o in (ref.get("oauth_client") or []) if isinstance(o, dict) and o.get("client_type") == 3]
+                      if not web_oauth:
+                          web_oauth = [{"client_id": "791594979252-hirv3ctngp14cf4eib5sm4ep5j3flq2f.apps.googleusercontent.com", "client_type": 3}]
+                      admin_c = {
+                          "client_info": {
+                              "mobilesdk_app_id": "1:791594979252:android:bec17fe71d6a61f53bace1",
+                              "android_client_info": {"package_name": ADMIN_PKG},
+                          },
+                          "oauth_client": [
+                              {
+                                  "client_id": "791594979252-6hslg0hq835s7pvat25u8gu6erhsor4g.apps.googleusercontent.com",
+                                  "client_type": 1,
+                                  "android_info": {"package_name": ADMIN_PKG, "certificate_hash": "6db8716614e0ee9e7c3bb0410fd0cf0baab433b2"},
+                              },
+                              *web_oauth,
+                          ],
+                          "api_key": ref.get("api_key") or [],
+                          "services": {"appinvite_service": {"other_platform_oauth_client": web_oauth}},
+                      }
+                  raw_admin["client"] = [admin_c, *others]
+                  os.makedirs("admin-android/app", exist_ok=True)
+                  with open("admin-android/app/google-services.json", "w", encoding="utf-8") as f:
+                      json.dump(raw_admin, f, indent=2)
+          PY
+          if [ ! -f .env ]; then touch .env; fi
+
+      - name: Build Main Staging APK
+        if: ${{ (github.event.inputs.target_app || 'both') == 'both' || github.event.inputs.target_app == 'main' }}
+        env:
+          APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
+        run: |
+          mkdir -p staging_out
+          APP_VC="${{ github.run_number }}"
+          APP_VN="1.0.${{ github.run_number }}-dev"
+          if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
+            gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+          else
+            gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Dev-v1.0.apk
+
+      - name: Build Admin Staging APK
+        if: ${{ (github.event.inputs.target_app || 'both') == 'both' || github.event.inputs.target_app == 'admin' }}
+        run: |
+          mkdir -p staging_out
+          APP_VC="${{ github.run_number }}"
+          APP_VN="1.0.${{ github.run_number }}-dev"
+          gradle -p admin-android assembleDebug --no-daemon -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+          cp admin-android/app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Admin-Dev-v1.0.apk
+
+      - name: Generate dev-version.json manifest
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          REPO_FULL: ${{ github.repository }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Build tes developer (Staging) sebelum Update All.' }}
+        run: |
+          mkdir -p staging_out
+          python3 - <<'PY'
+          import datetime, hashlib, json, os
+
+          run_num = int(os.environ["RUN_NUMBER"])
+          repo = os.environ["REPO_FULL"]
+          main_apk = "staging_out/SkripsiKu-Dev-v1.0.apk"
+          admin_apk = "staging_out/SkripsiKu-Admin-Dev-v1.0.apk"
+
+          target_for_hash = main_apk if os.path.exists(main_apk) else admin_apk
+          sha256_hex = ""
+          size_bytes = 0
+          if target_for_hash and os.path.exists(target_for_hash):
+              size_bytes = os.path.getsize(target_for_hash)
+              h = hashlib.sha256()
+              with open(target_for_hash, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              sha256_hex = h.hexdigest()
+
+          base_dl = f"https://github.com/{repo}/releases/download/dev-staging"
+          manifest = {
+              "versionCode": run_num,
+              "versionName": f"1.0.{run_num}-dev",
+              "stagingBranch": os.environ.get("BRANCH_NAME", "dev"),
+              "mainApkUrl": f"{base_dl}/SkripsiKu-Dev-v1.0.apk" if os.path.exists(main_apk) else "",
+              "adminApkUrl": f"{base_dl}/SkripsiKu-Admin-Dev-v1.0.apk" if os.path.exists(admin_apk) else "",
+              "apkUrl": f"{base_dl}/SkripsiKu-Dev-v1.0.apk" if os.path.exists(main_apk) else f"{base_dl}/SkripsiKu-Admin-Dev-v1.0.apk",
+              "releaseUrl": f"https://github.com/{repo}/releases/tag/dev-staging",
+              "sha256": sha256_hex,
+              "sizeBytes": size_bytes,
+              "releaseNotes": os.environ.get("DEV_NOTES", "").strip(),
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          with open("staging_out/dev-version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print("dev-version.json dibuat:", json.dumps(manifest))
+          PY
+
+      - name: Publish Developer Staging Pre-release (isolated from users)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-staging
+          name: SkripsiKu Developer Staging (Tes Build #${{ github.run_number }})
+          body: |
+            Rilis **Server Tes Developer** (Build #${{ github.run_number }}) — **tidak menyentuh pengguna umum**.
+            Buka lewat **APK Admin → Server Tes (Khusus Founder)** atau unduh langsung di Windows/Emulator.
+          prerelease: true
+          make_latest: "false"
+          overwrite_files: true
+          files: staging_out/*
+
+      - name: Write Developer Staging Summary
+        run: |
+          {
+            echo "### Server Tes Developer (Khusus Founder)"
+            echo "- Manifest Tes: https://github.com/${{ github.repository }}/releases/download/dev-staging/dev-version.json"
+            echo "- APK Utama Tes: https://github.com/${{ github.repository }}/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk"
+            echo "- APK Admin Tes: https://github.com/${{ github.repository }}/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk"
+          } >> "$GITHUB_STEP_SUMMARY"

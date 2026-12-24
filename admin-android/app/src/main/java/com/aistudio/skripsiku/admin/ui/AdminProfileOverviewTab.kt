@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
@@ -79,16 +80,28 @@ fun AdminProfileOverviewTab(
     onOpenUsers: () -> Unit,
     onOpenTemplates: () -> Unit,
     onOpenSystem: () -> Unit,
+    onOpenDevStaging: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
     val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
-    val folders = listOf(
-        ControlFolderItem("Hak Dosen", "$activeLecturers aktif", Icons.Rounded.School, ui.lecturers.size, onOpenDosen),
-        ControlFolderItem("Pengguna", "${ui.userLogs.size} akun", Icons.Rounded.Group, ui.userLogs.size, onOpenUsers),
-        ControlFolderItem("Template", "$pendingReports menunggu", Icons.Rounded.Flag, ui.templates.size, onOpenTemplates),
-        ControlFolderItem("Sistem & APK", if (ui.maintenance.isMaintenance) "Maint Aktif" else "Update All", Icons.Rounded.Settings, ui.liveWatchRooms.size, onOpenSystem)
-    )
+    val folders = buildList {
+        add(ControlFolderItem("Hak Dosen", "$activeLecturers aktif", Icons.Rounded.School, ui.lecturers.size, onOpenDosen))
+        add(ControlFolderItem("Pengguna", "${ui.userLogs.size} akun", Icons.Rounded.Group, ui.userLogs.size, onOpenUsers))
+        add(ControlFolderItem("Template", "$pendingReports menunggu", Icons.Rounded.Flag, ui.templates.size, onOpenTemplates))
+        add(ControlFolderItem("Sistem & APK", if (ui.maintenance.isMaintenance) "Maint Aktif" else "Update All", Icons.Rounded.Settings, ui.liveWatchRooms.size, onOpenSystem))
+        if (auth.isFounder) {
+            add(
+                ControlFolderItem(
+                    "Server Tes",
+                    if (ui.devStaging.latestVersionCode > 0L) "v${ui.devStaging.latestVersionName}" else "Pratinjau Dev",
+                    Icons.Rounded.Science,
+                    ui.devStaging.latestVersionCode.toInt(),
+                    onOpenDevStaging
+                )
+            )
+        }
+    }
 
     LazyColumn(
         modifier = Modifier

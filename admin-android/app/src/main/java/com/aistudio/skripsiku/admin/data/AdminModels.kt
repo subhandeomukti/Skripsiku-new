@@ -7,6 +7,10 @@ object AdminConfig {
     const val FIRESTORE_DB_ID = "ai-studio-android-skripsik-bece95be-c0e1-4bb0-8451-082563aff5e2"
     const val STORAGE_BUCKET = "gen-lang-client-0014780412.firebasestorage.app"
     const val DEFAULT_VERSION_URL = "https://subhandeomukti.github.io/Skripsiku-new/version.json"
+    const val DEFAULT_DEV_VERSION_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/dev-version.json"
+    const val DEFAULT_DEV_RELEASE_TAG_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/tag/dev-staging"
+    const val DEFAULT_DEV_MAIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk"
+    const val DEFAULT_DEV_ADMIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk"
     const val DEFAULT_REQUIRED_USAGE_HOURS = 45L
 }
 
@@ -117,6 +121,24 @@ data class UpdateConfig(
     val sizeBytes: Long = 0L,
     val releaseNotes: String = "",
     val publishedAt: String = "",
+    val updatedByEmail: String = "",
+    val exists: Boolean = false
+)
+
+data class DevStagingConfig(
+    val devVersionUrl: String = AdminConfig.DEFAULT_DEV_VERSION_URL,
+    val stagingBranch: String = "dev",
+    val latestVersionCode: Long = 0L,
+    val latestVersionName: String = "",
+    val mainApkUrl: String = AdminConfig.DEFAULT_DEV_MAIN_APK_URL,
+    val adminApkUrl: String = AdminConfig.DEFAULT_DEV_ADMIN_APK_URL,
+    val releaseUrl: String = AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL,
+    val sha256: String = "",
+    val sizeBytes: Long = 0L,
+    val releaseNotes: String = "",
+    val publishedAt: String = "",
+    val testMaintenance: Boolean = false,
+    val testMaintenanceMessage: String = "Pratinjau pemeliharaan khusus Founder sebelum rilis publik.",
     val updatedByEmail: String = "",
     val exists: Boolean = false
 )

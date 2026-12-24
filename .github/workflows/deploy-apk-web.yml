@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - "admin-android/**"
       - ".github/workflows/build-admin-apk.yml"
+      - ".github/workflows/build-dev-staging.yml"
   workflow_dispatch:
 
 permissions:

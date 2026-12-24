@@ -562,6 +562,215 @@ class AdminRepository(private val db: FirebaseFirestore) {
         awaitClose { reg.remove() }
     }
 
+    fun observeDevStagingConfig(): Flow<DevStagingConfig> = callbackFlow {
+        val reg = db.collection("app_config").document("dev_staging").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(DevStagingConfig())
+                return@addSnapshotListener
+            }
+            if (snap != null && snap.exists()) {
+                trySend(
+                    DevStagingConfig(
+                        devVersionUrl = snap.getString("devVersionUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_URL }
+                            ?: AdminConfig.DEFAULT_DEV_VERSION_URL,
+                        stagingBranch = snap.getString("stagingBranch")?.ifBlank { "dev" } ?: "dev",
+                        latestVersionCode = snap.getLong("latestVersionCode") ?: 0L,
+                        latestVersionName = snap.getString("latestVersionName").orEmpty(),
+                        mainApkUrl = snap.getString("mainApkUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }
+                            ?: AdminConfig.DEFAULT_DEV_MAIN_APK_URL,
+                        adminApkUrl = snap.getString("adminApkUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }
+                            ?: AdminConfig.DEFAULT_DEV_ADMIN_APK_URL,
+                        releaseUrl = snap.getString("releaseUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }
+                            ?: AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL,
+                        sha256 = snap.getString("sha256").orEmpty(),
+                        sizeBytes = snap.getLong("sizeBytes") ?: 0L,
+                        releaseNotes = snap.getString("releaseNotes").orEmpty(),
+                        publishedAt = snap.getString("publishedAt").orEmpty(),
+                        testMaintenance = snap.getBoolean("testMaintenance") ?: false,
+                        testMaintenanceMessage = snap.getString("testMaintenanceMessage").orEmpty(),
+                        updatedByEmail = snap.getString("updatedByEmail").orEmpty(),
+                        exists = true
+                    )
+                )
+            } else {
+                trySend(DevStagingConfig(exists = false))
+            }
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun fetchLatestDevStagingRelease(
+        devVersionUrl: String,
+        currentConfig: DevStagingConfig
+    ): Result<DevStagingConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanUrl = devVersionUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_VERSION_URL }
+            val candidates = mutableListOf<DevStagingConfig>()
+
+            fun httpGetJson(urlStr: String, accept: String): JSONObject? {
+                val sep = if ("?" in urlStr) "&" else "?"
+                val conn = (URL("$urlStr${sep}_cb=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("Accept", accept)
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("User-Agent", "SkripsiKu-Admin-Dev/1.0")
+                }
+                return try {
+                    if (conn.responseCode !in 200..299) null
+                    else {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        if (body.isBlank()) null else JSONObject(body)
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+
+            httpGetJson(cleanUrl, "application/json")?.let { j ->
+                val code = j.optLong("versionCode", 0L)
+                val mainUrl = j.optString("mainApkUrl", "").ifBlank { j.optString("apkUrl", "") }.trim()
+                val adminUrl = j.optString("adminApkUrl", "").trim()
+                if (code > 0L || mainUrl.isNotBlank() || adminUrl.isNotBlank()) {
+                    candidates += currentConfig.copy(
+                        devVersionUrl = cleanUrl,
+                        stagingBranch = j.optString("stagingBranch", currentConfig.stagingBranch).ifBlank { "dev" },
+                        latestVersionCode = code,
+                        latestVersionName = j.optString("versionName", "1.0.$code-dev").trim(),
+                        mainApkUrl = mainUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
+                        adminApkUrl = adminUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
+                        releaseUrl = j.optString("releaseUrl", AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL).trim(),
+                        sha256 = j.optString("sha256", "").trim().lowercase(),
+                        sizeBytes = j.optLong("sizeBytes", 0L),
+                        releaseNotes = j.optString("releaseNotes", "").trim(),
+                        publishedAt = j.optString("publishedAt", "").trim()
+                    )
+                }
+            }
+
+            httpGetJson(
+                "https://api.github.com/repos/subhandeomukti/Skripsiku-new/releases/tags/dev-staging",
+                "application/vnd.github+json"
+            )?.let { g ->
+                val assets = g.optJSONArray("assets")
+                var mainApk = ""
+                var adminApk = ""
+                var manifestUrl = ""
+                var size = 0L
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val name = a.optString("name", "")
+                        val url = a.optString("browser_download_url", "").trim()
+                        when {
+                            name.equals("dev-version.json", ignoreCase = true) -> manifestUrl = url
+                            name.contains("Admin", ignoreCase = true) && name.endsWith(".apk", ignoreCase = true) -> adminApk = url
+                            name.endsWith(".apk", ignoreCase = true) -> {
+                                mainApk = url
+                                size = a.optLong("size", 0L)
+                            }
+                        }
+                    }
+                }
+                val relName = g.optString("name", "")
+                val parsedCode = Regex("""#(\d+)""").find(relName)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                if (manifestUrl.isNotBlank() && manifestUrl != cleanUrl) {
+                    httpGetJson(manifestUrl, "application/json")?.let { mj ->
+                        val code = mj.optLong("versionCode", parsedCode)
+                        candidates += currentConfig.copy(
+                            devVersionUrl = manifestUrl,
+                            stagingBranch = mj.optString("stagingBranch", "dev"),
+                            latestVersionCode = code,
+                            latestVersionName = mj.optString("versionName", "1.0.$code-dev"),
+                            mainApkUrl = mj.optString("mainApkUrl", mainApk).ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
+                            adminApkUrl = mj.optString("adminApkUrl", adminApk).ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
+                            releaseUrl = mj.optString("releaseUrl", g.optString("html_url", AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL)),
+                            sha256 = mj.optString("sha256", "").lowercase(),
+                            sizeBytes = mj.optLong("sizeBytes", size),
+                            releaseNotes = mj.optString("releaseNotes", g.optString("body", "")).trim(),
+                            publishedAt = mj.optString("publishedAt", g.optString("published_at", "")).trim()
+                        )
+                    }
+                } else if (mainApk.isNotBlank() || adminApk.isNotBlank()) {
+                    candidates += currentConfig.copy(
+                        devVersionUrl = cleanUrl,
+                        latestVersionCode = parsedCode,
+                        latestVersionName = if (parsedCode > 0L) "1.0.$parsedCode-dev" else currentConfig.latestVersionName,
+                        mainApkUrl = mainApk.ifBlank { currentConfig.mainApkUrl },
+                        adminApkUrl = adminApk.ifBlank { currentConfig.adminApkUrl },
+                        releaseUrl = g.optString("html_url", AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL),
+                        sizeBytes = size,
+                        releaseNotes = g.optString("body", "").trim(),
+                        publishedAt = g.optString("published_at", "").trim()
+                    )
+                }
+            }
+
+            candidates.maxByOrNull { it.latestVersionCode }
+                ?: error("Belum ada build tes di Server Tes (dev-staging). Jalankan workflow Build Developer Staging APK di GitHub atau masukkan link tes manual.")
+        }
+    }
+
+    suspend fun saveDevStagingConfig(
+        cfg: DevStagingConfig,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
+        val ref = db.collection("app_config").document("dev_staging")
+        val snap = ref.get().await()
+        val nowDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val fields = mutableMapOf<String, Any>(
+            "devVersionUrl" to cfg.devVersionUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_VERSION_URL }.take(500),
+            "stagingBranch" to cfg.stagingBranch.trim().ifBlank { "dev" }.take(60),
+            "latestVersionCode" to cfg.latestVersionCode.coerceIn(0L, 1_000_000L),
+            "latestVersionName" to cfg.latestVersionName.trim().take(40),
+            "mainApkUrl" to cfg.mainApkUrl.trim().take(1000),
+            "adminApkUrl" to cfg.adminApkUrl.trim().take(1000),
+            "releaseUrl" to cfg.releaseUrl.trim().take(1000),
+            "sha256" to cfg.sha256.trim().take(128),
+            "sizeBytes" to cfg.sizeBytes.coerceIn(0L, 500_000_000L),
+            "releaseNotes" to cfg.releaseNotes.trim().take(1500),
+            "publishedAt" to cfg.publishedAt.trim().ifBlank { nowDate }.take(64),
+            "testMaintenance" to cfg.testMaintenance,
+            "testMaintenanceMessage" to cfg.testMaintenanceMessage.trim().take(300),
+            "updatedByUid" to actorUid.take(128),
+            "updatedByEmail" to actorEmail.lowercase().take(150),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (snap.exists()) {
+            ref.update(fields).await()
+        } else {
+            fields["createdAt"] = FieldValue.serverTimestamp()
+            ref.set(fields).await()
+        }
+    }
+
+    suspend fun promoteStagingToProduction(
+        staging: DevStagingConfig,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
+        require(staging.latestVersionCode > 0L && staging.mainApkUrl.isNotBlank()) {
+            "Data build tes belum lengkap. Cek Build Tes Terbaru terlebih dahulu."
+        }
+        val cleanVerName = staging.latestVersionName
+            .removeSuffix("-dev")
+            .ifBlank { "1.0.${staging.latestVersionCode}" }
+        val updateCfg = UpdateConfig(
+            updateUrl = AdminConfig.DEFAULT_VERSION_URL,
+            latestVersionCode = staging.latestVersionCode,
+            latestVersionName = cleanVerName,
+            apkUrl = staging.mainApkUrl,
+            releaseUrl = staging.releaseUrl.ifBlank { staging.mainApkUrl },
+            sha256 = staging.sha256,
+            sizeBytes = staging.sizeBytes,
+            releaseNotes = staging.releaseNotes.ifBlank { "Rilis SkripsiKu v$cleanVerName." },
+            publishedAt = staging.publishedAt
+        )
+        saveUpdateConfig(updateCfg, actorUid, actorEmail).getOrThrow()
+    }
+
     suspend fun setJumpscareActive(active: Boolean, actorUid: String, actorEmail: String): Result<Unit> = runCatching {
         val ref = db.collection("app_config").document("jumpscare")
         val snap = ref.get().await()

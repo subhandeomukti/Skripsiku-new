@@ -680,6 +680,65 @@ test("app_config: admin can publish global update config; signed-in users can re
   );
 });
 
+test("app_config/dev_staging: strictly Founder-only read and write (regular admins and students denied)", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const secondAdminDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, { email: SECOND_ADMIN_EMAIL, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).set({
+      email: SECOND_ADMIN_EMAIL,
+      addedByUid: OWNER_UID,
+      addedByEmail: OWNER_EMAIL,
+      adminTier: "LEGACY",
+      aiAccessMode: "AUTO",
+      requiredUsageHours: 45,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const stagingCfg = {
+    devVersionUrl: "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/dev-version.json",
+    stagingBranch: "dev",
+    latestVersionCode: 20,
+    latestVersionName: "1.0.20-dev",
+    mainApkUrl: "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk",
+    adminApkUrl: "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk",
+    releaseUrl: "https://github.com/subhandeomukti/Skripsiku-new/releases/tag/dev-staging",
+    sha256: "deadbeef1234",
+    sizeBytes: 15000000,
+    releaseNotes: "Build tes developer sebelum Update All.",
+    publishedAt: "2026-12-24T00:00:00Z",
+    testMaintenance: true,
+    testMaintenanceMessage: "Pratinjau banner maintenance khusus Founder.",
+    updatedByUid: OWNER_UID,
+    updatedByEmail: OWNER_EMAIL,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Non-Founder admin and regular user cannot create or read dev_staging
+  await assertFails(secondAdminDb.collection("app_config").doc("dev_staging").set({ ...stagingCfg, updatedByUid: SECOND_ADMIN_UID, updatedByEmail: SECOND_ADMIN_EMAIL }));
+  await assertFails(studentDb.collection("app_config").doc("dev_staging").set({ ...stagingCfg, updatedByUid: USER_UID, updatedByEmail: USER_EMAIL }));
+
+  // Founder creates and updates dev_staging
+  await assertSucceeds(ownerDb.collection("app_config").doc("dev_staging").set(stagingCfg));
+  await assertSucceeds(ownerDb.collection("app_config").doc("dev_staging").get());
+  await assertSucceeds(
+    ownerDb.collection("app_config").doc("dev_staging").update({
+      latestVersionCode: 21,
+      latestVersionName: "1.0.21-dev",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Regular user and second admin STILL cannot read dev_staging
+  await assertFails(secondAdminDb.collection("app_config").doc("dev_staging").get());
+  await assertFails(studentDb.collection("app_config").doc("dev_staging").get());
+});
+
 test("lecturer_roles, teaching_decks, student_slides & role_audit_logs: strict RBAC & isolation", async () => {
   const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
   const dosenUid = "dosen_uid_1";

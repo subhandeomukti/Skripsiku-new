@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -85,7 +87,8 @@ fun DashboardOverviewTab(
     onOpenAdmins: () -> Unit,
     onOpenDosen: () -> Unit,
     onOpenSystem: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onOpenDevStaging: () -> Unit
 ) {
     val legacyAdmins = ui.admins.count { it.isLegacy }
     val newAdmins = ui.admins.count { !it.isLegacy }
@@ -324,6 +327,66 @@ fun DashboardOverviewTab(
                         onClick = onOpenSystem,
                         modifier = Modifier.weight(1f).testTag("home_card_system")
                     )
+                }
+            }
+        }
+
+        if (auth.isFounder) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = RoyalNavy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDevStaging)
+                        .testTag("home_card_dev_staging")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.Science,
+                                    contentDescription = "Server Tes Developer",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Server Tes Developer (Khusus Founder)",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (ui.devStaging.latestVersionCode > 0L) {
+                                    "Build tes v${ui.devStaging.latestVersionName} • Uji Android & Windows"
+                                } else {
+                                    "Cek build staging & pratinjau sebelum Update All"
+                                },
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = "Buka Server Tes",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
         }

@@ -293,6 +293,30 @@
         "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"
       ]
     },
+    "DevStagingConfig": {
+      "title": "DevStagingConfig",
+      "description": "Konfigurasi server tes (staging) khusus Founder di SkripsiKu Admin untuk pratinjau build sebelum Update All.",
+      "type": "object",
+      "properties": {
+        "devVersionUrl": { "type": "string" },
+        "stagingBranch": { "type": "string" },
+        "latestVersionCode": { "type": "integer" },
+        "latestVersionName": { "type": "string" },
+        "mainApkUrl": { "type": "string" },
+        "adminApkUrl": { "type": "string" },
+        "releaseUrl": { "type": "string" },
+        "sha256": { "type": "string" },
+        "sizeBytes": { "type": "integer" },
+        "releaseNotes": { "type": "string" },
+        "publishedAt": { "type": "string" },
+        "testMaintenance": { "type": "boolean" },
+        "testMaintenanceMessage": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
     "LecturerRole": {
       "title": "LecturerRole",
       "description": "Status RBAC dosen terverifikasi yang hanya dikelola oleh Founder dan Admin.",

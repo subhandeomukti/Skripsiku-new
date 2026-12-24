@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,7 +109,8 @@ private enum class AdminNavTab(val title: String, val navLabel: String, val icon
     DOSEN("Hak Dosen", "Dosen", Icons.Rounded.School),
     PENGGUNA("Pengguna & Log", "User", Icons.Rounded.Group),
     TEMPLATE("Template Cloud", "Template", Icons.Rounded.Flag),
-    SISTEM("Sistem & Update", "Sistem", Icons.Rounded.Settings)
+    SISTEM("Sistem & Update", "Sistem", Icons.Rounded.Settings),
+    DEV_STAGING("Server Tes (Founder)", "Tes Dev", Icons.Rounded.Science)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,7 +134,13 @@ fun AdminApp(viewModel: AdminViewModel) {
     }
 
     val currentTab = AdminNavTab.entries[selectedTabIndex.coerceIn(0, AdminNavTab.entries.lastIndex)]
-    val isSubTab = currentTab in setOf(AdminNavTab.DOSEN, AdminNavTab.PENGGUNA, AdminNavTab.TEMPLATE, AdminNavTab.SISTEM)
+    val isSubTab = currentTab in setOf(
+        AdminNavTab.DOSEN,
+        AdminNavTab.PENGGUNA,
+        AdminNavTab.TEMPLATE,
+        AdminNavTab.SISTEM,
+        AdminNavTab.DEV_STAGING
+    )
 
     LaunchedEffect(uiState.activeWatchRoom?.id, currentTab) {
         if (uiState.activeWatchRoom == null || currentTab != AdminNavTab.NOBAR) {
@@ -233,7 +241,8 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
                                 onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
                                 onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
-                                onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal }
+                                onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal },
+                                onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal }
                             )
                             AdminNavTab.ADMIN -> AdminAccountsTab(
                                 ui = uiState,
@@ -257,6 +266,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
                                 onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
                                 onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
+                                onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
                                 onSignOut = { viewModel.signOut(context) }
                             )
                             AdminNavTab.DOSEN -> LecturersTab(
@@ -286,6 +296,14 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 onSaveUpdate = viewModel::saveUpdateConfig,
                                 onUpdateAll = viewModel::broadcastUpdateAll,
                                 onSetJumpscare = viewModel::setJumpscareActive
+                            )
+                            AdminNavTab.DEV_STAGING -> DevStagingTab(
+                                ui = uiState,
+                                isFounder = state.isFounder,
+                                onFetchDevBuild = viewModel::fetchDevStagingBuild,
+                                onSaveDevConfig = viewModel::saveDevStagingConfig,
+                                onPromoteToProduction = viewModel::promoteStagingToProduction,
+                                onStatusMessage = viewModel::showStatus
                             )
                         }
                     }
@@ -340,6 +358,17 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     selectedTabIndex = AdminNavTab.SISTEM.ordinal
                                 }
                             )
+                            if (state.isFounder) {
+                                QuickActionSheetItem(
+                                    icon = Icons.Rounded.Science,
+                                    title = "Server Tes Developer (Khusus Founder)",
+                                    subtitle = "Uji build tes di Android & Windows sebelum rilis",
+                                    onClick = {
+                                        showQuickCreateSheet = false
+                                        selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -358,7 +387,9 @@ fun AdminApp(viewModel: AdminViewModel) {
                         ) {
                             Text("Semua Menu SkripsiKu Admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
-                            AdminNavTab.entries.forEach { tab ->
+                            AdminNavTab.entries
+                                .filter { it != AdminNavTab.DEV_STAGING || state.isFounder }
+                                .forEach { tab ->
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (tab == currentTab) IceCard else PureCanvas,

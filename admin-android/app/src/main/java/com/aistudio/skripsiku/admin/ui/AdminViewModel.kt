@@ -8,6 +8,7 @@ import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.AdminRecord
 import com.aistudio.skripsiku.admin.data.AdminRepository
+import com.aistudio.skripsiku.admin.data.DevStagingConfig
 import com.aistudio.skripsiku.admin.data.JumpscareConfig
 import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.LibraryTemplateRecord
@@ -43,6 +44,7 @@ data class AdminDashboardUiState(
     val templates: List<LibraryTemplateRecord> = emptyList(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),
     val updateConfig: UpdateConfig = UpdateConfig(),
+    val devStaging: DevStagingConfig = DevStagingConfig(),
     val jumpscare: JumpscareConfig = JumpscareConfig(),
     val liveWatchRooms: List<WatchRoomRecord> = emptyList(),
     val activeWatchRoom: WatchRoomRecord? = null,
@@ -144,6 +146,9 @@ class AdminViewModel : ViewModel() {
             }
             streamJobs += viewModelScope.launch {
                 repo.observeJumpscare().collect { cfg -> _uiState.update { it.copy(jumpscare = cfg) } }
+            }
+            streamJobs += viewModelScope.launch {
+                repo.observeDevStagingConfig().collect { cfg -> _uiState.update { it.copy(devStaging = cfg) } }
             }
         }
     }
@@ -331,6 +336,53 @@ class AdminViewModel : ViewModel() {
             }
         }
     }
+
+    fun fetchDevStagingBuild() {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) {
+            _uiState.update { it.copy(statusMessage = "Hanya Founder yang dapat mengakses Server Tes.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val currentCfg = _uiState.value.devStaging
+            val fetched = repo.fetchLatestDevStagingRelease(currentCfg.devVersionUrl, currentCfg)
+            if (fetched.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        statusMessage = fetched.exceptionOrNull()?.localizedMessage ?: "Gagal cek build Server Tes."
+                    )
+                }
+                return@launch
+            }
+            val latest = fetched.getOrThrow()
+            val saved = repo.saveDevStagingConfig(latest, actor.uid, actor.email)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    devStaging = latest,
+                    statusMessage = if (saved.isSuccess) {
+                        "Build Server Tes v${latest.latestVersionName} (Build ${latest.latestVersionCode}) siap diuji."
+                    } else {
+                        "Build ditemukan tapi gagal simpan ke Firestore: ${saved.exceptionOrNull()?.localizedMessage ?: "Error"}"
+                    }
+                )
+            }
+        }
+    }
+
+    fun saveDevStagingConfig(cfg: DevStagingConfig) =
+        performAction("Konfigurasi Server Tes Developer disimpan.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mengatur Server Tes." }
+            repo.saveDevStagingConfig(cfg, actor.uid, actor.email)
+        }
+
+    fun promoteStagingToProduction(cfg: DevStagingConfig) =
+        performAction("Build Server Tes v${cfg.latestVersionName.removeSuffix("-dev")} dipromosikan ke Update All!") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mempromosikan rilis tes." }
+            repo.promoteStagingToProduction(cfg, actor.uid, actor.email)
+        }
 
     fun setJumpscareActive(active: Boolean) =
         performAction(if (active) "Jumpscare dipicu." else "Jumpscare dihentikan.") { actor ->

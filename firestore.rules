@@ -662,8 +662,28 @@ service cloud.firestore {
         data.updatedByEmail is string && data.updatedByEmail == callerEmail() && data.updatedByEmail.size() <= 150;
     }
 
+    function isValidDevStagingConfig(data) {
+      return data.devVersionUrl is string && data.devVersionUrl.size() <= 500 &&
+        (data.devVersionUrl == '' || data.devVersionUrl.matches('^https?://.*')) &&
+        data.stagingBranch is string && data.stagingBranch.size() <= 60 &&
+        data.latestVersionCode is int && data.latestVersionCode >= 0 && data.latestVersionCode <= 1000000 &&
+        data.latestVersionName is string && data.latestVersionName.size() <= 40 &&
+        data.mainApkUrl is string && data.mainApkUrl.size() <= 1000 &&
+        data.adminApkUrl is string && data.adminApkUrl.size() <= 1000 &&
+        data.releaseUrl is string && data.releaseUrl.size() <= 1000 &&
+        data.sha256 is string && data.sha256.size() <= 128 &&
+        data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 500000000 &&
+        data.releaseNotes is string && data.releaseNotes.size() <= 1500 &&
+        data.publishedAt is string && data.publishedAt.size() <= 64 &&
+        data.testMaintenance is bool &&
+        data.testMaintenanceMessage is string && data.testMaintenanceMessage.size() <= 300 &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128 &&
+        data.updatedByEmail is string && data.updatedByEmail == callerEmail() && data.updatedByEmail.size() <= 150;
+    }
+
     match /app_config/{configId} {
-      allow get: if isSignedIn() && (configId == 'update' || configId == 'maintenance' || configId == 'jumpscare');
+      allow get: if (isSignedIn() && (configId == 'update' || configId == 'maintenance' || configId == 'jumpscare')) ||
+        (isFounder() && configId == 'dev_staging');
       allow list: if isFounder();
 
       allow create: if isFounder() && configId == 'update' &&
@@ -680,6 +700,23 @@ service cloud.firestore {
         isValidTimestamp(incoming().createdAt) &&
         isValidTimestamp(incoming().updatedAt) &&
         isValidAppUpdateConfig(incoming());
+
+      allow create: if isFounder() && configId == 'dev_staging' &&
+        incoming().keys().hasAll([
+          'devVersionUrl', 'stagingBranch', 'latestVersionCode', 'latestVersionName',
+          'mainApkUrl', 'adminApkUrl', 'releaseUrl', 'sha256', 'sizeBytes',
+          'releaseNotes', 'publishedAt', 'testMaintenance', 'testMaintenanceMessage',
+          'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'devVersionUrl', 'stagingBranch', 'latestVersionCode', 'latestVersionName',
+          'mainApkUrl', 'adminApkUrl', 'releaseUrl', 'sha256', 'sizeBytes',
+          'releaseNotes', 'publishedAt', 'testMaintenance', 'testMaintenanceMessage',
+          'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTimestamp(incoming().createdAt) &&
+        isValidTimestamp(incoming().updatedAt) &&
+        isValidDevStagingConfig(incoming());
 
       allow create: if isFounder() && configId == 'maintenance' &&
         incoming().keys().hasAll(['isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
@@ -715,6 +752,17 @@ service cloud.firestore {
           'updatedByUid', 'updatedByEmail', 'updatedAt'
         ]);
 
+      allow update: if isFounder() && configId == 'dev_staging' &&
+        isValidDevStagingConfig(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isValidTimestamp(incoming().updatedAt) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'devVersionUrl', 'stagingBranch', 'latestVersionCode', 'latestVersionName',
+          'mainApkUrl', 'adminApkUrl', 'releaseUrl', 'sha256', 'sizeBytes',
+          'releaseNotes', 'publishedAt', 'testMaintenance', 'testMaintenanceMessage',
+          'updatedByUid', 'updatedByEmail', 'updatedAt'
+        ]);
+
       allow update: if isFounder() && configId == 'maintenance' &&
         incoming().createdAt == existing().createdAt &&
         isValidTimestamp(incoming().updatedAt) &&
@@ -728,7 +776,7 @@ service cloud.firestore {
         isValidTimestamp(incoming().updatedAt) &&
         (!('triggeredAt' in incoming()) || isValidTimestamp(incoming().triggeredAt));
 
-      allow delete: if isFounder() && configId == 'jumpscare';
+      allow delete: if isFounder() && (configId == 'jumpscare' || configId == 'dev_staging');
 
       match /chunks/{chunkId} {
         allow get, list: if isSignedIn() && configId == 'jumpscare';
