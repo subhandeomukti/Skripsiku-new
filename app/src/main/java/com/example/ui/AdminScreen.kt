@@ -488,7 +488,7 @@ fun AdminScreen(
                         Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = "Izinkan SkripsiKu memasang aplikasi dari sumber ini di Pengaturan Android, lalu ketuk Pasang Ulang.",
+                                    text = "Izinkan ${BuildConfig.APP_DISPLAY_NAME} memasang aplikasi dari sumber ini di Pengaturan Android, lalu ketuk Pasang Ulang.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF92400E)
                                 )

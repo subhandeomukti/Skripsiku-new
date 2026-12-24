@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.model.LibraryTemplateItem
 import com.example.data.model.TemplateCategory
 import com.example.ui.theme.DockActivePill
@@ -593,7 +594,7 @@ private fun TemplateDetailBottomSheet(
             ) {
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Tanya SkripsiKu AI tentang Template", color = com.example.ui.theme.InkPrimary)
+                Text("Tanya ${BuildConfig.APP_DISPLAY_NAME} AI tentang Template", color = com.example.ui.theme.InkPrimary)
             }
 
             TextButton(

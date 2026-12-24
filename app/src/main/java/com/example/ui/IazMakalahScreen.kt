@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.model.AcademicDocument
 import com.example.data.model.CitationMode
 import com.example.data.model.CitationStyle
@@ -174,7 +175,7 @@ fun IazMakalahScreen(
                 )
                 Text(
                     text = if (canUseAiWriter) {
-                        "Institut KH. Abu Zairi · Terhubung SkripsiKu AI"
+                        "Institut KH. Abu Zairi · Terhubung ${BuildConfig.APP_DISPLAY_NAME} AI"
                     } else {
                         "Institut KH. Abu Zairi · Template Resmi"
                     },
@@ -367,7 +368,7 @@ fun IazMakalahScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (canUseAiWriter) "Pengaturan SkripsiKu AI" else "Pengaturan Template Makalah",
+                                text = if (canUseAiWriter) "Pengaturan ${BuildConfig.APP_DISPLAY_NAME} AI" else "Pengaturan Template Makalah",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = TextOnDark
@@ -473,7 +474,7 @@ fun IazMakalahScreen(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
-                            Text("Buat dengan SkripsiKu AI", fontWeight = FontWeight.Bold)
+                            Text("Buat dengan ${BuildConfig.APP_DISPLAY_NAME} AI", fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
@@ -520,7 +521,7 @@ fun IazMakalahScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Fitur penulisan otomatis dengan SkripsiKu AI dibatasi hanya untuk Founder & Admin. Gunakan Salin Artikel ke Template untuk merapikan naskah milikmu sendiri.",
+                            text = "Fitur penulisan otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI dibatasi hanya untuk Founder & Admin. Gunakan Salin Artikel ke Template untuk merapikan naskah milikmu sendiri.",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMutedOnDark
                         )

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.BuildConfig
 import com.example.data.model.ClassRoom
 import com.example.data.model.PresentationSlide
 import com.example.data.model.RoomChatMessage
@@ -615,7 +616,7 @@ fun LiveRoomPresenterScreen(
             // 5. Subtle Footer Line matching mockup
             item(key = "room_footer") {
                 Text(
-                    text = "Ruang Kuliah SkripsiKu · ${if (room.isLive) "Kuliah Berlangsung" else "Sesi Berakhir"} · Kode ${room.roomCode}",
+                    text = "Ruang Kuliah ${BuildConfig.APP_DISPLAY_NAME} · ${if (room.isLive) "Kuliah Berlangsung" else "Sesi Berakhir"} · Kode ${room.roomCode}",
                     style = MaterialTheme.typography.labelSmall,
                     color = InkTertiary,
                     textAlign = TextAlign.Center,

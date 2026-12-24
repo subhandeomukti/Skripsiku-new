@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.firebase.ActivityTimeFormatter
 import com.example.data.firebase.UserActivityLog
@@ -332,7 +333,7 @@ fun AdminUserActivitySection(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = log.displayName.ifBlank { "Pengguna SkripsiKu" },
+                                            text = log.displayName.ifBlank { "Pengguna ${BuildConfig.APP_DISPLAY_NAME}" },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextMutedOnDark,
                                             maxLines = 1,

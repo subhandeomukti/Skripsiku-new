@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.ai.EvidenceMatrixRow
 import com.example.data.model.AbdiUnisapJournalHelper
 import com.example.data.model.BaitulHikmahJournalHelper
@@ -819,7 +820,7 @@ fun ElicitReportViewer(
                                     )
                                 }
                                 Text(
-                                    text = "Transparansi sumber: SkripsiKu mengambil metadata publik dan abstrak resmi dari OpenAlex, Semantic Scholar, Crossref, dan SINTA/Garuda (ID). Aplikasi tidak mengarang isi teks penuh di luar data yang tersedia.",
+                                    text = "Transparansi sumber: ${BuildConfig.APP_DISPLAY_NAME} mengambil metadata publik dan abstrak resmi dari OpenAlex, Semantic Scholar, Crossref, dan SINTA/Garuda (ID). Aplikasi tidak mengarang isi teks penuh di luar data yang tersedia.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF1E293B),
                                     lineHeight = 18.sp

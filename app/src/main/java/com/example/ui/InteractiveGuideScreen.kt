@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.AccentCobaltSoft
 import com.example.ui.theme.FrostedMintElevated
@@ -115,7 +116,7 @@ fun InteractiveGuideScreen(
             GuideSlideItem(
                 id = "overview",
                 badge = "MULAI CEPAT",
-                title = "Alur Lengkap SkripsiKu",
+                title = "Alur Lengkap ${BuildConfig.APP_DISPLAY_NAME}",
                 subtitle = "Geser kartu ke kanan atau kiri untuk melihat contoh tiap fitur utama dalam menyusun karya ilmiah yang rapi.",
                 steps = listOf(
                     "Pilih jenis naskah: Jurnal Baitul Hikmah atau Makalah (tanpa abstrak).",
@@ -216,7 +217,7 @@ fun InteractiveGuideScreen(
                     )
                 }
                 Text(
-                    text = "Panduan SkripsiKu",
+                    text = "Panduan ${BuildConfig.APP_DISPLAY_NAME}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = TextOnDark,

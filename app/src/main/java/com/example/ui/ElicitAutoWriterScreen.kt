@@ -73,6 +73,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.AbdiUnisapJournalHelper
@@ -294,7 +295,7 @@ fun ElicitAutoWriterScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Riset Otomatis · SkripsiKu AI",
+                        text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Riset Otomatis · ${BuildConfig.APP_DISPLAY_NAME} AI",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextOnDark,

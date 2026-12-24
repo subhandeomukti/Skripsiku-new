@@ -107,7 +107,7 @@ fun AppUpdateDialog(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Update SkripsiKu Tersedia",
+                            text = "Update ${BuildConfig.APP_DISPLAY_NAME} Tersedia",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = InkDarkTeal

@@ -142,7 +142,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 ) {
                     Image(
                         painter = painterResource(R.drawable.img_skripsiku_hero),
-                        contentDescription = "Ruang kerja akademik SkripsiKu",
+                        contentDescription = "Ruang kerja akademik ${BuildConfig.APP_DISPLAY_NAME}",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.matchParentSize()
                     )
@@ -180,7 +180,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Selamat datang di SkripsiKu! Semoga ruang tulis ini membantu mempermudah setiap makalah, jurnal, dan skripsimu. Gunakan dengan bijak dan terus berkarya.",
+                            text = "Selamat datang di ${BuildConfig.APP_DISPLAY_NAME}! Semoga ruang tulis ini membantu mempermudah setiap makalah, jurnal, dan skripsimu. Gunakan dengan bijak dan terus berkarya.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Medium,

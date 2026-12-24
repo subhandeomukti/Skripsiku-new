@@ -244,7 +244,7 @@ fun MaintenanceNoticeScreen(
                         Spacer(Modifier.height(16.dp))
 
                         Text(
-                            text = "Saya selaku Founder & Developer SkripsiKu akan berusaha semaksimal mungkin agar perbaikan segera selesai dan aplikasi dapat kembali digunakan.",
+                            text = "Saya selaku Founder & Developer ${BuildConfig.APP_DISPLAY_NAME} akan berusaha semaksimal mungkin agar perbaikan segera selesai dan aplikasi dapat kembali digunakan.",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.5.sp,
                                 lineHeight = 20.sp
@@ -321,7 +321,7 @@ fun MaintenanceNoticeScreen(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Founder & Developer SkripsiKu",
+                            text = "Founder & Developer ${BuildConfig.APP_DISPLAY_NAME}",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
                             color = inkMuted,
                             textAlign = TextAlign.Center
