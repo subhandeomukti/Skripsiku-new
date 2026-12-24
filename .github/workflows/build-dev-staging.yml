@@ -196,33 +196,39 @@ jobs:
           REPO_FULL: ${{ github.repository }}
         run: |
           mkdir -p staging_out
-          REPO_OWNER="${REPO_FULL%%/*}"
-          REPO_NAME="${REPO_FULL#*/}"
-          LAPTOP_DEV_URL="https://${REPO_OWNER}.github.io/${REPO_NAME}/kalam-dev.html"
-          cat > staging_out/Buka-Kalam-Dev-Laptop.bat <<EOF
-          @echo off
-          setlocal
-          set "DEV_URL=${LAPTOP_DEV_URL}"
-          echo Membuka Kalam (Dev) untuk Laptop...
-          if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
-            start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --app=%DEV_URL%
-            exit /b 0
-          )
-          if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" (
-            start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --app=%DEV_URL%
-            exit /b 0
-          )
-          if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
-            start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --app=%DEV_URL%
-            exit /b 0
-          )
-          if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" (
-            start "" "%LocalAppData%\Google\Chrome\Application\chrome.exe" --app=%DEV_URL%
-            exit /b 0
-          )
-          start "" "%DEV_URL%"
-          exit /b 0
-          EOF
+          python3 - <<'PY'
+          import os
+          owner, name = os.environ["REPO_FULL"].split("/", 1)
+          url = f"https://{owner}.github.io/{name}/kalam-dev.html"
+          bat = "\r\n".join([
+              "@echo off",
+              "setlocal",
+              f'set "DEV_URL={url}"',
+              "echo Membuka Kalam (Dev) untuk Laptop...",
+              'if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" (',
+              '  start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --app=%DEV_URL%',
+              "  exit /b 0",
+              ")",
+              'if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" (',
+              '  start "" "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" --app=%DEV_URL%',
+              "  exit /b 0",
+              ")",
+              'if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" (',
+              '  start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --app=%DEV_URL%',
+              "  exit /b 0",
+              ")",
+              'if exist "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" (',
+              '  start "" "%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe" --app=%DEV_URL%',
+              "  exit /b 0",
+              ")",
+              'start "" "%DEV_URL%"',
+              "exit /b 0",
+              "",
+          ])
+          with open("staging_out/Buka-Kalam-Dev-Laptop.bat", "wb") as f:
+              f.write(bat.encode("utf-8"))
+          print("Launcher created for", url)
+          PY
 
       - name: Generate dev-version.json manifest
         env:
