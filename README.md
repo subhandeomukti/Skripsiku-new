@@ -12,3 +12,7 @@ https://subhandeomukti.github.io/Skripsiku-new/
 - Format **Makalah**, **Jurnal Baitul Hikmah**, dan **Skripsi Lengkap**
 - Ekspor langsung ke **PDF** dan **Word (.docx)**
 - Pengingat sholat harian dengan suara **Adzan Makkah** otomatis
+
+## Hak Cipta & Lisensi
+Hak Cipta © 2026 **Subhan Deo Mukti** (`subhandeomukti@gmail.com`). Seluruh hak cipta dilindungi undang-undang — lihat berkas [LICENSE](./LICENSE).
+
