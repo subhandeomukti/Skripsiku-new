@@ -645,12 +645,12 @@ export function bindStudioEvents() {
       return;
     }
     openNewDocModal("SKRIPSI", {
-      name: "Perangkat Pembelajaran & RPS OBE (Khusus Dosen)",
+      name: "Wajib IAZ — Perangkat Pembelajaran & RPS OBE (Khusus Dosen)",
       category: "RPS_DOSEN",
       isDosenOnly: true,
       docType: "SKRIPSI",
       campusTemplate: "RPS_OBE_DOSEN",
-      institution: "Institut Kiai Haji Abu Zairi Bondowoso",
+      institution: "Institut KH. Abu Zairi, Bondowoso",
       defaultTitle: "Perangkat Pembelajaran OBE — Ekonomi Kepesantrenan",
       defaultSubtitle: "Kontrak Perkuliahan, Analisis Pembelajaran, RPS 16 Minggu, Rubrik CPMK & RTM (PjBL)",
       defaultCourseName: "Ekonomi Kepesantrenan",

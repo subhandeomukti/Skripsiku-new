@@ -387,6 +387,18 @@ function renderTemplates() {
     const catLabel = TEMPLATE_CAT_LABELS[t.category] || t.category || t.docType;
     const marginStr = `${t.marginTopCm ?? 4}-${t.marginLeftCm ?? 3}-${t.marginRightCm ?? 3}-${t.marginBottomCm ?? 3} cm`;
     const badgeSrc = t.isBuiltin ? "Bawaan Resmi" : "Cloud";
+    const mandatoryIazIds = new Set([
+      "LAPORAN_PKM_IAZ",
+      "PROPOSAL_SKRIPSI_IAZ",
+      "PROPOSAL_PENELITIAN_IKHAS",
+      "PROPOSAL_PKM_IAZ",
+      "RPS_OBE_DOSEN",
+      "IAZ_MAKALAH_WAJIB",
+      "BAITUL_HIKMAH_IAZ"
+    ]);
+    const wajibBadge = mandatoryIazIds.has(String(t.campusTemplate || "").toUpperCase())
+      ? `<span class="badge-pill" style="background:rgba(22,101,52,0.14);color:#166534">Wajib IAZ</span>`
+      : "";
     const dosenBadge = isDosenOnlyTemplate(t)
       ? `<span class="badge-pill" style="background:rgba(37,99,235,0.14);color:#1D4ED8">Khusus Dosen</span>`
       : "";
@@ -403,6 +415,7 @@ function renderTemplates() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <span class="badge-pill">${escapeHtml(catLabel)}</span>
+          ${wajibBadge}
           ${dosenBadge}
         </div>
         <span class="item-meta">${escapeHtml(badgeSrc)} • ${escapeHtml(t.updatedLabel || "Terbaru")}</span>

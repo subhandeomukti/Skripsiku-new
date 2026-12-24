@@ -12,11 +12,11 @@ object AcademicTemplateCatalogHelper {
     const val PROPOSAL_SKRIPSI_TEMPLATE_ID = "PROPOSAL_SKRIPSI_IAZ"
     const val RPS_OBE_DOSEN_TEMPLATE_ID = "RPS_OBE_DOSEN"
 
-    const val INSTITUTION_STIS_IAZ = "Sekolah Tinggi Ilmu Syariah Abu Zairi Bondowoso"
-    const val INSTITUTION_IKHAS = "Institut Kiai Haji Abu Zairi Bondowoso"
-    const val INSTITUTION_LP2M_IKHAS = "LP2M — Institut Kiai Haji Abu Zairi Bondowoso"
-    const val INSTITUTION_LP2M_STIS = "LP2M — Sekolah Tinggi Ilmu Syariah Abu Zairi Bondowoso"
-    const val INSTITUTION_LPM_IKHAS = "LPM — Institut Kiai Haji Abu Zairi Bondowoso"
+    const val INSTITUTION_STIS_IAZ = "Institut KH. Abu Zairi, Bondowoso"
+    const val INSTITUTION_IKHAS = "Institut KH. Abu Zairi, Bondowoso"
+    const val INSTITUTION_LP2M_IKHAS = "LP2M — Institut KH. Abu Zairi, Bondowoso"
+    const val INSTITUTION_LP2M_STIS = "LP2M — Institut KH. Abu Zairi, Bondowoso"
+    const val INSTITUTION_LPM_IKHAS = "LPM — Institut KH. Abu Zairi, Bondowoso"
 
     val ALL_TEMPLATE_IDS = setOf(
         LAPORAN_PKM_TEMPLATE_ID,
@@ -34,11 +34,11 @@ object AcademicTemplateCatalogHelper {
     fun isDosenOnlyTemplateId(id: String): Boolean = isRpsObeTemplateId(id)
 
     fun displayNameFor(id: String): String = when (id.trim()) {
-        LAPORAN_PKM_TEMPLATE_ID -> "Laporan Kegiatan PKM (STIS Abu Zairi)"
-        PROPOSAL_PENELITIAN_TEMPLATE_ID -> "Proposal Penelitian LP2M (IKHAS Bondowoso)"
-        PROPOSAL_PKM_TEMPLATE_ID -> "Proposal PKM LP2M (STIS Abu Zairi)"
-        PROPOSAL_SKRIPSI_TEMPLATE_ID -> "Proposal Skripsi (STIS Abu Zairi)"
-        RPS_OBE_DOSEN_TEMPLATE_ID -> "Perangkat Pembelajaran & RPS OBE (Khusus Dosen)"
+        LAPORAN_PKM_TEMPLATE_ID -> "Wajib IAZ — Laporan Kegiatan PKM"
+        PROPOSAL_PENELITIAN_TEMPLATE_ID -> "Wajib IAZ — Proposal Penelitian LP2M"
+        PROPOSAL_PKM_TEMPLATE_ID -> "Wajib IAZ — Proposal PKM LP2M"
+        PROPOSAL_SKRIPSI_TEMPLATE_ID -> "Wajib IAZ — Proposal Skripsi"
+        RPS_OBE_DOSEN_TEMPLATE_ID -> "Wajib IAZ — Perangkat Pembelajaran & RPS OBE (Khusus Dosen)"
         else -> ""
     }
 
@@ -182,7 +182,7 @@ Ketua
 - Tempat, Tanggal Lahir : [Kota, Tanggal Bulan Tahun]
 - NIDN : [Nomor]
 - Jabatan Fungsional : [Jabatan]
-- Institusi / Prodi : [STIS Abu Zairi / Prodi]
+- Institusi / Prodi : [Institut KH. Abu Zairi / Prodi]
 - Alamat : [Alamat Lengkap]
 - No. HP / Email : [No. HP] / [Email]
 
@@ -573,9 +573,9 @@ Tim pengabdian menyampaikan terima kasih kepada pengurus mitra, tokoh masyarakat
             "Surat Keterangan Layak Seminar Proposal",
             """
 YAYASAN PONDOK PESANTREN ISLAM SALAFIYAH ABU ZAIRI
-SEKOLAH TINGGI ILMU SYARIAH ABU ZAIRI BONDOWOSO
+INSTITUT KH. ABU ZAIRI BONDOWOSO
 Jln. Raya Pakisan Rt 06 Rw 01 Pakisan – Tlogosari – Bondowoso 68272
-Telp. +6285238077775 | Website: www.stisabuzairi.ac.id | Email: admin@stisabuzairi.ac.id
+Telp. +6285238077775 | Website: www.abuzairi.ac.id | Email: admin@abuzairi.ac.id
 
 SURAT KETERANGAN
 

@@ -267,7 +267,7 @@ fun DocumentSetupScreen(
                                 campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
                                 campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_IKHAS
                             },
-                            label = { Text("Proposal Penelitian IKHAS", maxLines = 1) },
+                            label = { Text("Wajib IAZ: Proposal Penelitian", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_makalah_proposal_penelitian")
                         )
                         FilterChip(
@@ -276,7 +276,7 @@ fun DocumentSetupScreen(
                                 campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
                                 campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_STIS
                             },
-                            label = { Text("Proposal PKM STIS", maxLines = 1) },
+                            label = { Text("Wajib IAZ: Proposal PKM", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_makalah_proposal_pkm")
                         )
                     }
@@ -389,7 +389,7 @@ fun DocumentSetupScreen(
                                 campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID
                                 campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ
                             },
-                            label = { Text("Laporan PKM (STIS)", maxLines = 1) },
+                            label = { Text("Wajib IAZ: Laporan PKM", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_laporan_pkm_iaz")
                         )
                         FilterChip(
@@ -398,7 +398,7 @@ fun DocumentSetupScreen(
                                 campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID
                                 campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ
                             },
-                            label = { Text("Proposal Skripsi (STIS)", maxLines = 1) },
+                            label = { Text("Wajib IAZ: Proposal Skripsi", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_proposal_skripsi_iaz")
                         )
                         FilterChip(
@@ -407,7 +407,7 @@ fun DocumentSetupScreen(
                                 campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
                                 campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_IKHAS
                             },
-                            label = { Text("Proposal Penelitian (IKHAS)", maxLines = 1) },
+                            label = { Text("Wajib IAZ: Proposal Penelitian", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_proposal_penelitian_ikhas")
                         )
                         FilterChip(
@@ -416,7 +416,7 @@ fun DocumentSetupScreen(
                                 campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
                                 campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_STIS
                             },
-                            label = { Text("Proposal PKM (STIS)", maxLines = 1) },
+                            label = { Text("Wajib IAZ: Proposal PKM", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_proposal_pkm_iaz")
                         )
                         if (isDosenOrAdmin) {
@@ -430,7 +430,7 @@ fun DocumentSetupScreen(
                                     if (courseName.isBlank()) courseName = "Ekonomi Kepesantrenan"
                                     if (title.isBlank()) title = "Perangkat Pembelajaran OBE — Ekonomi Kepesantrenan"
                                 },
-                                label = { Text("RPS OBE (Khusus Dosen)", maxLines = 1) },
+                                label = { Text("Wajib IAZ: RPS OBE (Dosen)", maxLines = 1) },
                                 modifier = Modifier.height(48.dp).testTag("template_chip_rps_obe_dosen")
                             )
                         }
@@ -465,15 +465,15 @@ fun DocumentSetupScreen(
                                 Text(
                                     text = when (campusTemplate) {
                                         com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID ->
-                                            "Khusus Dosen: Kontrak Kuliah (CPL 1–4), Analisis Pembelajaran, Matriks RPS 16 Minggu (100%), Referensi APA, Rubrik CPMK & RTM PjBL."
+                                            "Template Wajib Institut KH. Abu Zairi (Khusus Dosen): Kontrak Kuliah (CPL 1–4), Analisis Pembelajaran, Matriks RPS 16 Minggu (100%), Referensi APA, Rubrik CPMK & RTM PjBL."
                                         com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID ->
-                                            "Cover PKM STIS Abu Zairi · Lembar Pengesahan LP2M · Placeholder SK & Surat Selesai · Kata Pengantar · BAB I–IV lengkap."
+                                            "Template Wajib Institut KH. Abu Zairi: Cover PKM · Lembar Pengesahan LP2M · Placeholder SK & Surat Selesai · Kata Pengantar · BAB I–IV lengkap."
                                         com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID ->
-                                            "Cover Proposal · Kop & Surat Keterangan Layak Seminar Proposal · BAB I · BAB II (Tabel Penelitian Terdahulu 6 kolom) · BAB III."
+                                            "Template Wajib Institut KH. Abu Zairi: Cover Proposal · Kop & Surat Keterangan Layak Seminar Proposal · BAB I · BAB II (Tabel Penelitian Terdahulu 6 kolom) · BAB III."
                                         com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID ->
-                                            "Proposal Penelitian LP2M IKHAS (A–M): Analisis Situasi, Teori, Masalah, Metode, Evaluasi, Tabel Jadwal Bulan I–IV & Anggaran."
+                                            "Template Wajib Institut KH. Abu Zairi (LP2M, A–M): Analisis Situasi, Teori, Masalah, Metode, Evaluasi, Tabel Jadwal Bulan I–IV & Anggaran."
                                         com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID ->
-                                            "Proposal PKM LP2M STIS (A–P): Analisis, Metode, Evaluasi, Tabel Jadwal Bulan I–IV, Anggaran 6 Komponen, & Tim Pelaksana."
+                                            "Template Wajib Institut KH. Abu Zairi (LP2M, A–P): Analisis, Metode, Evaluasi, Tabel Jadwal Bulan I–IV, Anggaran 6 Komponen, & Tim Pelaksana."
                                         else ->
                                             "Cover Tabel Tim Peneliti · Halaman Pengesahan LP2M · Kata Pengantar · Daftar Isi Romawi/Arab · Abstrak & Abstract · BAB I–VI · Daftar Pustaka & Lampiran."
                                     },

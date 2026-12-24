@@ -383,7 +383,11 @@ private fun TemplateLibraryCard(
                 )
                 if (item.isBuiltin) {
                     StatusPill(
-                        text = "Resmi",
+                        text = if (
+                            com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(item.campusTemplate) ||
+                            item.campusTemplate == com.example.data.model.IazMakalahHelper.TEMPLATE_ID ||
+                            item.campusTemplate == com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID
+                        ) "Wajib IAZ" else "Resmi",
                         containerColor = Color(0xFFDCFCE7),
                         contentColor = Color(0xFF166534)
                     )
