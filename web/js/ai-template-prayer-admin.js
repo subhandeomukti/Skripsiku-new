@@ -1,5 +1,6 @@
 import {
   $,
+  APP_BRAND,
   db,
   collection,
   doc,
@@ -174,7 +175,7 @@ function renderQuotaBanner() {
   if (!el || !ext.user) return;
   const q = getQuotaStatus(ext.user.uid, ext.isAdmin);
   if (q.unlimited) {
-    el.textContent = "Kuota SkripsiKu AI: Tanpa Batas (Founder / Admin)";
+    el.textContent = `Kuota ${APP_BRAND} AI: Tanpa Batas (Founder / Admin)`;
   } else {
     const resetLabel = q.resetAt ? q.resetAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "-";
     el.textContent = `Kuota AI (${ext.role}): Sisa ${q.remaining.toLocaleString("id-ID")} / ${q.limit.toLocaleString("id-ID")} kata (reset 24 jam ~${resetLabel})`;
@@ -275,7 +276,7 @@ async function sendAiPrompt() {
         title: text.slice(0, 80) || "Percakapan Akademik",
         lastMessagePreview: text.slice(0, 120),
         messageCount: 0,
-        pinnedContextLabel: ext.aiMode === "AUTOWRITER" ? "Auto-Writer Dosen" : "SkripsiKu AI",
+        pinnedContextLabel: ext.aiMode === "AUTOWRITER" ? "Auto-Writer Dosen" : `${APP_BRAND} AI`,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -296,10 +297,10 @@ async function sendAiPrompt() {
     });
 
     const sysPrompt = ext.aiMode === "AUTOWRITER"
-      ? "Anda adalah SkripsiKu AI Auto-Writer untuk Dosen dan Peneliti Indonesia. Tulis naskah akademik/bahan ajar lengkap terstruktur rapi sesuai EYD V, tanpa simbol Markdown (**, ###, *). Jangan mengarang DOI palsu."
-      : "Anda adalah SkripsiKu AI, asisten penulisan akademik Indonesia (Skripsi, Makalah, Jurnal, EYD V, sitasi APA 7/IEEE/Chicago/Harvard). Jawab jelas, terstruktur, ramah, dan tanpa simbol Markdown (**, ###, *).";
+      ? `Anda adalah ${APP_BRAND} AI Auto-Writer untuk Dosen dan Peneliti Indonesia. Tulis naskah akademik/bahan ajar lengkap terstruktur rapi sesuai EYD V, tanpa simbol Markdown (**, ###, *). Jangan mengarang DOI palsu.`
+      : `Anda adalah ${APP_BRAND} AI, asisten penulisan akademik Indonesia (Skripsi, Makalah, Jurnal, EYD V, sitasi APA 7/IEEE/Chicago/Harvard). Jawab jelas, terstruktur, ramah, dan tanpa simbol Markdown (**, ###, *).`;
 
-    const historyCtx = ext.messages.slice(-6).map((m) => `${m.role === "user" ? "Pengguna" : "SkripsiKu AI"}: ${m.text.slice(0, 600)}`).join("\n");
+    const historyCtx = ext.messages.slice(-6).map((m) => `${m.role === "user" ? "Pengguna" : `${APP_BRAND} AI`}: ${m.text.slice(0, 600)}`).join("\n");
     const fullPrompt = historyCtx ? `${historyCtx}\nPengguna: ${text}` : text;
     const { text: aiReply } = await generateAcademicAiText(fullPrompt, sysPrompt);
 
@@ -324,7 +325,7 @@ async function sendAiPrompt() {
     renderQuotaBanner();
     selectAiChat(chatId);
   } catch (err) {
-    showToast("Gagal memanggil SkripsiKu AI: " + (err?.message || "Pastikan Firebase AI Logic aktif di Console."));
+    showToast(`Gagal memanggil ${APP_BRAND} AI: ` + (err?.message || "Pastikan Firebase AI Logic aktif di Console."));
   } finally {
     sendBtn.disabled = false;
     sendBtn.textContent = "Kirim";

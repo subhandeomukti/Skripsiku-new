@@ -11,6 +11,8 @@ object AdminConfig {
     const val DEFAULT_DEV_RELEASE_TAG_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/tag/dev-staging"
     const val DEFAULT_DEV_MAIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk"
     const val DEFAULT_DEV_ADMIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk"
+    const val DEFAULT_DEV_LAPTOP_URL = "https://subhandeomukti.github.io/Skripsiku-new/kalam-dev.html"
+    const val DEFAULT_DEV_LAPTOP_BAT_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/Buka-Kalam-Dev-Laptop.bat"
     const val DEFAULT_DEV_WORKFLOW_URL = "https://github.com/subhandeomukti/Skripsiku-new/actions/workflows/build-dev-staging.yml"
     const val DEFAULT_DEV_BRANCH = "main"
     const val DEFAULT_DEV_VERSION_CODE = 2L
@@ -138,6 +140,8 @@ data class DevStagingConfig(
     val stagingBranch: String = AdminConfig.DEFAULT_DEV_BRANCH,
     val latestVersionCode: Long = AdminConfig.DEFAULT_DEV_VERSION_CODE,
     val latestVersionName: String = AdminConfig.DEFAULT_DEV_VERSION_NAME,
+    val laptopDevUrl: String = AdminConfig.DEFAULT_DEV_LAPTOP_URL,
+    val laptopBatUrl: String = AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL,
     val mainApkUrl: String = AdminConfig.DEFAULT_DEV_MAIN_APK_URL,
     val adminApkUrl: String = AdminConfig.DEFAULT_DEV_ADMIN_APK_URL,
     val releaseUrl: String = AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL,

@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#26433E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kalam Dev" />
+  <meta name="description" content="Kalam (Dev) khusus pengembang di Laptop/Windows: Editor Skripsi/Makalah/Jurnal, Riset DOI, Kalam AI, Diagram SVG, Ekspor DOCX/PDF, Template, Ruang Kuliah &amp; Jadwal Sholat." />
+  <title>Kalam (Dev) — Aplikasi Pengembang Laptop</title>
+  <link rel="icon" type="image/png" href="./assets/skripsiku-icon.png" />
+  <link rel="apple-touch-icon" href="./assets/skripsiku-icon.png" />
+  <link rel="manifest" href="./kalam-dev.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./studio.css" />
+</head>
+<body>
+  <div class="sk-app-layout">
+    <!-- Left Sidebar Rail (Laptop / Desktop) -->
+    <aside class="sk-sidebar no-print" id="skSidebar" aria-label="Navigasi Utama Kalam Dev">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <a href="./index.html?portal=1" class="brand" style="margin-bottom:14px">
+          <img src="./assets/skripsiku-icon.png" alt="Logo Kalam Dev" class="brand-icon" />
+          <div class="brand-text">
+            <span class="brand-name">Kalam (Dev)</span>
+            <span class="brand-sub">Aplikasi Laptop Pengembang</span>
+          </div>
+        </a>
+
+        <button type="button" class="sk-nav-btn active" data-sk-page="beranda">
+          <span class="sk-nav-icon" aria-hidden="true">🏠</span><span>Beranda &amp; Naskah</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="editor">
+          <span class="sk-nav-icon" aria-hidden="true">✍️</span><span>Editor Naskah</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="riset">
+          <span class="sk-nav-icon" aria-hidden="true">🔎</span><span>Riset &amp; Referensi DOI</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="ai">
+          <span class="sk-nav-icon" aria-hidden="true">✨</span><span>Kalam AI</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="studio">
+          <span class="sk-nav-icon" aria-hidden="true">🧩</span><span>Studio Diagram &amp; Ekspor</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="template">
+          <span class="sk-nav-icon" aria-hidden="true">📚</span><span>Pustaka Template</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="kuliah">
+          <span class="sk-nav-icon" aria-hidden="true">🎓</span><span>Ruang Kuliah</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="sholat">
+          <span class="sk-nav-icon" aria-hidden="true">🕌</span><span>Jadwal Sholat</span>
+        </button>
+        <button type="button" class="sk-nav-btn hidden" id="sidebarAdminBtn" data-sk-page="admin">
+          <span class="sk-nav-icon" aria-hidden="true">🛡️</span><span>Admin / Founder</span>
+        </button>
+        <button type="button" class="sk-nav-btn" data-sk-page="panduan">
+          <span class="sk-nav-icon" aria-hidden="true">📖</span><span>Panduan</span>
+        </button>
+      </div>
+
+      <div class="dark-glass-card" style="padding:12px 14px;margin-top:16px">
+        <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent-mint)">Naskah Aktif</div>
+        <div id="sidebarActiveDoc" style="font-size:0.84rem;font-weight:700;color:#FFFFFF;margin-top:4px;word-break:break-word">Belum ada naskah</div>
+        <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">
+          <a href="./index.html?portal=1" class="btn-ghost btn-sm" style="justify-content:center">Portal Publik SkripsiKu</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="sk-main-content">
+      <header class="topbar no-print" id="mainTopbar">
+        <div class="topbar-inner">
+          <a href="./index.html?portal=1" class="brand">
+            <img src="./assets/skripsiku-icon.png" alt="Logo Kalam Dev" class="brand-icon" />
+            <div class="brand-text">
+              <span class="brand-name">Kalam (Dev) • Laptop</span>
+              <span class="brand-sub" id="topbarSubtitle">Lingkungan Uji Pengembang (Windows / Browser)</span>
+            </div>
+          </a>
+          <div class="topbar-actions">
+            <span class="role-chip" style="background:rgba(245,158,11,0.18);color:#FDE68A;border:1px solid rgba(245,158,11,0.4)">DEV LAPTOP</span>
+            <span id="roleBadge" class="role-chip mahasiswa hidden">MAHASISWA</span>
+            <button type="button" id="installWebAppBtn" class="btn-ghost hidden">Pasang di Laptop</button>
+            <a href="./index.html?portal=1" class="btn-ghost">Portal Publik</a>
+            <button type="button" id="signOutBtn" class="btn-ghost hidden">Keluar</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="container app-shell">
+        <div id="globalMaintenanceBanner" class="status-banner pending hidden no-print" style="margin-bottom:14px"></div>
+
+        <!-- Auth Gate -->
+        <section id="authGateSection" class="frosted-card no-print">
+          <span class="badge-pill"><span class="dot"></span>Versi Dev Khusus Pengembang Laptop</span>
+          <h1 class="hero-title" style="font-size:clamp(1.6rem,3.4vw,2.2rem)">Masuk ke Kalam (Dev) Laptop</h1>
+          <p class="hero-desc">
+            Uji seluruh fitur terbaru <strong>Kalam (Dev)</strong> langsung dari <strong>Laptop / Windows (Chrome atau Edge)</strong> tanpa perlu memasang APK tes di HP: <strong>Editor Skripsi/Makalah/Jurnal</strong>, <strong>Riset &amp; Referensi DOI</strong>, <strong>Kalam AI</strong>, <strong>Studio Diagram SVG &amp; Ekspor .DOCX/PDF</strong>, <strong>Pustaka Template</strong>, <strong>Ruang Kuliah Online</strong>, dan <strong>Jadwal Sholat</strong>. Publik tetap menggunakan nama <strong>SkripsiKu</strong>.
+          </p>
+          <div id="authNoticeBanner" class="status-banner info hidden"></div>
+          <div id="inAppBrowserBanner" class="status-banner pending hidden">
+            <strong>Terdeteksi browser dalam aplikasi.</strong>
+            Login Google diblokir oleh browser tersebut. Ketuk tombol di bawah untuk menyalin tautan, lalu buka langsung di <strong>Chrome / Edge</strong> pada Laptop Anda.
+            <div class="cta-row" style="margin-top:10px">
+              <button type="button" id="copyPageUrlBtn" class="btn-secondary btn-sm">Salin Tautan untuk Chrome / Edge</button>
+            </div>
+          </div>
+          <div class="cta-row">
+            <button type="button" id="googleSignInBtn" class="btn-primary">Masuk dengan Google (Laptop)</button>
+            <button type="button" id="googleRedirectBtn" class="btn-secondary">Alternatif Login Redirect</button>
+            <a href="./index.html?portal=1" class="btn-secondary">Kembali ke Portal SkripsiKu</a>
+          </div>
+        </section>
+
+        <!-- Full App Hub Workspace -->
+        <section id="hubWorkspace" class="hidden no-print">
+          <div id="hubErrorBanner" class="status-banner error hidden"></div>
+
+          <!-- PAGE 1: BERANDA & NASKAH -->
+          <div id="pageBeranda" class="sk-page-panel">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+                <div>
+                  <span id="hubWelcomeBadge" class="badge-pill">Akun Aktif</span>
+                  <h2 id="hubGreetingTitle" style="margin:10px 0 4px;font-family:'Playfair Display',Georgia,serif">Selamat Datang di Kalam (Dev)</h2>
+                  <p id="hubGreetingSub" style="margin:0;color:var(--ink-muted);font-size:0.9rem"></p>
+                  <p id="berandaProfileLine" style="margin:6px 0 0;color:var(--ink-muted);font-size:0.82rem;font-weight:600"></p>
+                </div>
+                <div class="cta-row">
+                  <button type="button" id="btnEditProfile" class="btn-secondary btn-sm">Edit Profil</button>
+                  <button type="button" class="btn-primary btn-sm" data-sk-page="editor">Buka Editor</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sk-stats-grid">
+              <div class="sk-stat-card">
+                <div class="sk-stat-label">Total Naskah</div>
+                <div class="sk-stat-value" id="statDocCount">0</div>
+              </div>
+              <div class="sk-stat-card">
+                <div class="sk-stat-label">Total Kata</div>
+                <div class="sk-stat-value" id="statWordCount">0</div>
+              </div>
+              <div class="sk-stat-card">
+                <div class="sk-stat-label">Progres Bab</div>
+                <div class="sk-stat-value" id="statSectionProgress">0%</div>
+              </div>
+              <div class="sk-stat-card">
+                <div class="sk-stat-label">Target Harian</div>
+                <div class="sk-stat-value" id="statDailyGoal">500 kata</div>
+              </div>
+            </div>
+
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h3 style="margin:0 0 10px;font-size:1.02rem">Buat Naskah Baru</h3>
+              <div class="sk-quick-tiles">
+                <button type="button" id="btnNewMakalah" class="sk-tile">
+                  <span class="sk-tile-title">+ Makalah</span>
+                  <span class="sk-tile-sub">A4 • Margin 4-3-3-3 cm • Tanpa Abstrak</span>
+                </button>
+                <button type="button" id="btnNewJurnal" class="sk-tile">
+                  <span class="sk-tile-title">+ Artikel Jurnal</span>
+                  <span class="sk-tile-sub">Abstrak, IMRaD &amp; Daftar Pustaka DOI</span>
+                </button>
+                <button type="button" id="btnNewSkripsi" class="sk-tile">
+                  <span class="sk-tile-title">+ Skripsi Lengkap</span>
+                  <span class="sk-tile-sub">SN-Dikti BAB I–V &amp; Kata Pengantar</span>
+                </button>
+                <button type="button" class="sk-tile" data-sk-page="ai">
+                  <span class="sk-tile-title">Kalam AI</span>
+                  <span class="sk-tile-sub">Asisten riset, parafrase &amp; outline EYD V</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h3 style="margin:0 0 10px;font-size:1.02rem">Akses Cepat Fitur Kalam (Dev)</h3>
+              <div class="sk-quick-tiles">
+                <button type="button" class="sk-tile" data-sk-page="riset">
+                  <span class="sk-tile-title">Riset &amp; DOI</span>
+                  <span class="sk-tile-sub">Cari OpenAlex, Crossref &amp; SINTA/Garuda</span>
+                </button>
+                <button type="button" class="sk-tile" data-sk-page="studio">
+                  <span class="sk-tile-title">Studio &amp; Ekspor</span>
+                  <span class="sk-tile-sub">Diagram SVG, Parafrase, .DOCX &amp; PDF</span>
+                </button>
+                <button type="button" class="sk-tile" data-sk-page="kuliah">
+                  <span class="sk-tile-title">Ruang Kuliah</span>
+                  <span class="sk-tile-sub">Live slide presenter, kamera/mic &amp; ACC</span>
+                </button>
+                <button type="button" class="sk-tile" data-sk-page="template">
+                  <span class="sk-tile-title">Pustaka Template</span>
+                  <span class="sk-tile-sub">Template kampus &amp; jurnal resmi</span>
+                </button>
+              </div>
+            </div>
+
+            <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+              <h3 style="margin:0;color:#FFFFFF">Naskah Saya (Tersinkron Cloud Firebase)</h3>
+            </div>
+            <div id="berandaDocsGrid" class="cards-grid"></div>
+          </div>
+
+          <!-- PAGE 2: EDITOR NASKAH -->
+          <div id="pageEditor" class="sk-page-panel hidden">
+            <div id="editorEmptyNotice" class="frosted-card">
+              <h3 style="margin:0 0 8px">Belum Ada Naskah Aktif</h3>
+              <p style="margin:0 0 12px;color:var(--ink-muted);font-size:0.9rem">Pilih naskah di Beranda atau buat naskah Makalah, Jurnal, atau Skripsi baru untuk mulai menulis.</p>
+              <button type="button" class="btn-primary btn-sm" data-sk-page="beranda">Kembali ke Beranda &amp; Buat Naskah</button>
+            </div>
+
+            <div id="editorWorkspaceBody" class="hidden">
+              <div class="frosted-card" style="margin-bottom:14px">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+                  <div style="min-width:0;flex:1">
+                    <h2 id="editorDocTitle" style="margin:0 0 4px;font-family:'Playfair Display',Georgia,serif;font-size:1.35rem;word-break:break-word">Judul Naskah</h2>
+                    <div id="editorDocMeta" style="font-size:0.82rem;color:var(--ink-muted)"></div>
+                  </div>
+                  <div class="cta-row" style="align-items:center">
+                    <select id="editorDocSelect" class="field-select" style="width:auto;min-width:170px;margin:0"></select>
+                    <button type="button" id="editorSettingsBtn" class="btn-secondary btn-sm">Atur Template</button>
+                    <button type="button" id="editorExportDocxBtn" class="btn-accent btn-sm">Unduh .DOCX</button>
+                    <button type="button" id="editorExportPdfBtn" class="btn-secondary btn-sm">Cetak PDF</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sk-editor-grid">
+                <div class="frosted-card" style="padding:14px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                    <strong style="font-size:0.92rem">Daftar Bab / Bagian</strong>
+                    <button type="button" id="editorAddSectionBtn" class="btn-secondary btn-sm">+ Bab</button>
+                  </div>
+                  <div id="editorSectionList" class="sk-section-list"></div>
+                </div>
+
+                <div class="frosted-card" style="padding:16px">
+                  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                    <div>
+                      <div id="editorActiveChapter" style="font-size:0.74rem;font-weight:800;color:#1B8A6B;text-transform:uppercase;letter-spacing:0.04em"></div>
+                      <h3 id="editorActiveSectionTitle" style="margin:2px 0 0;font-size:1.1rem">Pilih Bab</h3>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+                      <span id="editorSectionWordCount" class="badge-pill">0 kata</span>
+                      <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:600;cursor:pointer">
+                        <input type="checkbox" id="editorCompleteCheckbox" /> Selesai
+                      </label>
+                    </div>
+                  </div>
+
+                  <textarea id="editorContentInput" class="sk-editor-textarea" placeholder="Mulai tulis isi bab di sini... Penyimpanan otomatis setiap 2 detik ke cloud Firebase."></textarea>
+
+                  <div class="cta-row" style="margin-top:12px">
+                    <button type="button" id="editorSaveBtn" class="btn-primary btn-sm">Simpan Sekarang</button>
+                    <button type="button" id="editorCleanEydBtn" class="btn-secondary btn-sm">Rapikan EYD V</button>
+                    <button type="button" id="editorAiAssistBtn" class="btn-accent btn-sm">Minta Draft AI</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PAGE 3: RISET & REFERENSI DOI -->
+          <div id="pageRiset" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h2 style="margin:0 0 6px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Riset Jurnal &amp; Verifikasi DOI</h2>
+              <p style="margin:0 0 12px;font-size:0.88rem;color:var(--ink-muted)">Pencarian langsung dari <strong>OpenAlex</strong>, <strong>Crossref</strong>, dan filter jurnal Indonesia (<strong>SINTA / Garuda</strong>). Simpan ke naskah aktif dan sisipkan sitasi otomatis.</p>
+              <div class="input-row">
+                <input id="researchQueryInput" type="text" class="field-input" placeholder="Cari topik jurnal, kata kunci, atau judul artikel..." />
+                <select id="researchFilterSelect" class="field-select" style="width:auto;min-width:150px">
+                  <option value="ALL">Semua Sumber</option>
+                  <option value="OPENALEX">OpenAlex</option>
+                  <option value="CROSSREF">Crossref DOI</option>
+                  <option value="SINTA_GARUDA">Indonesia (SINTA/Garuda)</option>
+                </select>
+                <button type="button" id="researchSearchBtn" class="btn-primary btn-sm">Cari Jurnal</button>
+              </div>
+            </div>
+
+            <div id="researchResultsGrid" class="cards-grid" style="margin-bottom:18px"></div>
+
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h3 style="margin:0 0 10px">Tambah Referensi Manual / Cek DOI</h3>
+              <div class="modal-grid-2">
+                <input id="manualRefTitleInput" type="text" class="field-input" placeholder="Judul artikel / buku" />
+                <input id="manualRefAuthorsInput" type="text" class="field-input" placeholder="Penulis (pisahkan dengan ; )" />
+                <input id="manualRefYearInput" type="text" class="field-input" placeholder="Tahun terbit (mis. 2024)" />
+                <input id="manualRefJournalInput" type="text" class="field-input" placeholder="Nama jurnal / penerbit" />
+              </div>
+              <div class="input-row" style="margin-top:8px">
+                <input id="manualRefDoiInput" type="text" class="field-input" placeholder="DOI (mis. 10.1000/xyz123)" />
+                <button type="button" id="verifyDoiBtn" class="btn-secondary btn-sm">Verifikasi DOI</button>
+                <button type="button" id="addManualRefBtn" class="btn-accent btn-sm">+ Simpan Referensi</button>
+              </div>
+            </div>
+
+            <div class="frosted-card" style="margin-bottom:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+                <h3 style="margin:0">Daftar Pustaka Otomatis</h3>
+                <div class="cta-row">
+                  <button type="button" id="copyBibBtn" class="btn-secondary btn-sm">Salin Daftar Pustaka</button>
+                  <button type="button" id="auditBibBtn" class="btn-accent btn-sm">Audit Sitasi</button>
+                </div>
+              </div>
+              <div id="bibAuditOutput" class="status-banner info hidden" style="margin-bottom:10px"></div>
+              <pre id="bibPreviewBox" style="margin:0;padding:14px;border-radius:14px;background:rgba(14,45,41,0.06);white-space:pre-wrap;word-break:break-word;font-family:'Plus Jakarta Sans',sans-serif;font-size:0.86rem;line-height:1.6"></pre>
+            </div>
+
+            <h3 style="margin:0 0 10px;color:#FFFFFF">Referensi Tersimpan pada Naskah Aktif</h3>
+            <div id="savedRefsGrid" class="cards-grid"></div>
+          </div>
+
+          <!-- PAGE 4: KALAM AI -->
+          <div id="pageAi" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:14px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+                <div>
+                  <h2 style="margin:0 0 4px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Kalam AI</h2>
+                  <div id="aiQuotaBanner" class="badge-pill" style="margin-top:4px">Kuota Harian: 10.000 kata / 24 jam</div>
+                </div>
+                <div class="cta-row">
+                  <button type="button" id="aiModeChatBtn" class="btn-primary btn-sm">Mode Konsultasi</button>
+                  <button type="button" id="aiModeAutoWriterBtn" class="btn-secondary btn-sm">Auto-Writer (Dosen/Admin)</button>
+                  <button type="button" id="aiNewChatBtn" class="btn-accent btn-sm">+ Obrolan Baru</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sk-ai-grid">
+              <div class="frosted-card" style="padding:14px">
+                <strong style="display:block;margin-bottom:8px;font-size:0.9rem">Riwayat Obrolan</strong>
+                <div id="aiChatHistoryList" class="sk-section-list"></div>
+              </div>
+
+              <div class="frosted-card" style="padding:14px">
+                <div id="aiMessagesFeed" class="sk-ai-messages"></div>
+                <div class="input-row" style="margin-top:12px">
+                  <textarea id="aiPromptInput" class="field-textarea" style="min-height:64px;flex:1" placeholder="Tanyakan teori, metodologi, rumusan masalah, atau minta perbaikan bahasa EYD V..."></textarea>
+                  <button type="button" id="aiSendBtn" class="btn-primary btn-sm" style="align-self:flex-end">Kirim</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PAGE 5: STUDIO DIAGRAM, PARAFRASE & EKSPOR -->
+          <div id="pageStudio" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h2 style="margin:0 0 6px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Studio Diagram SVG &amp; Ekspor Naskah</h2>
+              <div id="exportDocSummary" style="font-size:0.88rem;color:var(--ink-muted);margin-bottom:12px">Pilih naskah aktif untuk mengekspor ke .DOCX, PDF, HTML, atau TXT.</div>
+              <div class="cta-row">
+                <button type="button" id="studioExportDocxBtn" class="btn-accent btn-sm">Ekspor Word (.DOCX)</button>
+                <button type="button" id="studioExportPdfBtn" class="btn-primary btn-sm">Cetak / Simpan PDF</button>
+                <button type="button" id="studioExportHtmlBtn" class="btn-secondary btn-sm">Ekspor .HTML</button>
+                <button type="button" id="studioExportTxtBtn" class="btn-secondary btn-sm">Ekspor .TXT</button>
+              </div>
+            </div>
+
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h3 style="margin:0 0 10px">Generator Diagram Akademik (SVG)</h3>
+              <div class="modal-grid-2">
+                <input id="diagramTitleInput" type="text" class="field-input" placeholder="Judul Diagram (mis. Alur Penelitian)" />
+                <select id="diagramTypeSelect" class="field-select">
+                  <option value="ALUR_PENELITIAN">Alur Penelitian</option>
+                  <option value="KERANGKA_PEMIKIRAN">Kerangka Pemikiran</option>
+                  <option value="DIAGRAM_ALIR">Flowchart Proses</option>
+                </select>
+              </div>
+              <textarea id="diagramStepsInput" class="field-textarea" style="min-height:110px" placeholder="Tulis satu langkah per baris...&#10;Identifikasi Masalah&#10;Kajian Pustaka&#10;Pengumpulan Data&#10;Analisis &amp; Kesimpulan"></textarea>
+              <div class="cta-row" style="margin-bottom:12px">
+                <button type="button" id="generateDiagramBtn" class="btn-primary btn-sm">Buat Pratinjau SVG</button>
+                <button type="button" id="saveDiagramBtn" class="btn-accent btn-sm">Simpan ke Naskah</button>
+              </div>
+              <div id="diagramPreviewCanvas" class="sk-diagram-preview">
+                <span style="color:var(--ink-light-muted);font-size:0.86rem">Pratinjau diagram SVG akan muncul di sini.</span>
+              </div>
+            </div>
+
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h3 style="margin:0 0 10px">Parafrase &amp; Perapian Bahasa EYD V</h3>
+              <div class="modal-grid-2">
+                <textarea id="paraphraseInput" class="field-textarea" style="min-height:140px" placeholder="Tempel paragraf yang ingin dirapikan atau diparafrase..."></textarea>
+                <textarea id="paraphraseOutput" class="field-textarea" style="min-height:140px" placeholder="Hasil perapian EYD V / parafrase AI akan tampil di sini..." readonly></textarea>
+              </div>
+              <div class="cta-row" style="margin-top:8px">
+                <button type="button" id="paraphraseCleanBtn" class="btn-secondary btn-sm">Rapikan EYD V Lokal</button>
+                <button type="button" id="paraphraseAiBtn" class="btn-accent btn-sm">Parafrase Akademik (AI)</button>
+              </div>
+            </div>
+
+            <h3 style="margin:0 0 10px;color:#FFFFFF">Diagram Tersimpan pada Naskah Aktif</h3>
+            <div id="savedDiagramsGrid" class="cards-grid"></div>
+          </div>
+
+          <!-- PAGE 6: PUSTAKA TEMPLATE -->
+          <div id="pageTemplate" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+                <div>
+                  <h2 style="margin:0 0 4px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Pustaka Template Kampus &amp; Jurnal</h2>
+                  <p style="margin:0;font-size:0.86rem;color:var(--ink-muted)">Gunakan template margin, font, dan gaya sitasi resmi yang dibagikan di Kalam (Dev).</p>
+                </div>
+                <button type="button" id="openTemplateReportBtn" class="btn-secondary btn-sm">Laporkan / Ajukan Template</button>
+              </div>
+              <div class="input-row">
+                <input id="templateSearchInput" type="text" class="field-input" placeholder="Cari nama kampus, jurnal, atau template..." />
+                <select id="templateCategoryFilter" class="field-select" style="width:auto;min-width:170px">
+                  <option value="ALL">Semua Kategori (12+)</option>
+                  <option value="MAKALAH">Makalah</option>
+                  <option value="JURNAL">Jurnal</option>
+                  <option value="SKRIPSI">Skripsi / TA</option>
+                  <option value="LAPORAN_PENELITIAN">Laporan Penelitian</option>
+                  <option value="PROPOSAL_PENELITIAN">Proposal Penelitian</option>
+                  <option value="ARTIKEL_ILMIAH">Artikel Ilmiah</option>
+                  <option value="LAINNYA">Lainnya</option>
+                </select>
+              </div>
+            </div>
+            <div id="templatesLibraryGrid" class="cards-grid"></div>
+          </div>
+
+          <!-- PAGE 7: RUANG KULIAH ONLINE -->
+          <div id="pageKuliah" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:18px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+                <div>
+                  <span class="badge-pill"><span class="dot"></span>Ruang Kuliah Live</span>
+                  <h2 style="margin:8px 0 4px;font-family:'Playfair Display',Georgia,serif">Ruang Kuliah, Bahan Ajar &amp; ACC</h2>
+                  <p style="margin:0;color:var(--ink-muted);font-size:0.88rem">Sinkronisasi real-time slide presentasi, kamera/mic browser, chat kelas, dan antrean bimbingan.</p>
+                </div>
+                <div class="cta-row">
+                  <button type="button" id="quickJoinCodeBtn" class="btn-secondary">Gabung Kode Ruang</button>
+                  <button type="button" id="quickCreateRoomBtn" class="btn-accent hidden">Mulai Kelas Baru (Dosen)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tabs-bar" role="tablist">
+              <button type="button" class="tab-btn active" data-hub-tab="ruang">Ruang Kuliah</button>
+              <button type="button" class="tab-btn" data-hub-tab="materi">Bank Materi &amp; Slide</button>
+              <button type="button" class="tab-btn" data-hub-tab="bimbingan">Antrean Bimbingan &amp; ACC</button>
+              <button type="button" class="tab-btn hidden" id="rbacAdminTabBtn" data-hub-tab="rbac">RBAC Dosen (Admin)</button>
+            </div>
+
+            <!-- Tab: Ruang Kuliah -->
+            <div id="tabPanelRuang" class="hub-panel">
+              <div id="roomsEmptyBanner" class="status-banner hidden">Belum ada ruang kuliah aktif. Ketuk Mulai Kelas Baru (Dosen) atau Gabung Kode Ruang.</div>
+              <div id="roomsGrid" class="cards-grid"></div>
+            </div>
+
+            <!-- Tab: Bank Materi & Slide -->
+            <div id="tabPanelMateri" class="hub-panel hidden">
+              <div id="dosenDeckSection" class="hidden" style="margin-bottom:24px">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+                  <h3 style="margin:0;color:#FFFFFF">Bank Materi Dosen (Pertemuan 1–16)</h3>
+                  <button type="button" id="newTeachingDeckBtn" class="btn-accent btn-sm">+ Susun Materi Baru</button>
+                </div>
+                <div id="dosenDecksGrid" class="cards-grid"></div>
+              </div>
+
+              <div style="margin-bottom:24px">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+                  <h3 style="margin:0;color:#FFFFFF">Slide Presentasi Saya (Terisolasi: Sempro / Sidang / Kelompok)</h3>
+                  <button type="button" id="newStudentDeckBtn" class="btn-primary btn-sm">+ Buat Slide Presentasi</button>
+                </div>
+                <div id="studentDecksGrid" class="cards-grid"></div>
+              </div>
+
+              <div>
+                <h3 style="margin:0 0 12px;color:#FFFFFF">Materi Kuliah Dipublikasikan Dosen</h3>
+                <div id="publishedDecksGrid" class="cards-grid"></div>
+              </div>
+            </div>
+
+            <!-- Tab: Antrean Bimbingan & ACC -->
+            <div id="tabPanelBimbingan" class="hub-panel hidden">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+                <h3 id="guidanceSectionTitle" style="margin:0;color:#FFFFFF">Antrean Bimbingan &amp; Persetujuan (ACC)</h3>
+                <button type="button" id="submitGuidanceBtn" class="btn-primary btn-sm">+ Ajukan Bimbingan Baru</button>
+              </div>
+              <div id="guidanceGrid" class="cards-grid"></div>
+            </div>
+
+            <!-- Tab: RBAC Dosen (Founder/Admin only) -->
+            <div id="tabPanelRbac" class="hub-panel hidden">
+              <div class="frosted-card" style="margin-bottom:16px">
+                <h3 style="margin:0 0 8px">Tetapkan atau Cabut Status Akun Dosen</h3>
+                <p style="margin:0 0 12px;font-size:0.86rem;color:var(--ink-muted)">
+                  Setiap perubahan dicatat ke log audit permanen dan langsung menyinkronkan akses Dosen di APK Android &amp; Web App.
+                </p>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+                  <input id="rbacEmailInput" type="email" class="field-input" placeholder="Email Google Dosen" />
+                  <input id="rbacNameInput" type="text" class="field-input" placeholder="Nama Lengkap &amp; Gelar" />
+                  <input id="rbacInstInput" type="text" class="field-input" placeholder="Kampus / Fakultas" />
+                  <input id="rbacReasonInput" type="text" class="field-input" placeholder="Alasan penetapan / pencabutan" />
+                </div>
+                <div class="cta-row">
+                  <button type="button" id="grantDosenBtn" class="btn-accent btn-sm">Tetapkan Dosen Aktif</button>
+                  <button type="button" id="revokeDosenBtn" class="btn-danger btn-sm">Cabut Hak Dosen</button>
+                </div>
+              </div>
+              <div id="rbacListGrid" class="cards-grid"></div>
+            </div>
+          </div>
+
+          <!-- PAGE 8: JADWAL SHOLAT -->
+          <div id="pageSholat" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+                <div>
+                  <h2 style="margin:0 0 4px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Jadwal Sholat Harian</h2>
+                  <div id="prayerStatusLabel" style="font-size:0.86rem;color:var(--ink-muted)">Pilih kota atau gunakan GPS perangkat Anda (Metode Kemenag RI).</div>
+                  <div id="prayerNextLabel" class="badge-pill" style="margin-top:8px">Memuat jadwal...</div>
+                </div>
+                <div class="cta-row">
+                  <select id="prayerCitySelect" class="field-select" style="width:auto;min-width:170px;margin:0"></select>
+                  <button type="button" id="prayerGpsBtn" class="btn-primary btn-sm">Gunakan GPS</button>
+                </div>
+              </div>
+            </div>
+            <div id="prayerTimesGrid" class="sk-prayer-grid"></div>
+          </div>
+
+          <!-- PAGE 9: ADMIN / FOUNDER -->
+          <div id="pageAdmin" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+                <div>
+                  <h2 style="margin:0 0 4px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Panel Admin &amp; Founder</h2>
+                  <p style="margin:0;font-size:0.86rem;color:var(--ink-muted)">Moderasi laporan template, kontrol pemeliharaan sistem, dan manajemen hak akses Dosen.</p>
+                </div>
+                <button type="button" id="openRbacShortcutBtn" class="btn-accent btn-sm">Kelola RBAC Dosen</button>
+              </div>
+            </div>
+
+            <div id="adminFounderSection" class="hidden">
+              <div class="frosted-card" style="margin-bottom:16px">
+                <h3 style="margin:0 0 10px">Mode Pemeliharaan Global</h3>
+                <label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:10px;cursor:pointer">
+                  <input type="checkbox" id="adminMaintenanceCheck" /> Aktifkan Banner Pemeliharaan Sistem
+                </label>
+                <input id="adminMaintenanceMsg" type="text" class="field-input" placeholder="Pesan pemeliharaan untuk pengguna..." />
+                <div class="cta-row">
+                  <button type="button" id="saveMaintenanceBtn" class="btn-primary btn-sm">Simpan Pengaturan Pemeliharaan</button>
+                </div>
+              </div>
+
+              <h3 style="margin:0 0 10px;color:#FFFFFF">Aktivitas Pengguna &amp; Reset Kuota AI</h3>
+              <div id="adminActivityGrid" class="cards-grid" style="margin-bottom:18px"></div>
+            </div>
+
+            <h3 style="margin:0 0 10px;color:#FFFFFF">Laporan &amp; Pengajuan Template</h3>
+            <div id="adminReportsGrid" class="cards-grid"></div>
+          </div>
+
+          <!-- PAGE 10: PANDUAN -->
+          <div id="pagePanduan" class="sk-page-panel hidden">
+            <div class="frosted-card" style="margin-bottom:16px">
+              <h2 style="margin:0 0 8px;font-family:'Playfair Display',Georgia,serif;font-size:1.4rem">Panduan Kalam (Dev) Khusus Laptop</h2>
+              <p style="margin:0;font-size:0.9rem;color:var(--ink-muted);line-height:1.6">
+                Halaman ini adalah lingkungan pengembang <strong>Kalam (Dev)</strong> yang dirancang nyaman dijalankan langsung di <strong>Laptop / Komputer Windows</strong> (melalui Google Chrome, Microsoft Edge, atau file <code>Buka-Kalam-Dev-Laptop.bat</code>) dengan data cloud Firebase yang sama—sementara pengguna umum tetap memakai <strong>SkripsiKu</strong>.
+              </p>
+            </div>
+            <div class="cards-grid">
+              <article class="frosted-card">
+                <h3 style="margin:0 0 6px">1. Pasang sebagai Aplikasi Windows</h3>
+                <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);line-height:1.55">Buka di <strong>Chrome / Edge</strong> pada Laptop, lalu klik <strong>Pasang di Laptop</strong> di kanan atas atau ikon instal pada bilah alamat agar Kalam (Dev) terbuka sebagai jendela aplikasi Windows mandiri.</p>
+              </article>
+              <article class="frosted-card">
+                <h3 style="margin:0 0 6px">2. Launcher Sekali Klik (.bat)</h3>
+                <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);line-height:1.55">Anda juga dapat mengunduh <strong>Buka-Kalam-Dev-Laptop.bat</strong> dari menu <strong>Server Tes</strong> di Admin untuk langsung membuka Kalam (Dev) di Windows dengan satu klik ganda.</p>
+              </article>
+              <article class="frosted-card">
+                <h3 style="margin:0 0 6px">3. Kuota Kalam AI</h3>
+                <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);line-height:1.55">Mahasiswa dan Dosen mendapatkan kuota <strong>10.000 kata per 24 jam</strong> yang otomatis direset setelah 24 jam. Mode Auto-Writer khusus Dosen &amp; Admin.</p>
+              </article>
+              <article class="frosted-card">
+                <h3 style="margin:0 0 6px">4. Ekspor .DOCX &amp; PDF</h3>
+                <p style="margin:0;font-size:0.86rem;color:var(--ink-muted);line-height:1.55">Di menu <strong>Editor</strong> atau <strong>Studio &amp; Ekspor</strong>, Anda bisa mengunduh file Word asli <code>.docx</code> lengkap dengan margin, font, dan Daftar Pustaka, atau mencetak ke PDF.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- Focus Mode: Live Classroom Presenter -->
+        <section id="liveRoomWorkspace" class="hidden no-print">
+          <div class="frosted-card" style="padding:16px 20px;margin-bottom:14px">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                  <span id="liveRoomCodePill" class="badge-pill mono">KODE: -</span>
+                  <span id="liveRoomLockPill" class="badge-pill">TERBUKA</span>
+                  <span id="livePresenterPill" class="badge-pill">Presenter: -</span>
+                </div>
+                <h2 id="liveRoomTitle" style="margin:8px 0 2px;font-size:1.3rem">Ruang Kuliah Live</h2>
+                <div id="liveRoomSubtitle" style="font-size:0.84rem;color:var(--ink-muted)"></div>
+              </div>
+              <div class="cta-row">
+                <button type="button" id="copyRoomCodeBtn" class="btn-secondary btn-sm">Salin Kode</button>
+                <button type="button" id="recapRoomBtn" class="btn-secondary btn-sm">Rekap Hadir</button>
+                <button type="button" id="lockRoomBtn" class="btn-secondary btn-sm hidden">Kunci Ruang</button>
+                <button type="button" id="endRoomBtn" class="btn-danger btn-sm hidden">Akhiri Kelas</button>
+                <button type="button" id="leaveRoomBtn" class="btn-primary btn-sm">Keluar Mode Fokus</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="media-dock" style="margin-bottom:16px">
+            <button type="button" id="toggleCameraBtn" class="btn-secondary btn-sm">Kamera: Mati</button>
+            <button type="button" id="toggleMicBtn" class="btn-secondary btn-sm">Mic: Mati</button>
+            <button type="button" id="toggleHandBtn" class="btn-secondary btn-sm">Angkat Tangan</button>
+            <button type="button" id="toggleDataSaverBtn" class="btn-secondary btn-sm">Hemat Data (Audio-Only): Mati</button>
+            <button type="button" id="switchDeckInRoomBtn" class="btn-accent btn-sm hidden">Ganti Materi Slide</button>
+          </div>
+
+          <div class="live-layout">
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <article class="slide-stage">
+                <div class="slide-stage-header">
+                  <span id="slideCounterBadge" class="badge-pill">Slide 1 / 1</span>
+                  <div class="cta-row">
+                    <button type="button" id="exportRoomPptxBtn" class="btn-secondary btn-sm">Unduh .PPTX</button>
+                    <button type="button" id="exportRoomPdfBtn" class="btn-secondary btn-sm">Cetak / PDF</button>
+                  </div>
+                </div>
+                <div>
+                  <div id="slideTagLabel" style="font-size:0.78rem;font-weight:700;color:#1B8A6B;text-transform:uppercase"></div>
+                  <h3 id="slideTitleView" class="slide-title">Menunggu materi slide...</h3>
+                  <ul id="slideBulletsView" class="slide-bullets"></ul>
+                </div>
+                <div id="slideNotesView" class="slide-notes hidden"></div>
+                <div class="slide-controls">
+                  <button type="button" id="prevSlideBtn" class="btn-secondary btn-sm">Sebelumnya</button>
+                  <span id="presenterPermissionHint" style="font-size:0.8rem;color:var(--ink-muted)">Mengikuti slide presenter secara real-time</span>
+                  <button type="button" id="nextSlideBtn" class="btn-primary btn-sm">Berikutnya</button>
+                </div>
+              </article>
+
+              <div class="dark-glass-card" style="padding:16px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+                  <strong id="participantsHeading">Peserta Kelas (0)</strong>
+                  <span id="localAudioMeterLabel" style="font-size:0.78rem;color:var(--accent-mint)">Mic siap</span>
+                </div>
+                <div id="participantsGrid" class="cam-preview-wrap"></div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div class="frosted-card" style="padding:16px">
+                <h3 style="margin:0 0 8px;font-size:1.05rem">Chat Dosen – Mahasiswa</h3>
+                <div id="roomChatFeed" class="chat-feed"></div>
+                <div class="input-row">
+                  <input id="chatMessageInput" type="text" class="field-input" placeholder="Tulis pesan kelas..." />
+                  <button type="button" id="sendChatBtn" class="btn-primary btn-sm">Kirim</button>
+                </div>
+              </div>
+
+              <div class="frosted-card" style="padding:16px">
+                <h3 id="slideCommentHeading" style="margin:0 0 8px;font-size:1.05rem">Catatan / Komentar Slide Ini</h3>
+                <div id="slideCommentsFeed" class="chat-feed" style="max-height:210px"></div>
+                <div class="input-row">
+                  <input id="slideCommentInput" type="text" class="field-input" placeholder="Tambah catatan revisi slide aktif..." />
+                  <button type="button" id="sendSlideCommentBtn" class="btn-accent btn-sm">Catat</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile / Compact Viewport Bottom Navigation Dock -->
+  <nav class="sk-bottom-nav no-print hidden" id="skBottomNav" aria-label="Navigasi Bawah Kalam Dev">
+    <button type="button" class="sk-dock-btn active" data-sk-page="beranda">
+      <span class="ico" aria-hidden="true">🏠</span><span>Beranda</span>
+    </button>
+    <button type="button" class="sk-dock-btn" data-sk-page="editor">
+      <span class="ico" aria-hidden="true">✍️</span><span>Editor</span>
+    </button>
+    <button type="button" class="sk-dock-btn" data-sk-page="ai">
+      <span class="ico" aria-hidden="true">✨</span><span>AI</span>
+    </button>
+    <button type="button" class="sk-dock-btn" data-sk-page="kuliah">
+      <span class="ico" aria-hidden="true">🎓</span><span>Kuliah</span>
+    </button>
+    <button type="button" class="sk-dock-btn" id="openMoreNavBtn">
+      <span class="ico" aria-hidden="true">⋯</span><span>Lainnya</span>
+    </button>
+  </nav>
+
+  <!-- Printable PDF Deck Container -->
+  <section id="printDeckContainer" class="print-only-deck"></section>
+
+  <!-- Modal: More Navigation -->
+  <div id="moreNavModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Menu Fitur Kalam (Dev)</h3>
+      <div class="sk-more-grid">
+        <button type="button" class="sk-tile" data-sk-page="riset" data-close-modal="moreNavModal">
+          <span class="sk-tile-title">🔎 Riset &amp; DOI</span>
+          <span class="sk-tile-sub">Cari jurnal &amp; daftar pustaka</span>
+        </button>
+        <button type="button" class="sk-tile" data-sk-page="studio" data-close-modal="moreNavModal">
+          <span class="sk-tile-title">🧩 Studio &amp; Ekspor</span>
+          <span class="sk-tile-sub">Diagram SVG, .DOCX &amp; PDF</span>
+        </button>
+        <button type="button" class="sk-tile" data-sk-page="template" data-close-modal="moreNavModal">
+          <span class="sk-tile-title">📚 Template</span>
+          <span class="sk-tile-sub">Pustaka kampus &amp; jurnal</span>
+        </button>
+        <button type="button" class="sk-tile" data-sk-page="sholat" data-close-modal="moreNavModal">
+          <span class="sk-tile-title">🕌 Jadwal Sholat</span>
+          <span class="sk-tile-sub">Waktu sholat &amp; GPS</span>
+        </button>
+        <button type="button" class="sk-tile hidden" id="moreAdminBtn" data-sk-page="admin" data-close-modal="moreNavModal">
+          <span class="sk-tile-title">🛡️ Admin</span>
+          <span class="sk-tile-sub">RBAC, log &amp; moderasi</span>
+        </button>
+        <button type="button" class="sk-tile" data-sk-page="panduan" data-close-modal="moreNavModal">
+          <span class="sk-tile-title">📖 Panduan</span>
+          <span class="sk-tile-sub">Pasang di Laptop &amp; kuota AI</span>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="moreNavModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Setup / Metadata Naskah -->
+  <div id="docSetupModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:720px">
+      <h3 id="docSetupTitle">Pengaturan Naskah Baru</h3>
+      <input id="docSetupIdInput" type="hidden" />
+      <div class="modal-grid-2">
+        <select id="docSetupTypeSelect" class="field-select">
+          <option value="MAKALAH">Makalah Akademik</option>
+          <option value="JURNAL">Artikel Jurnal Ilmiah</option>
+          <option value="SKRIPSI">Skripsi Lengkap</option>
+        </select>
+        <select id="docSetupCampusSelect" class="field-select">
+          <option value="LAPORAN_PENELITIAN">Laporan Penelitian (STIS / LP2M)</option>
+          <option value="IAZ_MAKALAH_WAJIB">Makalah Wajib Institut KH. Abu Zairi</option>
+          <option value="BAITUL_HIKMAH_IAZ">Jurnal Baitul Hikmah — Institut KH. Abu Zairi</option>
+          <option value="ICHES_CONFERENCE">ICHES (International Conference)</option>
+          <option value="ABDI_UNISAP">ABDI UNISAP (Jurnal Pengabdian)</option>
+          <option value="SN-Dikti">SN-Dikti (4-3-3-3)</option>
+          <option value="UI">Universitas Indonesia (4-4-3-3)</option>
+          <option value="UGM">Universitas Gadjah Mada (Spasi 2.0)</option>
+          <option value="ITB">Institut Teknologi Bandung (ITB)</option>
+          <option value="UB">Universitas Brawijaya (UB)</option>
+          <option value="IPB">IPB University</option>
+        </select>
+      </div>
+      <input id="docSetupTitleInput" type="text" class="field-input" placeholder="Judul Lengkap Naskah" />
+      <input id="docSetupSubtitleInput" type="text" class="field-input" placeholder="Subjudul (opsional)" />
+      <div class="modal-grid-2">
+        <input id="docSetupCourseInput" type="text" class="field-input" placeholder="Mata Kuliah (untuk Makalah)" />
+        <input id="docSetupYearInput" type="text" class="field-input" placeholder="Tahun (mis. 2026)" />
+        <input id="docSetupAuthorInput" type="text" class="field-input" placeholder="Nama Penulis / Mahasiswa" />
+        <input id="docSetupNimInput" type="text" class="field-input" placeholder="NIM / NIDN" />
+        <input id="docSetupLecturerInput" type="text" class="field-input" placeholder="Dosen Pengampu / Pembimbing" />
+        <input id="docSetupProdiInput" type="text" class="field-input" placeholder="Program Studi" />
+        <input id="docSetupFacultyInput" type="text" class="field-input" placeholder="Fakultas" />
+        <input id="docSetupCampusNameInput" type="text" class="field-input" placeholder="Nama Universitas / Kampus" />
+      </div>
+      <div class="modal-grid-2">
+        <select id="docSetupCitationSelect" class="field-select">
+          <option value="APA7">APA 7th Edition</option>
+          <option value="IEEE">IEEE</option>
+          <option value="HARVARD">Harvard</option>
+          <option value="CHICAGO">Chicago</option>
+        </select>
+        <select id="docSetupColsSelect" class="field-select">
+          <option value="1">1 Kolom (Standar)</option>
+          <option value="2">2 Kolom (Jurnal)</option>
+        </select>
+        <select id="docSetupFontSelect" class="field-select">
+          <option value="Times New Roman">Times New Roman</option>
+          <option value="Book Antiqua">Book Antiqua</option>
+          <option value="Cambria">Cambria</option>
+          <option value="Arial">Arial</option>
+          <option value="Calibri">Calibri</option>
+          <option value="Georgia">Georgia</option>
+        </select>
+        <input id="docSetupFontSizeInput" type="number" step="0.5" min="9" max="16" value="12" class="field-input" placeholder="Ukuran Font (pt)" />
+        <input id="docSetupSpacingInput" type="number" step="0.1" min="1" max="3" value="1.5" class="field-input" placeholder="Spasi Baris" />
+        <input id="docSetupMarginTop" type="number" step="0.1" min="1" max="6" value="4" class="field-input" placeholder="Margin Atas (cm)" />
+        <input id="docSetupMarginLeft" type="number" step="0.1" min="1" max="6" value="4" class="field-input" placeholder="Margin Kiri (cm)" />
+        <input id="docSetupMarginRight" type="number" step="0.1" min="1" max="6" value="3" class="field-input" placeholder="Margin Kanan (cm)" />
+        <input id="docSetupMarginBottom" type="number" step="0.1" min="1" max="6" value="3" class="field-input" placeholder="Margin Bawah (cm)" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="docSetupModal">Batal</button>
+        <button type="button" id="confirmDocSetupBtn" class="btn-accent">Simpan Naskah</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Profil -->
+  <div id="profileModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Profil Akademik</h3>
+      <input id="profNameInput" type="text" class="field-input" placeholder="Nama Lengkap" />
+      <input id="profUniInput" type="text" class="field-input" placeholder="Universitas / Kampus" />
+      <input id="profProdiInput" type="text" class="field-input" placeholder="Program Studi" />
+      <input id="profNimInput" type="text" class="field-input" placeholder="NIM / NIDN" />
+      <input id="profGoalInput" type="number" min="50" max="10000" value="500" class="field-input" placeholder="Target kata harian" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="profileModal">Batal</button>
+        <button type="button" id="saveProfileBtn" class="btn-primary">Simpan Profil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Laporan / Ajuan Template -->
+  <div id="templateReportModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Laporkan atau Ajukan Template Baru</h3>
+      <select id="repTypeSelect" class="field-select">
+        <option value="TAMBAH_TEMPLATE">Ajukan Template Baru</option>
+        <option value="PERBAIKAN_TEMPLATE">Laporkan Perbaikan Format</option>
+      </select>
+      <input id="repTplNameInput" type="text" class="field-input" placeholder="Nama Template / Panduan" />
+      <input id="repInstInput" type="text" class="field-input" placeholder="Nama Kampus / Jurnal" />
+      <select id="repCatSelect" class="field-select">
+        <option value="MAKALAH">Makalah</option>
+        <option value="JURNAL">Jurnal</option>
+        <option value="SKRIPSI">Skripsi / Tugas Akhir</option>
+        <option value="LAPORAN_PENELITIAN">Laporan Penelitian</option>
+        <option value="PROPOSAL_PENELITIAN">Proposal Penelitian</option>
+        <option value="ARTIKEL_ILMIAH">Artikel Ilmiah</option>
+        <option value="LAINNYA">Lainnya</option>
+      </select>
+      <textarea id="repDetailInput" class="field-textarea" placeholder="Jelaskan aturan margin, font, spasi, atau tautan pedoman resmi..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="templateReportModal">Batal</button>
+        <button type="button" id="confirmTemplateReportBtn" class="btn-accent">Kirim Laporan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ruang Kuliah Modals -->
+  <div id="createRoomModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Mulai Ruang Kuliah / Bimbingan Baru</h3>
+      <input id="newRoomTitleInput" type="text" class="field-input" placeholder="Judul Sesi (mis. Pertemuan 3 Metodologi)" />
+      <input id="newRoomCourseInput" type="text" class="field-input" placeholder="Mata Kuliah / Program Studi" />
+      <select id="newRoomTypeSelect" class="field-select">
+        <option value="KULIAH">Kuliah Tatap Muka Online</option>
+        <option value="BIMBINGAN">Bimbingan Skripsi / Tugas Akhir</option>
+      </select>
+      <select id="newRoomDeckSelect" class="field-select">
+        <option value="">-- Mulai Tanpa Deck / Slide Selamat Datang --</option>
+      </select>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="createRoomModal">Batal</button>
+        <button type="button" id="confirmCreateRoomBtn" class="btn-accent">Buat &amp; Masuk Kelas</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="joinCodeModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Gabung Ruang dengan Kode</h3>
+      <input id="joinCodeInput" type="text" class="field-input mono" placeholder="Contoh: SK-9K2MP" />
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="joinCodeModal">Tutup</button>
+        <button type="button" id="confirmJoinCodeBtn" class="btn-primary">Gabung Ruang</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="deckEditorModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:680px">
+      <h3 id="deckEditorTitle">Editor Slide Presentasi</h3>
+      <input id="deckCourseInput" type="text" class="field-input" placeholder="Nama Mata Kuliah / Konteks" />
+      <div class="modal-grid-2">
+        <input id="deckMeetingInput" type="number" min="1" max="16" value="1" class="field-input" placeholder="Pertemuan 1–16" />
+        <select id="deckStyleSelect" class="field-select">
+          <option value="CAMPURAN">Template Campuran Akademik</option>
+          <option value="TUJUAN_BELAJAR">Tujuan Belajar</option>
+          <option value="POIN_KONSEP">Poin Konsep</option>
+          <option value="STUDI_KASUS">Studi Kasus</option>
+          <option value="KUIS">Kuis Interaktif</option>
+          <option value="RINGKASAN">Ringkasan</option>
+          <option value="SEMPRO">Seminar Proposal (Mahasiswa)</option>
+          <option value="SIDANG">Sidang Skripsi (Mahasiswa)</option>
+          <option value="KELOMPOK">Presentasi Kelompok (Mahasiswa)</option>
+        </select>
+      </div>
+      <input id="deckTitleInput" type="text" class="field-input" placeholder="Judul Deck Presentasi" />
+      <label style="font-size:0.82rem;font-weight:700">Isi Slide (pisahkan tiap slide dengan baris <span class="code-inline">---</span>, baris pertama = Judul Slide, baris berikutnya = poin/catatan):</label>
+      <textarea id="deckSlidesRawInput" class="field-textarea" style="min-height:190px"></textarea>
+      <label id="deckPublishLabel" style="display:flex;align-items:center;gap:8px;font-size:0.88rem;font-weight:600;margin-bottom:10px">
+        <input type="checkbox" id="deckPublishCheckbox" checked /> Publikasikan ke Mahasiswa (Bank Materi)
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="deckEditorModal">Batal</button>
+        <button type="button" id="saveDeckBtn" class="btn-accent">Simpan Slide</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="guidanceSubmitModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Ajukan Bimbingan &amp; ACC Naskah</h3>
+      <input id="guidanceTitleInput" type="text" class="field-input" placeholder="Judul Skripsi / Makalah / Jurnal" />
+      <input id="guidanceChapterInput" type="text" class="field-input" placeholder="Bab / Bagian Target (mis. BAB I–III)" />
+      <input id="guidanceDosenEmailInput" type="email" class="field-input" placeholder="Email Dosen Pembimbing (opsional)" />
+      <textarea id="guidanceNoteInput" class="field-textarea" placeholder="Catatan pertanyaan atau bagian yang perlu diperiksa dosen..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="guidanceSubmitModal">Batal</button>
+        <button type="button" id="confirmSubmitGuidanceBtn" class="btn-primary">Kirim ke Antrean</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="switchDeckModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Pilih Deck untuk Ditayangkan di Kelas</h3>
+      <div id="switchDeckOptions" style="display:grid;gap:8px;margin:10px 0"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" data-close-modal="switchDeckModal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    window.__APP_BRAND = "Kalam";
+    window.__KALAM_DEV_MODE = true;
+  </script>
+  <script type="module" src="./ruang-kuliah.js"></script>
+</body>
+</html>

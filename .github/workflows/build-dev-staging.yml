@@ -1,4 +1,4 @@
-name: Build Developer Staging APK (Tes Founder)
+name: Build Developer Staging (Kalam Dev Laptop)
 
 on:
   push:
@@ -6,18 +6,19 @@ on:
   workflow_dispatch:
     inputs:
       target_app:
-        description: "Aplikasi tes yang ingin di-build"
+        description: "Target lingkungan dev (laptop = Web/Windows Kalam Dev)"
         required: true
-        default: "both"
+        default: "laptop"
         type: choice
         options:
+          - laptop
           - both
           - main
           - admin
       release_notes:
         description: "Catatan rilis tes developer"
         required: false
-        default: "Build tes developer (Staging) sebelum disebarkan lewat Update All."
+        default: "Rilis Kalam (Dev) untuk Laptop/Windows sebelum disebarkan ke publik SkripsiKu."
         type: string
 
 permissions:
@@ -35,13 +36,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
+      - name: Set up JDK 21 (APK opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') != 'laptop' }}
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Accept Android SDK licenses
+      - name: Accept Android SDK licenses (APK opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') != 'laptop' }}
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
@@ -55,29 +58,32 @@ jobs:
           grep -q "24333f8a63b6825ea9c5514f83c2829b004d1fee" "$SDK_DIR/licenses/android-sdk-license" 2>/dev/null || printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" >> "$SDK_DIR/licenses/android-sdk-license"
           grep -q "84831b9409646a918e30573bab4c9c91346d8abd" "$SDK_DIR/licenses/android-sdk-preview-license" 2>/dev/null || printf "\n84831b9409646a918e30573bab4c9c91346d8abd" >> "$SDK_DIR/licenses/android-sdk-preview-license"
 
-      - name: Setup Gradle
+      - name: Setup Gradle (APK opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') != 'laptop' }}
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.3.1
 
-      - name: Restore cached CI signing keystore (fallback)
+      - name: Restore cached CI signing keystore (APK opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') != 'laptop' }}
         uses: actions/cache@v4
         with:
           path: ~/.skripsiku-signing
           key: skripsiku-ci-debug-keystore-v1
 
-      - name: Prepare main & admin staging environment
+      - name: Prepare main & admin staging environment (APK opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') != 'laptop' }}
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_B64_OR_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           ADMIN_GS_RAW: ${{ secrets.ADMIN_GOOGLE_SERVICES_JSON }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, re, shutil, subprocess, sys
+          import base64, json, os, re, shutil, sys
 
           def decode_b64(raw: str) -> bytes:
               cleaned = re.sub(r'[^A-Za-z0-9+/]', '', raw)
-              cleaned += '=' * ((4 - len(cleaned) % 4) %4)
+              cleaned += '=' * ((4 - len(cleaned) % 4) % 4)
               return base64.b64decode(cleaned)
 
           def parse_secret_json(raw: str):
@@ -97,7 +103,6 @@ jobs:
                   cand = re.sub(r'(?m)^\s*\d+[:\s]+(?=["{}\[\]])', '', cand)
                   return json.loads(cand)
 
-          # 1. Restore permanent debug.keystore if present
           for target_ks in ["debug.keystore", "admin-android/debug.keystore"]:
               if not os.path.exists(target_ks):
                   if os.path.exists("debug.keystore.base64"):
@@ -109,16 +114,14 @@ jobs:
                   elif os.path.exists(os.path.expanduser("~/.skripsiku-signing/debug.keystore")):
                       shutil.copy2(os.path.expanduser("~/.skripsiku-signing/debug.keystore"), target_ks)
 
-          # 2. Prepare app/google-services.json
           main_gs = parse_secret_json(os.environ.get("GOOGLE_SERVICES_B64_OR_JSON", ""))
           if not os.path.exists("app/google-services.json"):
               if not main_gs:
-                  print("::error::GOOGLE_SERVICES_JSON tidak ditemukan untuk build staging.")
+                  print("::error::GOOGLE_SERVICES_JSON tidak ditemukan untuk build APK staging.")
                   sys.exit(1)
               with open("app/google-services.json", "w", encoding="utf-8") as f:
                   json.dump(main_gs, f, indent=2)
 
-          # 3. Prepare admin-android/app/google-services.json
           if not os.path.exists("admin-android/app/google-services.json"):
               raw_admin = parse_secret_json(os.environ.get("ADMIN_GS_RAW", "")) or main_gs
               if raw_admin and isinstance(raw_admin.get("client"), list) and raw_admin["client"]:
@@ -154,8 +157,8 @@ jobs:
           PY
           if [ ! -f .env ]; then touch .env; fi
 
-      - name: Build Main Staging APK
-        if: ${{ (github.event.inputs.target_app || 'both') == 'both' || github.event.inputs.target_app == 'main' }}
+      - name: Build Main Staging APK (Opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') == 'both' || github.event.inputs.target_app == 'main' }}
         env:
           APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
@@ -174,8 +177,8 @@ jobs:
           fi
           cp app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Dev-v1.0.apk
 
-      - name: Build Admin Staging APK
-        if: ${{ (github.event.inputs.target_app || 'both') == 'both' || github.event.inputs.target_app == 'admin' }}
+      - name: Build Admin Staging APK (Opsional)
+        if: ${{ (github.event.inputs.target_app || 'laptop') == 'both' || github.event.inputs.target_app == 'admin' }}
         run: |
           mkdir -p staging_out
           APP_VC="${{ github.run_number }}"
@@ -188,12 +191,46 @@ jobs:
           "$GRADLE_CMD" -p admin-android assembleDebug --no-daemon -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam Admin"
           cp admin-android/app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Admin-Dev-v1.0.apk
 
+      - name: Package Laptop Dev Launcher (Windows)
+        env:
+          REPO_FULL: ${{ github.repository }}
+        run: |
+          mkdir -p staging_out
+          REPO_OWNER="${REPO_FULL%%/*}"
+          REPO_NAME="${REPO_FULL#*/}"
+          LAPTOP_DEV_URL="https://${REPO_OWNER}.github.io/${REPO_NAME}/kalam-dev.html"
+          cat > staging_out/Buka-Kalam-Dev-Laptop.bat <<EOF
+          @echo off
+          setlocal
+          set "DEV_URL=${LAPTOP_DEV_URL}"
+          echo Membuka Kalam (Dev) untuk Laptop...
+          if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" (
+            start "" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" --app=%DEV_URL%
+            exit /b 0
+          )
+          if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" (
+            start "" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" --app=%DEV_URL%
+            exit /b 0
+          )
+          if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" (
+            start "" "%ProgramFiles%\Google\Chrome\Application\chrome.exe" --app=%DEV_URL%
+            exit /b 0
+          )
+          if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" (
+            start "" "%LocalAppData%\Google\Chrome\Application\chrome.exe" --app=%DEV_URL%
+            exit /b 0
+          )
+          start "" "%DEV_URL%"
+          exit /b 0
+          EOF
+
       - name: Generate dev-version.json manifest
         env:
           RUN_NUMBER: ${{ github.run_number }}
           REPO_FULL: ${{ github.repository }}
           BRANCH_NAME: ${{ github.ref_name }}
-          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Build tes developer Kalam (Staging) sebelum Update All.' }}
+          TARGET_APP: ${{ github.event.inputs.target_app || 'laptop' }}
+          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Rilis Kalam (Dev) untuk Laptop/Windows sebelum disebarkan ke publik SkripsiKu.' }}
         run: |
           mkdir -p staging_out
           python3 - <<'PY'
@@ -201,10 +238,12 @@ jobs:
 
           run_num = int(os.environ["RUN_NUMBER"])
           repo = os.environ["REPO_FULL"]
+          owner, name = repo.split("/", 1)
           main_apk = "staging_out/SkripsiKu-Dev-v1.0.apk"
           admin_apk = "staging_out/SkripsiKu-Admin-Dev-v1.0.apk"
+          laptop_bat = "staging_out/Buka-Kalam-Dev-Laptop.bat"
 
-          target_for_hash = main_apk if os.path.exists(main_apk) else admin_apk
+          target_for_hash = main_apk if os.path.exists(main_apk) else (admin_apk if os.path.exists(admin_apk) else laptop_bat)
           sha256_hex = ""
           size_bytes = 0
           if target_for_hash and os.path.exists(target_for_hash):
@@ -216,15 +255,19 @@ jobs:
               sha256_hex = h.hexdigest()
 
           base_dl = f"https://github.com/{repo}/releases/download/dev-staging"
+          laptop_dev_url = f"https://{owner}.github.io/{name}/kalam-dev.html"
           manifest = {
               "appName": "Kalam",
               "adminAppName": "Kalam Admin",
+              "mode": os.environ.get("TARGET_APP", "laptop"),
               "versionCode": run_num,
               "versionName": f"1.0.{run_num}-dev",
-              "stagingBranch": os.environ.get("BRANCH_NAME", "dev"),
+              "stagingBranch": os.environ.get("BRANCH_NAME", "main"),
+              "laptopDevUrl": laptop_dev_url,
+              "laptopBatUrl": f"{base_dl}/Buka-Kalam-Dev-Laptop.bat",
               "mainApkUrl": f"{base_dl}/SkripsiKu-Dev-v1.0.apk" if os.path.exists(main_apk) else "",
               "adminApkUrl": f"{base_dl}/SkripsiKu-Admin-Dev-v1.0.apk" if os.path.exists(admin_apk) else "",
-              "apkUrl": f"{base_dl}/SkripsiKu-Dev-v1.0.apk" if os.path.exists(main_apk) else f"{base_dl}/SkripsiKu-Admin-Dev-v1.0.apk",
+              "apkUrl": f"{base_dl}/SkripsiKu-Dev-v1.0.apk" if os.path.exists(main_apk) else laptop_dev_url,
               "releaseUrl": f"https://github.com/{repo}/releases/tag/dev-staging",
               "sha256": sha256_hex,
               "sizeBytes": size_bytes,
@@ -240,10 +283,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-staging
-          name: Kalam Developer Staging (Tes Build #${{ github.run_number }})
+          name: Kalam Dev Laptop (Staging #${{ github.run_number }})
           body: |
-            Rilis **Server Tes Developer — Kalam (Dev)** (Build #${{ github.run_number }}) — **tidak menyentuh pengguna umum SkripsiKu**.
-            Buka lewat **APK Admin → Server Tes (Khusus Founder)** atau unduh langsung di Windows/Emulator.
+            Rilis **Server Tes Developer — Kalam (Dev) Laptop** (Build #${{ github.run_number }}) — **pengguna umum tetap memakai SkripsiKu**.
+            Buka langsung di Chrome/Edge Laptop: **https://subhandeomukti.github.io/Skripsiku-new/kalam-dev.html** atau jalankan `Buka-Kalam-Dev-Laptop.bat` di Windows.
           prerelease: true
           make_latest: "false"
           overwrite_files: true
@@ -252,8 +295,8 @@ jobs:
       - name: Write Developer Staging Summary
         run: |
           {
-            echo "### Server Tes Developer (Khusus Founder)"
+            echo "### Server Tes Developer — Kalam (Dev) Laptop"
+            echo "- Aplikasi Laptop (Chrome/Edge): https://subhandeomukti.github.io/Skripsiku-new/kalam-dev.html"
+            echo "- Launcher Windows (.bat): https://github.com/${{ github.repository }}/releases/download/dev-staging/Buka-Kalam-Dev-Laptop.bat"
             echo "- Manifest Tes: https://github.com/${{ github.repository }}/releases/download/dev-staging/dev-version.json"
-            echo "- APK Utama Tes: https://github.com/${{ github.repository }}/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk"
-            echo "- APK Admin Tes: https://github.com/${{ github.repository }}/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk"
           } >> "$GITHUB_STEP_SUMMARY"

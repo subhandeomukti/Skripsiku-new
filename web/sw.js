@@ -1,10 +1,12 @@
-const CACHE_NAME = "skripsiku-portal-v7";
+const CACHE_NAME = "skripsiku-portal-v8";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./ruang-kuliah.html",
   "./ruang-kuliah.js",
   "./ruang-kuliah.webmanifest",
+  "./kalam-dev.html",
+  "./kalam-dev.webmanifest",
   "./styles.css",
   "./studio.css",
   "./app.js",

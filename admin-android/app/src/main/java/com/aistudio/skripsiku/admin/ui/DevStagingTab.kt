@@ -117,12 +117,15 @@ fun DevStagingTab(
     var stagingBranch by remember { mutableStateOf(dev.stagingBranch) }
     var verCode by remember { mutableStateOf(dev.latestVersionCode.toString()) }
     var verName by remember { mutableStateOf(dev.latestVersionName) }
+    var laptopDevUrl by remember { mutableStateOf(dev.laptopDevUrl) }
+    var laptopBatUrl by remember { mutableStateOf(dev.laptopBatUrl) }
     var mainApkUrl by remember { mutableStateOf(dev.mainApkUrl) }
     var adminApkUrl by remember { mutableStateOf(dev.adminApkUrl) }
     var releaseNotes by remember { mutableStateOf(dev.releaseNotes) }
     var testMaint by remember { mutableStateOf(dev.testMaintenance) }
     var testMaintMsg by remember { mutableStateOf(dev.testMaintenanceMessage) }
 
+    var showOptionalApkCards by remember { mutableStateOf(false) }
     var showAdvancedFields by remember { mutableStateOf(false) }
     var showUpdatePreview by remember { mutableStateOf(false) }
     var showMaintPreview by remember { mutableStateOf(false) }
@@ -137,6 +140,8 @@ fun DevStagingTab(
         stagingBranch = dev.stagingBranch.ifBlank { AdminConfig.DEFAULT_DEV_BRANCH }
         verCode = (if (dev.latestVersionCode > 0L) dev.latestVersionCode else AdminConfig.DEFAULT_DEV_VERSION_CODE).toString()
         verName = dev.latestVersionName.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME }
+        laptopDevUrl = dev.laptopDevUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL }
+        laptopBatUrl = dev.laptopBatUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL }
         mainApkUrl = dev.mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }
         adminApkUrl = dev.adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }
         releaseNotes = dev.releaseNotes.ifBlank { AdminConfig.DEFAULT_DEV_NOTES }
@@ -151,6 +156,8 @@ fun DevStagingTab(
         stagingBranch = stagingBranch.trim().ifBlank { AdminConfig.DEFAULT_DEV_BRANCH },
         latestVersionCode = verCode.toLongOrNull() ?: AdminConfig.DEFAULT_DEV_VERSION_CODE,
         latestVersionName = verName.trim().ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME },
+        laptopDevUrl = laptopDevUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL },
+        laptopBatUrl = laptopBatUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL },
         mainApkUrl = mainApkUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
         adminApkUrl = adminApkUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
         releaseUrl = dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL },
@@ -180,7 +187,7 @@ fun DevStagingTab(
         }
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, clean))
-        onStatusMessage("$label disalin ke clipboard (siap dibuka di Windows / Emulator).")
+        onStatusMessage("$label disalin ke clipboard (siap dibuka di Laptop / Chrome / Edge).")
     }
 
     val activeVersionCode = if (dev.latestVersionCode > 0L) dev.latestVersionCode else AdminConfig.DEFAULT_DEV_VERSION_CODE
@@ -299,7 +306,7 @@ fun DevStagingTab(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Uji di Android & Windows", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
+                    Text("Kalam (Dev) — Khusus di Laptop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                     PermanentStagingStatusBanner(
                         versionName = activeVersionName,
                         versionCode = activeVersionCode,
@@ -308,25 +315,62 @@ fun DevStagingTab(
                         publishedAt = dev.publishedAt.ifBlank { AdminConfig.DEFAULT_DEV_PUBLISHED_AT }
                     )
 
-                    StagingDownloadCard(
-                        title = "Kalam (Dev Utama)",
-                        subtitle = "APK utama dev-staging (nama aplikasi: Kalam)",
-                        url = mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
-                        installTag = "install_dev_main_apk_button",
-                        copyTag = "copy_dev_main_apk_windows_button",
-                        onInstallAndroid = { openUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Kalam (Dev Utama)") },
-                        onCopyWindows = { copyUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Link Kalam Dev (Windows)") }
+                    val activeLaptopUrl = laptopDevUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL }
+                    val activeBatUrl = laptopBatUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL }
+                    LaptopDevCard(
+                        title = "Kalam (Dev) — Aplikasi Laptop",
+                        subtitle = "Buka di Chrome/Edge Laptop lalu klik Pasang di Laptop, atau jalankan launcher Windows.",
+                        laptopUrl = activeLaptopUrl,
+                        batUrl = activeBatUrl,
+                        onOpenBrowser = { openUrl(activeLaptopUrl, "Kalam (Dev) Laptop") },
+                        onCopyLaptopLink = { copyUrl(activeLaptopUrl, "Link Kalam (Dev) Laptop") },
+                        onDownloadBat = { openUrl(activeBatUrl, "Launcher Windows Kalam Dev (.bat)") }
                     )
 
-                    StagingDownloadCard(
-                        title = "Kalam Admin (Dev)",
-                        subtitle = "APK admin dev-staging (nama aplikasi: Kalam Admin)",
-                        url = adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
-                        installTag = "install_dev_admin_apk_button",
-                        copyTag = "copy_dev_admin_apk_windows_button",
-                        onInstallAndroid = { openUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Kalam Admin (Dev)") },
-                        onCopyWindows = { copyUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Link Kalam Admin Dev (Windows)") }
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clickable { showOptionalApkCards = !showOptionalApkCards },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "APK Android Opsional (Jika Perlu Uji di HP)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RoyalNavy
+                        )
+                        Icon(
+                            if (showOptionalApkCards) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = "Tampilkan APK Android opsional",
+                            tint = RoyalNavy
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showOptionalApkCards) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StagingDownloadCard(
+                                title = "Kalam (Dev Utama APK)",
+                                subtitle = "Opsional untuk HP Android (nama aplikasi: Kalam)",
+                                url = mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
+                                installTag = "install_dev_main_apk_button",
+                                copyTag = "copy_dev_main_apk_windows_button",
+                                onInstallAndroid = { openUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Kalam (Dev Utama)") },
+                                onCopyWindows = { copyUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Link Kalam Dev APK") }
+                            )
+
+                            StagingDownloadCard(
+                                title = "Kalam Admin (Dev APK)",
+                                subtitle = "Opsional untuk HP Android (nama aplikasi: Kalam Admin)",
+                                url = adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
+                                installTag = "install_dev_admin_apk_button",
+                                copyTag = "copy_dev_admin_apk_windows_button",
+                                onInstallAndroid = { openUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Kalam Admin (Dev)") },
+                                onCopyWindows = { copyUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Link Kalam Admin Dev APK") }
+                            )
+                        }
+                    }
 
                     OutlinedButton(
                         onClick = { openUrl(dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }, "Rilis dev-staging") },
@@ -451,16 +495,30 @@ fun DevStagingTab(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
+                                value = laptopDevUrl,
+                                onValueChange = { laptopDevUrl = it },
+                                label = { Text("URL Kalam (Dev) Laptop") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = laptopBatUrl,
+                                onValueChange = { laptopBatUrl = it },
+                                label = { Text("URL Launcher Windows (.bat)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
                                 value = mainApkUrl,
                                 onValueChange = { mainApkUrl = it },
-                                label = { Text("URL APK Utama Tes") },
+                                label = { Text("URL APK Utama Tes (Opsional)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = adminApkUrl,
                                 onValueChange = { adminApkUrl = it },
-                                label = { Text("URL APK Admin Tes") },
+                                label = { Text("URL APK Admin Tes (Opsional)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -484,6 +542,8 @@ fun DevStagingTab(
                                     onClick = {
                                         devVersionUrl = AdminConfig.DEFAULT_DEV_VERSION_URL
                                         stagingBranch = AdminConfig.DEFAULT_DEV_BRANCH
+                                        laptopDevUrl = AdminConfig.DEFAULT_DEV_LAPTOP_URL
+                                        laptopBatUrl = AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL
                                         mainApkUrl = AdminConfig.DEFAULT_DEV_MAIN_APK_URL
                                         adminApkUrl = AdminConfig.DEFAULT_DEV_ADMIN_APK_URL
                                         onStatusMessage("Dikembalikan ke tautan permanen GitHub dev-staging.")
@@ -522,7 +582,7 @@ fun DevStagingTab(
                 ) {
                     Text("Promosikan ke Publik", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Text(
-                        "Jika pengujian di Android & Windows sudah aman, kirim build Server Tes ini ke Update All untuk semua pengguna.",
+                        "Jika pengujian Kalam (Dev) di Laptop sudah aman, kirim pembaruan ini ke Update All untuk semua pengguna SkripsiKu.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )

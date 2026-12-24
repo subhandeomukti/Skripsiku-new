@@ -174,6 +174,96 @@ internal fun StagingDownloadCard(
 }
 
 @Composable
+internal fun LaptopDevCard(
+    title: String,
+    subtitle: String,
+    laptopUrl: String,
+    batUrl: String,
+    onOpenBrowser: () -> Unit,
+    onCopyLaptopLink: () -> Unit,
+    onDownloadBat: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = PureCanvas,
+        border = BorderStroke(1.5.dp, RoyalNavy.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.LaptopWindows, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(18.dp))
+                    Text(title, fontWeight = FontWeight.ExtraBold, color = InkPrimary)
+                }
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                Text(
+                    text = laptopUrl,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = RoyalNavy,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onOpenBrowser,
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("open_laptop_dev_browser_button")
+                ) {
+                    Icon(Icons.Rounded.LaptopWindows, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Buka Web", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onCopyLaptopLink,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("copy_laptop_dev_url_button")
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Salin Link", fontSize = 12.sp, color = RoyalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+            OutlinedButton(
+                onClick = onDownloadBat,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("download_laptop_bat_button")
+            ) {
+                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "Unduh Launcher Windows (.bat) • ${batUrl.substringAfterLast('/')}",
+                    fontSize = 12.sp,
+                    color = RoyalNavy,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun DevStagingDialogs(
     draft: DevStagingConfig,
     showUpdatePreview: Boolean,

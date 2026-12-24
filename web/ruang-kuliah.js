@@ -1,5 +1,6 @@
 import {
   FOUNDER_EMAIL,
+  APP_BRAND,
   auth,
   db,
   googleProvider,
@@ -383,7 +384,7 @@ function updateRoleUI() {
   $("hubGreetingTitle").textContent = `Halo, ${name}`;
   $("hubGreetingSub").textContent = isLecturerOrAdmin()
     ? "Susun naskah EYD V, gunakan Auto-Writer AI (10.000 kata/24 jam), kelola kelas live, dan ACC bimbingan mahasiswa."
-    : "Tulis makalah/jurnal/skripsi, riset DOI, gunakan SkripsiKu AI, ekspor .DOCX/PDF, dan ikuti Ruang Kuliah real-time.";
+    : `Tulis makalah/jurnal/skripsi, riset DOI, gunakan ${APP_BRAND} AI, ekspor .DOCX/PDF, dan ikuti Ruang Kuliah real-time.`;
 
   if (!state.isAdmin && !$("tabPanelRbac").classList.contains("hidden")) {
     selectHubTab("ruang");
@@ -1244,7 +1245,7 @@ function bindEvents() {
 
   $("confirmCreateRoomBtn").addEventListener("click", async () => {
     if (!state.user || !isLecturerOrAdmin()) return;
-    const title = $("newRoomTitleInput").value.trim() || "Kuliah Online SkripsiKu";
+    const title = $("newRoomTitleInput").value.trim() || `Kuliah Online ${APP_BRAND}`;
     const courseName = $("newRoomCourseInput").value.trim() || "Mata Kuliah";
     const roomType = $("newRoomTypeSelect").value === "BIMBINGAN" ? "BIMBINGAN" : "KULIAH";
     const selectedDeckId = $("newRoomDeckSelect").value;
@@ -1255,7 +1256,7 @@ function bindEvents() {
           index: 0,
           layout: "TUJUAN_BELAJAR",
           title,
-          bullets: ["Selamat datang di sesi kuliah sinkron SkripsiKu", "Gunakan chat dan Raise Hand untuk berdiskusi"],
+          bullets: [`Selamat datang di sesi kuliah sinkron ${APP_BRAND}`, "Gunakan chat dan Raise Hand untuk berdiskusi"],
           speakerNotes: "",
           quizQuestion: ""
         }];

@@ -1,0 +1,26 @@
+{
+  "name": "Kalam (Dev) — Aplikasi Pengembang Laptop",
+  "short_name": "Kalam Dev",
+  "description": "Versi pengembang (dev staging) Kalam untuk Laptop & Desktop Windows/macOS: Editor EYD V, Riset DOI, Kalam AI, Diagram SVG, Ekspor DOCX/PDF, dan Ruang Kuliah.",
+  "start_url": "./kalam-dev.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#18312D",
+  "theme_color": "#26433E",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./assets/skripsiku-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/skripsiku-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

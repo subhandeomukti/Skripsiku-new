@@ -580,6 +580,10 @@ class AdminRepository(private val db: FirebaseFirestore) {
                         latestVersionCode = if (useDocVersion) docCode else AdminConfig.DEFAULT_DEV_VERSION_CODE,
                         latestVersionName = snap.getString("latestVersionName")?.ifBlank { AdminConfig.DEFAULT_DEV_VERSION_NAME }
                             ?: AdminConfig.DEFAULT_DEV_VERSION_NAME,
+                        laptopDevUrl = snap.getString("laptopDevUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL }
+                            ?: AdminConfig.DEFAULT_DEV_LAPTOP_URL,
+                        laptopBatUrl = snap.getString("laptopBatUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL }
+                            ?: AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL,
                         mainApkUrl = snap.getString("mainApkUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }
                             ?: AdminConfig.DEFAULT_DEV_MAIN_APK_URL,
                         adminApkUrl = snap.getString("adminApkUrl")?.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }
@@ -637,14 +641,18 @@ class AdminRepository(private val db: FirebaseFirestore) {
 
             httpGetJson(cleanUrl, "application/json")?.let { j ->
                 val code = j.optLong("versionCode", 0L)
+                val laptopUrl = j.optString("laptopDevUrl", "").trim()
+                val batUrl = j.optString("laptopBatUrl", "").trim()
                 val mainUrl = j.optString("mainApkUrl", "").ifBlank { j.optString("apkUrl", "") }.trim()
                 val adminUrl = j.optString("adminApkUrl", "").trim()
-                if (code > 0L || mainUrl.isNotBlank() || adminUrl.isNotBlank()) {
+                if (code > 0L || laptopUrl.isNotBlank() || mainUrl.isNotBlank() || adminUrl.isNotBlank()) {
                     candidates += currentConfig.copy(
                         devVersionUrl = cleanUrl,
-                        stagingBranch = j.optString("stagingBranch", currentConfig.stagingBranch).ifBlank { "dev" },
+                        stagingBranch = j.optString("stagingBranch", currentConfig.stagingBranch).ifBlank { "main" },
                         latestVersionCode = code,
                         latestVersionName = j.optString("versionName", "1.0.$code-dev").trim(),
+                        laptopDevUrl = laptopUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL },
+                        laptopBatUrl = batUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL },
                         mainApkUrl = mainUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
                         adminApkUrl = adminUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
                         releaseUrl = j.optString("releaseUrl", AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL).trim(),
@@ -663,6 +671,7 @@ class AdminRepository(private val db: FirebaseFirestore) {
                 val assets = g.optJSONArray("assets")
                 var mainApk = ""
                 var adminApk = ""
+                var batFile = ""
                 var manifestUrl = ""
                 var size = 0L
                 if (assets != null) {
@@ -672,6 +681,7 @@ class AdminRepository(private val db: FirebaseFirestore) {
                         val url = a.optString("browser_download_url", "").trim()
                         when {
                             name.equals("dev-version.json", ignoreCase = true) -> manifestUrl = url
+                            name.endsWith(".bat", ignoreCase = true) -> batFile = url
                             name.contains("Admin", ignoreCase = true) && name.endsWith(".apk", ignoreCase = true) -> adminApk = url
                             name.endsWith(".apk", ignoreCase = true) -> {
                                 mainApk = url
@@ -687,9 +697,11 @@ class AdminRepository(private val db: FirebaseFirestore) {
                         val code = mj.optLong("versionCode", parsedCode)
                         candidates += currentConfig.copy(
                             devVersionUrl = manifestUrl,
-                            stagingBranch = mj.optString("stagingBranch", "dev"),
+                            stagingBranch = mj.optString("stagingBranch", "main"),
                             latestVersionCode = code,
                             latestVersionName = mj.optString("versionName", "1.0.$code-dev"),
+                            laptopDevUrl = mj.optString("laptopDevUrl", "").ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL },
+                            laptopBatUrl = mj.optString("laptopBatUrl", batFile).ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL },
                             mainApkUrl = mj.optString("mainApkUrl", mainApk).ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
                             adminApkUrl = mj.optString("adminApkUrl", adminApk).ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
                             releaseUrl = mj.optString("releaseUrl", g.optString("html_url", AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL)),
@@ -699,11 +711,13 @@ class AdminRepository(private val db: FirebaseFirestore) {
                             publishedAt = mj.optString("publishedAt", g.optString("published_at", "")).trim()
                         )
                     }
-                } else if (mainApk.isNotBlank() || adminApk.isNotBlank()) {
+                } else if (batFile.isNotBlank() || mainApk.isNotBlank() || adminApk.isNotBlank()) {
                     candidates += currentConfig.copy(
                         devVersionUrl = cleanUrl,
                         latestVersionCode = parsedCode,
                         latestVersionName = if (parsedCode > 0L) "1.0.$parsedCode-dev" else currentConfig.latestVersionName,
+                        laptopDevUrl = currentConfig.laptopDevUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL },
+                        laptopBatUrl = batFile.ifBlank { currentConfig.laptopBatUrl.ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL } },
                         mainApkUrl = mainApk.ifBlank { currentConfig.mainApkUrl },
                         adminApkUrl = adminApk.ifBlank { currentConfig.adminApkUrl },
                         releaseUrl = g.optString("html_url", AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL),
@@ -732,6 +746,8 @@ class AdminRepository(private val db: FirebaseFirestore) {
             "stagingBranch" to cfg.stagingBranch.trim().ifBlank { "dev" }.take(60),
             "latestVersionCode" to cfg.latestVersionCode.coerceIn(0L, 1_000_000L),
             "latestVersionName" to cfg.latestVersionName.trim().take(40),
+            "laptopDevUrl" to cfg.laptopDevUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_URL }.take(500),
+            "laptopBatUrl" to cfg.laptopBatUrl.trim().ifBlank { AdminConfig.DEFAULT_DEV_LAPTOP_BAT_URL }.take(500),
             "mainApkUrl" to cfg.mainApkUrl.trim().take(1000),
             "adminApkUrl" to cfg.adminApkUrl.trim().take(1000),
             "releaseUrl" to cfg.releaseUrl.trim().take(1000),
