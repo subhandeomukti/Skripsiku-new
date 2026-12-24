@@ -16,8 +16,12 @@ android {
     targetSdk = 37
     val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
     val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
+    val ciAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "SkripsiKu Admin"
+    val escapedAppDisplayName = ciAppDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
     versionName = ciVersionName
+    manifestPlaceholders["appLabel"] = ciAppDisplayName
+    buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedAppDisplayName\"")
   }
 
   val adminKeystoreFile = rootProject.file("debug.keystore")

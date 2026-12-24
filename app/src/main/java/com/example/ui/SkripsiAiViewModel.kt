@@ -6,6 +6,7 @@ import android.util.Log
 import java.io.File
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.ai.SkripsiAiAssistantRepository
 import com.example.data.ai.TemplateCopyResult
 import com.example.data.firebase.PlatformRepository
@@ -242,7 +243,7 @@ class SkripsiAiViewModel(
         _pendingAttachments.value = emptyList()
         _streamState.value = SkripsiAiStreamState(
             isGenerating = true,
-            statusLabel = if (webSearch) "Mencari informasi di Google Search..." else "SkripsiKu AI sedang berpikir..."
+            statusLabel = if (webSearch) "Mencari informasi di Google Search..." else "${BuildConfig.APP_DISPLAY_NAME} AI sedang berpikir..."
         )
 
         streamJob = viewModelScope.launch {
@@ -317,7 +318,7 @@ class SkripsiAiViewModel(
                 Log.e("SkripsiAiVM", "Chat stream failed", e)
                 _streamState.value = SkripsiAiStreamState(
                     isGenerating = false,
-                    errorMessage = e.localizedMessage ?: "Gagal terhubung ke SkripsiKu AI."
+                    errorMessage = e.localizedMessage ?: "Gagal terhubung ke ${BuildConfig.APP_DISPLAY_NAME} AI."
                 )
             } finally {
                 streamJob = null

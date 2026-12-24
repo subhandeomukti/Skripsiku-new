@@ -309,23 +309,23 @@ fun DevStagingTab(
                     )
 
                     StagingDownloadCard(
-                        title = "SkripsiKu Utama Tes",
-                        subtitle = "APK utama build staging (dev-staging)",
+                        title = "Kalam (Dev Utama)",
+                        subtitle = "APK utama dev-staging (nama aplikasi: Kalam)",
                         url = mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
                         installTag = "install_dev_main_apk_button",
                         copyTag = "copy_dev_main_apk_windows_button",
-                        onInstallAndroid = { openUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "SkripsiKu Utama Tes") },
-                        onCopyWindows = { copyUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Link SkripsiKu Utama Tes (Windows)") }
+                        onInstallAndroid = { openUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Kalam (Dev Utama)") },
+                        onCopyWindows = { copyUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Link Kalam Dev (Windows)") }
                     )
 
                     StagingDownloadCard(
-                        title = "SkripsiKu Admin Tes",
-                        subtitle = "APK admin build staging (dev-staging)",
+                        title = "Kalam Admin (Dev)",
+                        subtitle = "APK admin dev-staging (nama aplikasi: Kalam Admin)",
                         url = adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
                         installTag = "install_dev_admin_apk_button",
                         copyTag = "copy_dev_admin_apk_windows_button",
-                        onInstallAndroid = { openUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "SkripsiKu Admin Tes") },
-                        onCopyWindows = { copyUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Link SkripsiKu Admin Tes (Windows)") }
+                        onInstallAndroid = { openUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Kalam Admin (Dev)") },
+                        onCopyWindows = { copyUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Link Kalam Admin Dev (Windows)") }
                     )
 
                     OutlinedButton(
@@ -554,7 +554,7 @@ fun DevStagingTab(
         testMaint = testMaint,
         testMaintMsg = testMaintMsg,
         onDismissUpdatePreview = { showUpdatePreview = false },
-        onDownloadPreviewApk = { url -> openUrl(url.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "SkripsiKu Utama Tes") },
+        onDownloadPreviewApk = { url -> openUrl(url.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Kalam (Dev Utama)") },
         onDismissMaintPreview = { showMaintPreview = false },
         onDismissPromoteConfirm = { showPromoteConfirm = false },
         onConfirmPromote = {

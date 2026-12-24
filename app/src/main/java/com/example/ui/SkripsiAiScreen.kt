@@ -102,6 +102,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.model.AcademicDocument
 import com.example.data.model.AiChatConversation
 import com.example.data.model.AiChatGroundingPayload
@@ -421,7 +422,7 @@ fun SkripsiAiScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "SkripsiKu AI",
+                            text = "${BuildConfig.APP_DISPLAY_NAME} AI",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Medium,
                             color = GeminiInkPrimary,
@@ -763,7 +764,7 @@ fun SkripsiAiScreen(
                             onValueChange = { input = it },
                             placeholder = {
                                 Text(
-                                    "Tanya SkripsiKu AI...",
+                                    "Tanya ${BuildConfig.APP_DISPLAY_NAME} AI...",
                                     color = GeminiInkMuted,
                                     fontSize = 15.sp
                                 )
@@ -1489,7 +1490,7 @@ private fun AiMessageBubble(
 
             if (showFollowUps) {
                 Text(
-                    text = "SkripsiKu AI dapat membuat kesalahan. Periksa kembali sitasi & informasi penting.",
+                    text = "${BuildConfig.APP_DISPLAY_NAME} AI dapat membuat kesalahan. Periksa kembali sitasi & informasi penting.",
                     fontSize = 11.5.sp,
                     color = GeminiInkSubtle,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
@@ -1501,7 +1502,7 @@ private fun AiMessageBubble(
 
 private fun copyText(context: Context, text: String, onNotify: (String) -> Unit) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    cm?.setPrimaryClip(ClipData.newPlainText("SkripsiKu AI", text))
+    cm?.setPrimaryClip(ClipData.newPlainText("${BuildConfig.APP_DISPLAY_NAME} AI", text))
     onNotify("Jawaban disalin ke clipboard.")
 }
 
@@ -1510,5 +1511,5 @@ private fun shareText(context: Context, text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "Bagikan Jawaban SkripsiKu AI"))
+    context.startActivity(Intent.createChooser(intent, "Bagikan Jawaban ${BuildConfig.APP_DISPLAY_NAME} AI"))
 }

@@ -17,7 +17,7 @@ object AdminConfig {
     const val DEFAULT_DEV_VERSION_NAME = "1.0.2-dev"
     const val DEFAULT_DEV_SHA256 = "e8c66449f0440680e0d83fdbb5417732ecd44ae1ce969e52d37387f78300cc54"
     const val DEFAULT_DEV_SIZE_BYTES = 80_271_257L
-    const val DEFAULT_DEV_NOTES = "Build tes developer (Staging) sebelum disebarkan lewat Update All."
+    const val DEFAULT_DEV_NOTES = "Build tes developer Kalam (Staging) sebelum disebarkan lewat Update All."
     const val DEFAULT_DEV_PUBLISHED_AT = "2026-12-24T09:04:54Z"
     const val DEFAULT_REQUIRED_USAGE_HOURS = 45L
 }

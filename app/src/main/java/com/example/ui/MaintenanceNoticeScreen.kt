@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 
 @Composable
@@ -137,7 +138,7 @@ fun MaintenanceNoticeScreen(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_maintenance_robot),
-                            contentDescription = "Ilustrasi SkripsiKu sedang dalam maintenance",
+                            contentDescription = "Ilustrasi ${BuildConfig.APP_DISPLAY_NAME} sedang dalam maintenance",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -168,7 +169,7 @@ fun MaintenanceNoticeScreen(
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = "SkripsiKu Sedang Maintenance",
+                                    text = "${BuildConfig.APP_DISPLAY_NAME} Sedang Maintenance",
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold
@@ -183,7 +184,7 @@ fun MaintenanceNoticeScreen(
 
                         Text(
                             text = maintenanceMessage.ifBlank {
-                                "Mohon maaf, saat ini seluruh fitur SkripsiKu sementara tidak dapat digunakan karena adanya kendala teknis pada sistem pembayaran dan Debug Token untuk layanan AI."
+                                "Mohon maaf, saat ini seluruh fitur ${BuildConfig.APP_DISPLAY_NAME} sementara tidak dapat digunakan karena adanya kendala teknis pada sistem pembayaran dan Debug Token untuk layanan AI."
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 14.sp,

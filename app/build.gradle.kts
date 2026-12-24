@@ -19,10 +19,14 @@ android {
     val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
     val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
     val ciAppCheckToken = (project.findProperty("APP_CHECK_DEBUG_TOKEN") as? String)?.trim().orEmpty()
+    val ciAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "SkripsiKu"
     val escapedAppCheckToken = ciAppCheckToken.replace("\\", "\\\\").replace("\"", "\\\"")
+    val escapedAppDisplayName = ciAppDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
     versionName = ciVersionName
+    manifestPlaceholders["appLabel"] = ciAppDisplayName
     buildConfigField("String", "CI_APP_CHECK_DEBUG_TOKEN", "\"$escapedAppCheckToken\"")
+    buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedAppDisplayName\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

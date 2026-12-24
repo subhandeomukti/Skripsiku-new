@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.firebase.getAppSigningSha1
 import com.example.data.firebase.onGoogleSignInClicked
@@ -86,7 +87,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     fun copySha1() {
         val value = appSha1 ?: return
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newPlainText("SHA-1 SkripsiKu", value))
+        cm?.setPrimaryClip(ClipData.newPlainText("SHA-1 ${BuildConfig.APP_DISPLAY_NAME}", value))
         copiedSha1 = true
     }
 
@@ -109,7 +110,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_skripsiku_mark),
-                    contentDescription = "Logo SkripsiKu",
+                    contentDescription = "Logo ${BuildConfig.APP_DISPLAY_NAME}",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -117,7 +118,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "SkripsiKu",
+                text = BuildConfig.APP_DISPLAY_NAME,
                 style = MaterialTheme.typography.displaySmall,
                 color = TextOnDark
             )

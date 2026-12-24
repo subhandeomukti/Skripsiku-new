@@ -168,9 +168,9 @@ jobs:
             GRADLE_CMD="./gradlew"
           fi
           if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
-            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
           else
-            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam"
           fi
           cp app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Dev-v1.0.apk
 
@@ -185,7 +185,7 @@ jobs:
             chmod +x gradlew
             GRADLE_CMD="./gradlew"
           fi
-          "$GRADLE_CMD" -p admin-android assembleDebug --no-daemon -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN"
+          "$GRADLE_CMD" -p admin-android assembleDebug --no-daemon -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam Admin"
           cp admin-android/app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Admin-Dev-v1.0.apk
 
       - name: Generate dev-version.json manifest
@@ -193,7 +193,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           REPO_FULL: ${{ github.repository }}
           BRANCH_NAME: ${{ github.ref_name }}
-          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Build tes developer (Staging) sebelum Update All.' }}
+          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Build tes developer Kalam (Staging) sebelum Update All.' }}
         run: |
           mkdir -p staging_out
           python3 - <<'PY'
@@ -217,6 +217,8 @@ jobs:
 
           base_dl = f"https://github.com/{repo}/releases/download/dev-staging"
           manifest = {
+              "appName": "Kalam",
+              "adminAppName": "Kalam Admin",
               "versionCode": run_num,
               "versionName": f"1.0.{run_num}-dev",
               "stagingBranch": os.environ.get("BRANCH_NAME", "dev"),
@@ -238,9 +240,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: dev-staging
-          name: SkripsiKu Developer Staging (Tes Build #${{ github.run_number }})
+          name: Kalam Developer Staging (Tes Build #${{ github.run_number }})
           body: |
-            Rilis **Server Tes Developer** (Build #${{ github.run_number }}) — **tidak menyentuh pengguna umum**.
+            Rilis **Server Tes Developer — Kalam (Dev)** (Build #${{ github.run_number }}) — **tidak menyentuh pengguna umum SkripsiKu**.
             Buka lewat **APK Admin → Server Tes (Khusus Founder)** atau unduh langsung di Windows/Emulator.
           prerelease: true
           make_latest: "false"

@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.AcademicDocument
 import com.example.data.model.DocumentSection
@@ -239,7 +240,7 @@ fun DashboardScreen(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.ic_skripsiku_mark),
-                            contentDescription = "Logo SkripsiKu",
+                            contentDescription = "Logo ${BuildConfig.APP_DISPLAY_NAME}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -374,7 +375,7 @@ fun DashboardScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Update SkripsiKu ${latestVersionName?.let { "v$it " } ?: ""}Tersedia",
+                                text = "Update ${BuildConfig.APP_DISPLAY_NAME} ${latestVersionName?.let { "v$it " } ?: ""}Tersedia",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = InkPrimary,
@@ -955,7 +956,7 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         CompactQuickTile(
-                            title = "SkripsiKu AI",
+                            title = "${BuildConfig.APP_DISPLAY_NAME} AI",
                             subtitle = if (userRole.isDosenOrAdmin) "Bahan Ajar & Riset" else "Tanya Jawab",
                             icon = Icons.Rounded.AutoAwesome,
                             onClick = onOpenAiAssistant,
@@ -1008,7 +1009,7 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         BentoActionCard(
-                            title = "SkripsiKu\nAI",
+                            title = "${BuildConfig.APP_DISPLAY_NAME}\nAI",
                             subtitle = if (isAdmin) "Asisten & Riset" else "Tanya Jawab",
                             featuredDark = true,
                             onClick = onOpenAiAssistant,
@@ -1022,7 +1023,7 @@ fun DashboardScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = "SkripsiKu AI",
+                                        contentDescription = "${BuildConfig.APP_DISPLAY_NAME} AI",
                                         tint = Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -1332,7 +1333,7 @@ fun DashboardScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Buka SkripsiKu di iPhone, Laptop & PC",
+                                text = "Buka ${BuildConfig.APP_DISPLAY_NAME} di iPhone, Laptop & PC",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InkPrimary,

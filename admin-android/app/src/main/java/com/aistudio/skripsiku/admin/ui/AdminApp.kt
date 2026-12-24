@@ -3,6 +3,7 @@ package com.aistudio.skripsiku.admin.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import com.aistudio.skripsiku.admin.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -581,11 +582,11 @@ private fun SignedOutAdminScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.admin_brand_logo),
-                        contentDescription = "Logo SkripsiKu Admin",
+                        contentDescription = "Logo ${BuildConfig.APP_DISPLAY_NAME}",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))
                     )
-                    Text("SkripsiKu Admin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    Text(BuildConfig.APP_DISPLAY_NAME, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                     Text(
                         "Panel khusus Founder & Admin SkripsiKu. Masuk menggunakan akun Google terdaftar.",
                         textAlign = TextAlign.Center,
