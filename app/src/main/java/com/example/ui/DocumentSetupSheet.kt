@@ -105,7 +105,8 @@ fun DocumentSetupScreen(
     onImportTemplate: (Uri, String, (ImportedTemplateResult) -> Unit) -> Unit,
     onSaveLogo: (Uri, String, (String) -> Unit) -> Unit,
     onSubmit: (AcademicDocument) -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    isDosenOrAdmin: Boolean = false
 ) {
     val docType = existingDoc?.parsedDocType ?: initialDocType
     val storageKey = remember(existingDoc?.id) {
@@ -143,7 +144,13 @@ fun DocumentSetupScreen(
     var year by remember { mutableStateOf(existingDoc?.year.orEmpty().ifBlank { "2026" }) }
     var campusTemplate by remember {
         mutableStateOf(
-            existingDoc?.campusTemplate.orEmpty().ifBlank {
+            existingDoc?.campusTemplate.orEmpty().let { initial ->
+                if (!isDosenOrAdmin && com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(initial)) {
+                    ""
+                } else {
+                    initial
+                }
+            }.ifBlank {
                 when (docType) {
                     DocumentType.JURNAL -> BaitulHikmahJournalHelper.TEMPLATE_ID
                     DocumentType.MAKALAH -> IazMakalahHelper.TEMPLATE_ID
@@ -222,17 +229,24 @@ fun DocumentSetupScreen(
         if (docType == DocumentType.MAKALAH) {
             item {
                 val isIazMakalahSelected = IazMakalahHelper.isIazMakalahTemplateId(campusTemplate)
+                val isProposalOrPkmSelected = com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(campusTemplate) &&
+                    !com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(campusTemplate)
                 FrostedLightCard(padding = 14.dp) {
                     Text(
-                        text = "Pilih Template Makalah",
+                        text = "Pilih Template Makalah / Proposal",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = InkDarkTeal
                     )
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(
-                            selected = !isIazMakalahSelected,
+                            selected = !isIazMakalahSelected && !isProposalOrPkmSelected,
                             onClick = { campusTemplate = "SN-Dikti" },
                             label = { Text("Standar (SN-Dikti)", maxLines = 1) },
                             modifier = Modifier.height(48.dp)
@@ -246,6 +260,24 @@ fun DocumentSetupScreen(
                             },
                             label = { Text("Wajib IAZ", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_iaz_makalah")
+                        )
+                        FilterChip(
+                            selected = campusTemplate == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID,
+                            onClick = {
+                                campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
+                                campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_IKHAS
+                            },
+                            label = { Text("Proposal Penelitian IKHAS", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_makalah_proposal_penelitian")
+                        )
+                        FilterChip(
+                            selected = campusTemplate == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID,
+                            onClick = {
+                                campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
+                                campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_STIS
+                            },
+                            label = { Text("Proposal PKM STIS", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_makalah_proposal_pkm")
                         )
                     }
                     if (isIazMakalahSelected) {
@@ -317,9 +349,11 @@ fun DocumentSetupScreen(
         if (docType == DocumentType.SKRIPSI) {
             item {
                 val isLaporanSelected = LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate)
+                val isCatalogSelected = com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(campusTemplate)
+                val isRpsSelected = com.example.data.model.AcademicTemplateCatalogHelper.isRpsObeTemplateId(campusTemplate) && isDosenOrAdmin
                 FrostedLightCard(padding = 14.dp) {
                     Text(
-                        text = "Pilih Template Skripsi / Laporan",
+                        text = if (isDosenOrAdmin) "Pilih Template Skripsi, Proposal, Laporan & RPS Dosen" else "Pilih Template Skripsi, Proposal & Laporan",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = InkDarkTeal
@@ -332,9 +366,9 @@ fun DocumentSetupScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterChip(
-                            selected = !isLaporanSelected,
+                            selected = !isLaporanSelected && !isCatalogSelected,
                             onClick = {
-                                if (isLaporanSelected) campusTemplate = "SN-Dikti"
+                                if (isLaporanSelected || isCatalogSelected) campusTemplate = "SN-Dikti"
                             },
                             label = { Text("Skripsi Standar", maxLines = 1) },
                             modifier = Modifier.height(48.dp)
@@ -349,8 +383,59 @@ fun DocumentSetupScreen(
                             label = { Text("Laporan Penelitian (STIS / LP2M)", maxLines = 1) },
                             modifier = Modifier.height(48.dp).testTag("template_chip_laporan_penelitian")
                         )
+                        FilterChip(
+                            selected = campusTemplate == com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID,
+                            onClick = {
+                                campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID
+                                campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ
+                            },
+                            label = { Text("Laporan PKM (STIS)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_laporan_pkm_iaz")
+                        )
+                        FilterChip(
+                            selected = campusTemplate == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID,
+                            onClick = {
+                                campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID
+                                campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ
+                            },
+                            label = { Text("Proposal Skripsi (STIS)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_proposal_skripsi_iaz")
+                        )
+                        FilterChip(
+                            selected = campusTemplate == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID,
+                            onClick = {
+                                campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID
+                                campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_IKHAS
+                            },
+                            label = { Text("Proposal Penelitian (IKHAS)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_proposal_penelitian_ikhas")
+                        )
+                        FilterChip(
+                            selected = campusTemplate == com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID,
+                            onClick = {
+                                campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID
+                                campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_LP2M_STIS
+                            },
+                            label = { Text("Proposal PKM (STIS)", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("template_chip_proposal_pkm_iaz")
+                        )
+                        if (isDosenOrAdmin) {
+                            FilterChip(
+                                selected = isRpsSelected,
+                                onClick = {
+                                    campusTemplate = com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID
+                                    campusName = com.example.data.model.AcademicTemplateCatalogHelper.INSTITUTION_IKHAS
+                                    if (faculty.isBlank()) faculty = "Fakultas Ekonomi dan Bisnis Islam"
+                                    if (studyProgram.isBlank()) studyProgram = "Program Studi Ekonomi Syariah (S1)"
+                                    if (courseName.isBlank()) courseName = "Ekonomi Kepesantrenan"
+                                    if (title.isBlank()) title = "Perangkat Pembelajaran OBE — Ekonomi Kepesantrenan"
+                                },
+                                label = { Text("RPS OBE (Khusus Dosen)", maxLines = 1) },
+                                modifier = Modifier.height(48.dp).testTag("template_chip_rps_obe_dosen")
+                            )
+                        }
                     }
-                    if (isLaporanSelected) {
+                    if (isLaporanSelected || isCatalogSelected) {
                         Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -361,20 +446,37 @@ fun DocumentSetupScreen(
                             if (logoBmp != null) {
                                 Image(
                                     bitmap = logoBmp,
-                                    contentDescription = "Logo Institusi Laporan Penelitian",
+                                    contentDescription = "Logo Institusi Template Akademik",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(48.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Template Laporan Penelitian (Format PDF Resmi)",
+                                    text = if (isCatalogSelected) {
+                                        com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(campusTemplate)
+                                    } else {
+                                        "Template Laporan Penelitian (Format PDF Resmi)"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E3A8A)
+                                    color = if (isRpsSelected) com.example.ui.theme.AccentCobalt else Color(0xFF1E3A8A)
                                 )
                                 Text(
-                                    text = "Cover Tabel Tim Peneliti · Halaman Pengesahan LP2M · Kata Pengantar · Daftar Isi Romawi/Arab · Abstrak & Abstract · BAB I–VI · Daftar Pustaka & Lampiran.",
+                                    text = when (campusTemplate) {
+                                        com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID ->
+                                            "Khusus Dosen: Kontrak Kuliah (CPL 1–4), Analisis Pembelajaran, Matriks RPS 16 Minggu (100%), Referensi APA, Rubrik CPMK & RTM PjBL."
+                                        com.example.data.model.AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID ->
+                                            "Cover PKM STIS Abu Zairi · Lembar Pengesahan LP2M · Placeholder SK & Surat Selesai · Kata Pengantar · BAB I–IV lengkap."
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID ->
+                                            "Cover Proposal · Kop & Surat Keterangan Layak Seminar Proposal · BAB I · BAB II (Tabel Penelitian Terdahulu 6 kolom) · BAB III."
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID ->
+                                            "Proposal Penelitian LP2M IKHAS (A–M): Analisis Situasi, Teori, Masalah, Metode, Evaluasi, Tabel Jadwal Bulan I–IV & Anggaran."
+                                        com.example.data.model.AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID ->
+                                            "Proposal PKM LP2M STIS (A–P): Analisis, Metode, Evaluasi, Tabel Jadwal Bulan I–IV, Anggaran 6 Komponen, & Tim Pelaksana."
+                                        else ->
+                                            "Cover Tabel Tim Peneliti · Halaman Pengesahan LP2M · Kata Pengantar · Daftar Isi Romawi/Arab · Abstrak & Abstract · BAB I–VI · Daftar Pustaka & Lampiran."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.Black
                                 )
@@ -882,14 +984,21 @@ fun DocumentSetupScreen(
                                 lineSpacing = existingDoc?.lineSpacing?.takeIf { existingDoc.id.isBlank() && it in 1.0..2.5 } ?: preset.lineSpacing,
                                 targetWords = existingDoc?.targetWords ?: DefaultTemplates.defaultTargetWords(docType)
                             )
+                            val safeTemplateId = if (!isDosenOrAdmin && com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(preset.id)) {
+                                "SN-Dikti"
+                            } else {
+                                preset.id
+                            }
                             val doc = when {
-                                docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
+                                com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(safeTemplateId) ->
+                                    com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(safeTemplateId, rawDoc.copy(campusTemplate = safeTemplateId), authorEmail)
+                                docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(safeTemplateId) ->
                                     IazMakalahHelper.enforceDefaults(rawDoc, authorEmail)
-                                docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate) ->
+                                docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(safeTemplateId) ->
                                     LaporanPenelitianHelper.enforceDefaults(rawDoc, authorEmail)
-                                docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(campusTemplate) ->
+                                docType == DocumentType.JURNAL && AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(safeTemplateId) ->
                                     AbdiUnisapJournalHelper.enforceDefaults(rawDoc, authorEmail)
-                                docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(campusTemplate) ->
+                                docType == DocumentType.JURNAL && IchesJournalHelper.isIchesTemplateId(safeTemplateId) ->
                                     IchesJournalHelper.enforceDefaults(rawDoc, authorEmail)
                                 docType == DocumentType.JURNAL ->
                                     BaitulHikmahJournalHelper.enforceDefaults(rawDoc, authorEmail)

@@ -153,6 +153,7 @@ fun DashboardScreen(
     onOpenClassroomHub: () -> Unit = {},
     onOpenClassroomHubTab: (ClassroomTab) -> Unit = { onOpenClassroomHub() },
     onOpenDosenPpt: () -> Unit = {},
+    onOpenDosenRpsTemplate: () -> Unit = {},
     onOpenStudentPpt: () -> Unit = {},
     onOpenCrossPlatformPortal: () -> Unit = {},
     liveRoomsCount: Int = 0,
@@ -940,6 +941,51 @@ fun DashboardScreen(
                                 )
                                 Text(
                                     text = "Unggah RPS/silabus, otomatis susun draf slide PPT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(Icons.Rounded.NorthEast, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfacePureWhite,
+                        border = BorderStroke(1.dp, AccentCobalt.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(onClick = onOpenDosenRpsTemplate)
+                            .testTag("dashboard_dosen_rps_template_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(AccentCobaltSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Description, contentDescription = "Template RPS OBE Dosen", tint = AccentCobalt, modifier = Modifier.size(18.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Template Dokumen RPS & OBE (Khusus Dosen)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Kontrak Kuliah, Analisis CPMK, Matriks 16 Minggu, Rubrik & RTM PjBL",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InkSecondary,
                                     maxLines = 1,

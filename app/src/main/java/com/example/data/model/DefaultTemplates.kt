@@ -9,12 +9,14 @@ data class CampusPreset(
     val marginBottomCm: Double,
     val fontName: String,
     val fontSizePt: Long,
-    val lineSpacing: Double
+    val lineSpacing: Double,
+    val isDosenOnly: Boolean = false
 )
 
 data class SectionTemplate(
     val chapterGroup: String,
-    val sectionTitle: String
+    val sectionTitle: String,
+    val initialContent: String = ""
 )
 
 object DefaultTemplates {
@@ -73,6 +75,62 @@ object DefaultTemplates {
             fontName = LaporanPenelitianHelper.DEFAULT_FONT,
             fontSizePt = LaporanPenelitianHelper.DEFAULT_FONT_SIZE_PT,
             lineSpacing = LaporanPenelitianHelper.DEFAULT_LINE_SPACING
+        ),
+        CampusPreset(
+            id = AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID,
+            name = AcademicTemplateCatalogHelper.displayNameFor(AcademicTemplateCatalogHelper.LAPORAN_PKM_TEMPLATE_ID),
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5
+        ),
+        CampusPreset(
+            id = AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID,
+            name = AcademicTemplateCatalogHelper.displayNameFor(AcademicTemplateCatalogHelper.PROPOSAL_PENELITIAN_TEMPLATE_ID),
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5
+        ),
+        CampusPreset(
+            id = AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID,
+            name = AcademicTemplateCatalogHelper.displayNameFor(AcademicTemplateCatalogHelper.PROPOSAL_PKM_TEMPLATE_ID),
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5
+        ),
+        CampusPreset(
+            id = AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID,
+            name = AcademicTemplateCatalogHelper.displayNameFor(AcademicTemplateCatalogHelper.PROPOSAL_SKRIPSI_TEMPLATE_ID),
+            marginTopCm = 4.0,
+            marginLeftCm = 3.0,
+            marginRightCm = 3.0,
+            marginBottomCm = 3.0,
+            fontName = "Times New Roman",
+            fontSizePt = 12L,
+            lineSpacing = 1.5
+        ),
+        CampusPreset(
+            id = AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID,
+            name = AcademicTemplateCatalogHelper.displayNameFor(AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID),
+            marginTopCm = 2.5,
+            marginLeftCm = 2.5,
+            marginRightCm = 2.5,
+            marginBottomCm = 2.5,
+            fontName = "Times New Roman",
+            fontSizePt = 11L,
+            lineSpacing = 1.15,
+            isDosenOnly = true
         ),
         CampusPreset("SN-Dikti", "SN-Dikti (4-3-3-3)", 4.0, 3.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
         CampusPreset("UI", "Universitas Indonesia", 4.0, 4.0, 3.0, 3.0, "Times New Roman", 12L, 1.5),
@@ -169,6 +227,8 @@ object DefaultTemplates {
         includeKataPengantar: Boolean = true
     ): List<SectionTemplate> {
         val base = when {
+            AcademicTemplateCatalogHelper.isInstitutionalCatalogId(campusTemplate) ->
+                AcademicTemplateCatalogHelper.sectionsList(campusTemplate)
             docType == DocumentType.MAKALAH && IazMakalahHelper.isIazMakalahTemplateId(campusTemplate) ->
                 iazMakalahSections()
             docType == DocumentType.SKRIPSI && LaporanPenelitianHelper.isLaporanTemplateId(campusTemplate) ->

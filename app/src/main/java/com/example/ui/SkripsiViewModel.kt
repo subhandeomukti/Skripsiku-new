@@ -286,10 +286,17 @@ class SkripsiViewModel(
         viewModelScope.launch {
             runCatching {
                 val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
-                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+                val rawNormalized = if (com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate)) {
+                    com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(doc.campusTemplate, doc, email)
+                } else {
+                    doc
+                }
+                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(rawNormalized, email)
                 val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 _selectedDocId.value = docId
                 _bannerMessage.value = when {
+                    com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(normalized.campusTemplate) ->
+                        "${com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(normalized.campusTemplate)} berhasil dibuat."
                     com.example.data.model.IazMakalahHelper.isIazMakalah(normalized) ->
                         "Makalah Wajib Institut KH. Abu Zairi berhasil dibuat."
                     com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(normalized) ->

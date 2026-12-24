@@ -202,6 +202,17 @@
               </div>
             </div>
 
+            <div id="dosenMenuStrip" class="frosted-card hidden" style="margin-bottom:16px">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+                <div>
+                  <span class="badge-pill" style="background:rgba(37,99,235,0.14);color:#1D4ED8">Menu Khusus Dosen</span>
+                  <h3 style="margin:6px 0 2px;font-size:1.02rem">Perangkat Pembelajaran &amp; RPS Berbasis OBE</h3>
+                  <p style="margin:0;font-size:0.84rem;color:var(--ink-muted)">Buat Kontrak Perkuliahan, Analisis Pembelajaran, Matriks RPS 16 Minggu (100%), Rubrik CPMK, dan RTM (PjBL).</p>
+                </div>
+                <button type="button" id="berandaDosenRpsBtn" class="btn-accent btn-sm">+ Buat Dokumen RPS (OBE)</button>
+              </div>
+            </div>
+
             <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px">
               <h3 style="margin:0;color:#FFFFFF">Naskah Saya (Tersinkron dengan APK Android)</h3>
             </div>
@@ -418,6 +429,7 @@
                   <option value="LAPORAN_PENELITIAN">Laporan Penelitian</option>
                   <option value="PROPOSAL_PENELITIAN">Proposal Penelitian</option>
                   <option value="ARTIKEL_ILMIAH">Artikel Ilmiah</option>
+                  <option value="RPS_DOSEN" id="tplCatRpsOption" class="hidden" disabled>Template RPS (Khusus Dosen)</option>
                   <option value="LAINNYA">Lainnya</option>
                 </select>
               </div>
@@ -459,7 +471,10 @@
               <div id="dosenDeckSection" class="hidden" style="margin-bottom:24px">
                 <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
                   <h3 style="margin:0;color:#FFFFFF">Bank Materi Dosen (Pertemuan 1–16)</h3>
-                  <button type="button" id="newTeachingDeckBtn" class="btn-accent btn-sm">+ Susun Materi Baru</button>
+                  <div class="cta-row">
+                    <button type="button" id="newDosenRpsDocBtn" class="btn-secondary btn-sm">+ Buat Dokumen RPS (OBE)</button>
+                    <button type="button" id="newTeachingDeckBtn" class="btn-accent btn-sm">+ Susun Materi Baru</button>
+                  </div>
                 </div>
                 <div id="dosenDecksGrid" class="cards-grid"></div>
               </div>
@@ -746,6 +761,11 @@
           <option value="SKRIPSI">Skripsi Lengkap</option>
         </select>
         <select id="docSetupCampusSelect" class="field-select">
+          <option value="LAPORAN_PKM_IAZ">Laporan Kegiatan PKM (STIS Abu Zairi)</option>
+          <option value="PROPOSAL_SKRIPSI_IAZ">Proposal Skripsi (STIS Abu Zairi)</option>
+          <option value="PROPOSAL_PENELITIAN_IKHAS">Proposal Penelitian LP2M (IKHAS)</option>
+          <option value="PROPOSAL_PKM_IAZ">Proposal PKM LP2M (STIS Abu Zairi)</option>
+          <option value="RPS_OBE_DOSEN" id="docSetupRpsOption" class="hidden" disabled>Perangkat Pembelajaran &amp; RPS OBE (Khusus Dosen)</option>
           <option value="LAPORAN_PENELITIAN">Laporan Penelitian (STIS / LP2M)</option>
           <option value="IAZ_MAKALAH_WAJIB">Makalah Wajib Institut KH. Abu Zairi</option>
           <option value="BAITUL_HIKMAH_IAZ">Jurnal Baitul Hikmah — Institut KH. Abu Zairi</option>

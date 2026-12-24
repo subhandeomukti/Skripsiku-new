@@ -146,6 +146,11 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
         )
         val batch = db.batch()
 
+        val totalInitialWords = templates.sumOf { tpl ->
+            val t = tpl.initialContent.trim()
+            if (t.isBlank()) 0L else t.split(Regex("\\s+")).count { it.isNotBlank() }.toLong()
+        }
+
         val docData = hashMapOf<String, Any>(
             "userId" to uid,
             "docType" to doc.docType,
@@ -172,7 +177,7 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
             "marginLeftCm" to doc.marginLeftCm.coerceIn(1.0, 6.0),
             "marginRightCm" to doc.marginRightCm.coerceIn(1.0, 6.0),
             "marginBottomCm" to doc.marginBottomCm.coerceIn(1.0, 6.0),
-            "wordCount" to 0L,
+            "wordCount" to totalInitialWords,
             "targetWords" to doc.targetWords.coerceIn(100L, 500000L),
             "sectionCount" to templates.size.toLong(),
             "completedSections" to 0L,
@@ -188,14 +193,16 @@ class SkripsiRepository(private val db: FirebaseFirestore) {
 
         templates.forEachIndexed { idx, tpl ->
             val secRef = sectionsRef(uid, docId).document("sec_${idx}")
+            val body = tpl.initialContent.trim()
+            val secWords = if (body.isBlank()) 0L else body.split(Regex("\\s+")).count { it.isNotBlank() }.toLong()
             val secData = hashMapOf<String, Any>(
                 "userId" to uid,
                 "docId" to docId,
                 "orderIndex" to idx.toLong().coerceIn(0L, 100L),
                 "chapterGroup" to tpl.chapterGroup.ifBlank { "BAGIAN" }.take(100),
                 "sectionTitle" to tpl.sectionTitle.ifBlank { "Subbab ${idx + 1}" }.take(150),
-                "content" to "",
-                "wordCount" to 0L,
+                "content" to body,
+                "wordCount" to secWords,
                 "completed" to false,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()

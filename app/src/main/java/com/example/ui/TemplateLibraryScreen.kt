@@ -95,7 +95,8 @@ fun TemplateLibraryScreen(
     onUseTemplate: (LibraryTemplateItem) -> Unit,
     onAskAiAboutTemplate: (LibraryTemplateItem) -> Unit,
     onOpenReportHub: (LibraryTemplateItem?) -> Unit,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    isDosenOrAdmin: Boolean = false
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<TemplateCategory?>(null) }
@@ -103,15 +104,24 @@ fun TemplateLibraryScreen(
     var sortOrder by remember { mutableStateOf(TemplateSortOrder.POPULER) }
     var previewTemplate by remember { mutableStateOf<LibraryTemplateItem?>(null) }
 
-    val institutions = remember(templates) {
-        val unique = templates.map { it.institution.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    val roleFilteredTemplates = remember(templates, isDosenOrAdmin) {
+        templates.filter { item ->
+            val restricted = item.isDosenOnly ||
+                item.parsedCategory == TemplateCategory.RPS_DOSEN ||
+                com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(item.campusTemplate)
+            !restricted || isDosenOrAdmin
+        }
+    }
+
+    val institutions = remember(roleFilteredTemplates) {
+        val unique = roleFilteredTemplates.map { it.institution.trim() }.filter { it.isNotBlank() }.distinct().sorted()
         listOf("Semua") + unique
     }
 
-    val filteredTemplates by remember(templates, searchQuery, selectedCategory, selectedInstitution, sortOrder) {
+    val filteredTemplates by remember(roleFilteredTemplates, searchQuery, selectedCategory, selectedInstitution, sortOrder) {
         derivedStateOf {
             val q = searchQuery.trim()
-            val list = templates.filter { item ->
+            val list = roleFilteredTemplates.filter { item ->
                 val catOk = selectedCategory == null || item.parsedCategory == selectedCategory
                 val instOk = selectedInstitution == "Semua" ||
                     item.institution.equals(selectedInstitution, ignoreCase = true)
@@ -242,7 +252,10 @@ fun TemplateLibraryScreen(
                         colors = darkChipColors(),
                         modifier = Modifier.height(48.dp).testTag("tpl_cat_all")
                     )
-                    TemplateCategory.entries.forEach { cat ->
+                    val visibleCategories = TemplateCategory.entries.filter {
+                        it != TemplateCategory.RPS_DOSEN || isDosenOrAdmin
+                    }
+                    visibleCategories.forEach { cat ->
                         FilterChip(
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
@@ -373,6 +386,13 @@ private fun TemplateLibraryCard(
                         text = "Resmi",
                         containerColor = Color(0xFFDCFCE7),
                         contentColor = Color(0xFF166534)
+                    )
+                }
+                if (item.isDosenOnly || com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(item.campusTemplate)) {
+                    StatusPill(
+                        text = "Khusus Dosen",
+                        containerColor = com.example.ui.theme.AccentCobaltSoft,
+                        contentColor = com.example.ui.theme.AccentCobalt
                     )
                 }
             }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.CoPresent
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderShared
@@ -110,6 +111,7 @@ fun ClassroomHubScreen(
     inspectingDeckVersions: List<TeachingDeckVersion>,
     onLoadDeckVersions: (String) -> Unit,
     onOpenDosenPptGenerator: (TeachingDeck?) -> Unit,
+    onOpenDosenRpsTemplate: () -> Unit = {},
     onOpenStudentPptGenerator: (StudentSlideDeck?) -> Unit,
     onCreateClassRoom: (title: String, course: String, type: RoomType, deck: TeachingDeck?, dataSaver: Boolean, externalUrl: String) -> Unit,
     onJoinRoom: (ClassRoom) -> Unit,
@@ -242,6 +244,17 @@ fun ClassroomHubScreen(
                                         Spacer(Modifier.size(6.dp))
                                         Text("Buka Ruang", fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenDosenRpsTemplate,
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("hub_dosen_create_rps_doc_button")
+                                ) {
+                                    Icon(Icons.Rounded.Description, contentDescription = "Buat Dokumen RPS OBE", modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text("Buat Dokumen RPS & OBE (Khusus Dosen)", fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 }
                             }
                         }
@@ -388,15 +401,24 @@ fun ClassroomHubScreen(
                                     Text("Bank Materi Dosen (Pertemuan 1–16)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InkPrimary)
                                     Text("Simpan lintas semester dengan riwayat versi & ekspor .pptx/.pdf.", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
                                 }
-                                Button(
-                                    onClick = { onOpenDosenPptGenerator(null) },
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
-                                    modifier = Modifier.height(48.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.size(4.dp))
-                                    Text("Baru")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = onOpenDosenRpsTemplate,
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(48.dp).testTag("hub_materi_rps_template_button")
+                                    ) {
+                                        Text("RPS OBE", maxLines = 1)
+                                    }
+                                    Button(
+                                        onClick = { onOpenDosenPptGenerator(null) },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(containerColor = ObsidianBlack, contentColor = Color.White),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.size(4.dp))
+                                        Text("PPT Baru")
+                                    }
                                 }
                             }
                         }

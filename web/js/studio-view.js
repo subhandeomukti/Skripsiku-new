@@ -146,9 +146,35 @@ export function subscribeStudioForUser(user, role, isAdmin) {
   );
 }
 
+function isDosenOrAdmin() {
+  return Boolean(studio.isAdmin || studio.role === "DOSEN" || studio.role === "ADMIN");
+}
+
+function isDosenOnlyPreset(campusTemplate, preset = null) {
+  const tpl = String(campusTemplate || preset?.campusTemplate || "").toUpperCase();
+  return Boolean(preset?.isDosenOnly || preset?.dosenOnly || preset?.category === "RPS_DOSEN" || tpl === "RPS_OBE_DOSEN");
+}
+
+function syncDosenTemplateControls() {
+  const allowed = isDosenOrAdmin();
+  const rpsOpt = $("docSetupRpsOption");
+  if (rpsOpt) {
+    rpsOpt.disabled = !allowed;
+    rpsOpt.hidden = !allowed;
+    rpsOpt.classList.toggle("hidden", !allowed);
+  }
+  const campusSel = $("docSetupCampusSelect");
+  if (!allowed && campusSel && String(campusSel.value || "").toUpperCase() === "RPS_OBE_DOSEN") {
+    campusSel.value = "SN-Dikti";
+  }
+  const menuStrip = $("dosenMenuStrip");
+  if (menuStrip) menuStrip.classList.toggle("hidden", !allowed);
+}
+
 export function updateStudioRole(role, isAdmin) {
   studio.role = role;
   studio.isAdmin = isAdmin;
+  syncDosenTemplateControls();
 }
 
 export function selectDocument(docId) {
@@ -197,6 +223,10 @@ export function selectDocument(docId) {
 }
 
 export async function createDocumentFromTemplate(preset) {
+  if (isDosenOnlyPreset(preset?.campusTemplate, preset) && !isDosenOrAdmin()) {
+    showToast("Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi.");
+    return;
+  }
   openNewDocModal(preset?.docType || "MAKALAH", preset || null);
 }
 
@@ -407,19 +437,26 @@ function renderExportSummary() {
 // ---------------- Firestore Writes ----------------
 let pendingDocPreset = null;
 function openNewDocModal(docType = "MAKALAH", preset = null) {
+  if (isDosenOnlyPreset(preset?.campusTemplate, preset) && !isDosenOrAdmin()) {
+    showToast("Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi.");
+    return;
+  }
+  syncDosenTemplateControls();
   pendingDocPreset = preset;
   $("docSetupTitle").textContent = preset ? `Terapkan Template: ${preset.name || preset.label}` : `Buat ${docType} Baru`;
   $("docSetupIdInput").value = "";
   $("docSetupTypeSelect").value = preset?.docType || docType;
   $("docSetupCampusSelect").value = preset?.campusTemplate || (docType === "JURNAL" ? "BAITUL_HIKMAH_IAZ" : "SN-Dikti");
-  $("docSetupTitleInput").value = "";
-  $("docSetupSubtitleInput").value = "";
-  $("docSetupCourseInput").value = "";
+  $("docSetupTitleInput").value = preset?.defaultTitle || "";
+  $("docSetupSubtitleInput").value = preset?.defaultSubtitle || "";
+  $("docSetupCourseInput").value = preset?.defaultCourseName || "";
   $("docSetupAuthorInput").value = studio.profile?.displayName || studio.user?.displayName || "";
   $("docSetupNimInput").value = studio.profile?.nim || "";
-  $("docSetupLecturerInput").value = "";
-  $("docSetupProdiInput").value = studio.profile?.studyProgram || "";
-  $("docSetupFacultyInput").value = "";
+  $("docSetupLecturerInput").value = preset?.campusTemplate === "RPS_OBE_DOSEN"
+    ? (studio.profile?.displayName || studio.user?.displayName || "")
+    : "";
+  $("docSetupProdiInput").value = preset?.defaultStudyProgram || studio.profile?.studyProgram || "";
+  $("docSetupFacultyInput").value = preset?.defaultFaculty || "";
   const presetInst = preset?.institution && !/^umum\s*\/\s*nasional$/i.test(preset.institution) ? preset.institution : "";
   $("docSetupCampusNameInput").value = presetInst || studio.profile?.university || "";
   $("docSetupYearInput").value = String(new Date().getFullYear());
@@ -481,6 +518,11 @@ async function saveDocSetup() {
     const n = Number(val);
     return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
   };
+  const selectedCampusTpl = ($("docSetupCampusSelect").value || "SN-Dikti").slice(0, 40);
+  if (isDosenOnlyPreset(selectedCampusTpl, pendingDocPreset) && !isDosenOrAdmin()) {
+    showToast("Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi.");
+    return;
+  }
   const meta = {
     title: title.slice(0, 300),
     subtitle: $("docSetupSubtitleInput").value.trim().slice(0, 300),
@@ -492,7 +534,7 @@ async function saveDocSetup() {
     faculty: $("docSetupFacultyInput").value.trim().slice(0, 120),
     campusName: $("docSetupCampusNameInput").value.trim().slice(0, 150),
     year: ($("docSetupYearInput").value.trim() || String(new Date().getFullYear())).slice(0, 10),
-    campusTemplate: ($("docSetupCampusSelect").value || "SN-Dikti").slice(0, 40),
+    campusTemplate: selectedCampusTpl,
     citationStyle: ["APA7", "IEEE", "CHICAGO", "HARVARD"].includes($("docSetupCitationSelect").value) ? $("docSetupCitationSelect").value : "APA7",
     citationMode: pendingDocPreset?.citationMode === "FOOTNOTE" ? "FOOTNOTE" : "IN_TEXT",
     logoPosition: "ABOVE_TITLE",
@@ -507,7 +549,7 @@ async function saveDocSetup() {
     marginBottomCm: clampNum($("docSetupMarginBottom").value, 1.0, 6.0, 3.0),
     customTemplateAttached: Boolean(pendingDocPreset?.isCustom),
     customTemplateName: (pendingDocPreset?.name || "").slice(0, 150),
-    includeKataPengantar: docType !== "JURNAL",
+    includeKataPengantar: docType !== "JURNAL" && selectedCampusTpl !== "RPS_OBE_DOSEN",
     updatedAt: serverTimestamp()
   };
 
@@ -597,6 +639,37 @@ async function saveCurrentSection(silent = false, overrideText = null) {
 }
 
 export function bindStudioEvents() {
+  const launchDosenRpsDoc = () => {
+    if (!isDosenOrAdmin()) {
+      showToast("Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi.");
+      return;
+    }
+    openNewDocModal("SKRIPSI", {
+      name: "Perangkat Pembelajaran & RPS OBE (Khusus Dosen)",
+      category: "RPS_DOSEN",
+      isDosenOnly: true,
+      docType: "SKRIPSI",
+      campusTemplate: "RPS_OBE_DOSEN",
+      institution: "Institut Kiai Haji Abu Zairi Bondowoso",
+      defaultTitle: "Perangkat Pembelajaran OBE — Ekonomi Kepesantrenan",
+      defaultSubtitle: "Kontrak Perkuliahan, Analisis Pembelajaran, RPS 16 Minggu, Rubrik CPMK & RTM (PjBL)",
+      defaultCourseName: "Ekonomi Kepesantrenan",
+      defaultFaculty: "Fakultas Ekonomi dan Bisnis Islam",
+      defaultStudyProgram: "Program Studi Ekonomi Syariah (S1)",
+      fontName: "Times New Roman",
+      fontSizePt: 11,
+      lineSpacing: 1.15,
+      marginTopCm: 2.5,
+      marginLeftCm: 2.5,
+      marginRightCm: 2.5,
+      marginBottomCm: 2.5,
+      citationStyle: "APA7",
+      journalColumns: 1
+    });
+  };
+  $("newDosenRpsDocBtn")?.addEventListener("click", launchDosenRpsDoc);
+  $("berandaDosenRpsBtn")?.addEventListener("click", launchDosenRpsDoc);
+
   // Dashboard quick create & profile
   $("btnNewMakalah")?.addEventListener("click", () => openNewDocModal("MAKALAH"));
   $("btnNewJurnal")?.addEventListener("click", () => openNewDocModal("JURNAL"));
@@ -633,6 +706,11 @@ export function bindStudioEvents() {
   $("docSetupCampusSelect")?.addEventListener("change", (e) => {
     const p = CAMPUS_PRESETS.find((x) => x.id === e.target.value);
     if (!p) return;
+    if (p.dosenOnly && !isDosenOrAdmin()) {
+      showToast("Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi.");
+      e.target.value = "SN-Dikti";
+      return;
+    }
     $("docSetupMarginTop").value = String(p.top);
     $("docSetupMarginLeft").value = String(p.left);
     $("docSetupMarginRight").value = String(p.right);

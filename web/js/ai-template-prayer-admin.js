@@ -159,12 +159,35 @@ export function subscribeExtendedModules(user, role, isAdmin, isFounder) {
   updateAiModeButtons();
 }
 
+function isDosenOrAdminRole(role = ext.role, isAdmin = ext.isAdmin) {
+  return Boolean(isAdmin || role === "DOSEN" || role === "ADMIN");
+}
+
+function isDosenOnlyTemplate(t) {
+  return Boolean(
+    t?.isDosenOnly ||
+    t?.category === "RPS_DOSEN" ||
+    String(t?.campusTemplate || "").toUpperCase() === "RPS_OBE_DOSEN"
+  );
+}
+
 export function updateExtendedRole(role, isAdmin, isFounder) {
   ext.role = role;
   ext.isAdmin = isAdmin;
   ext.isFounder = isFounder;
   renderQuotaBanner();
   updateAiModeButtons();
+  const canDosen = isDosenOrAdminRole(role, isAdmin);
+  const rpsOpt = $("tplCatRpsOption");
+  if (rpsOpt) {
+    rpsOpt.classList.toggle("hidden", !canDosen);
+    rpsOpt.disabled = !canDosen;
+  }
+  const catSel = $("templateCategoryFilter");
+  if (!canDosen && catSel && catSel.value === "RPS_DOSEN") {
+    catSel.value = "ALL";
+  }
+  renderTemplates();
   const founderCard = $("adminFounderSection");
   if (founderCard) founderCard.classList.toggle("hidden", !isFounder);
 }
@@ -340,6 +363,7 @@ const TEMPLATE_CAT_LABELS = {
   LAPORAN_PENELITIAN: "Laporan Penelitian",
   PROPOSAL_PENELITIAN: "Proposal Penelitian",
   ARTIKEL_ILMIAH: "Artikel Ilmiah",
+  RPS_DOSEN: "Template RPS (Khusus Dosen)",
   LAINNYA: "Lainnya"
 };
 
@@ -348,7 +372,9 @@ function renderTemplates() {
   if (!grid) return;
   const search = ($("templateSearchInput")?.value || "").trim().toLowerCase();
   const cat = $("templateCategoryFilter")?.value || "ALL";
+  const canDosen = isDosenOrAdminRole();
   const list = ext.templates.filter((t) => {
+    if (isDosenOnlyTemplate(t) && !canDosen) return false;
     if (cat !== "ALL" && t.category !== cat) return false;
     if (search && !`${t.name} ${t.institution} ${t.description} ${t.creatorOrSource || ""} ${t.sectionsSummary || ""}`.toLowerCase().includes(search)) return false;
     return true;
@@ -361,6 +387,9 @@ function renderTemplates() {
     const catLabel = TEMPLATE_CAT_LABELS[t.category] || t.category || t.docType;
     const marginStr = `${t.marginTopCm ?? 4}-${t.marginLeftCm ?? 3}-${t.marginRightCm ?? 3}-${t.marginBottomCm ?? 3} cm`;
     const badgeSrc = t.isBuiltin ? "Bawaan Resmi" : "Cloud";
+    const dosenBadge = isDosenOnlyTemplate(t)
+      ? `<span class="badge-pill" style="background:rgba(37,99,235,0.14);color:#1D4ED8">Khusus Dosen</span>`
+      : "";
     const previewBlock = (t.rulesSummary || t.previewLines || t.sectionsSummary)
       ? `<details style="margin-top:4px;font-size:0.8rem;color:var(--ink-muted)">
           <summary style="cursor:pointer;font-weight:700;color:#1B8A6B;min-height:36px;display:flex;align-items:center">Lihat Struktur &amp; Aturan</summary>
@@ -372,7 +401,10 @@ function renderTemplates() {
     return `
     <article class="item-card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span class="badge-pill">${escapeHtml(catLabel)}</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span class="badge-pill">${escapeHtml(catLabel)}</span>
+          ${dosenBadge}
+        </div>
         <span class="item-meta">${escapeHtml(badgeSrc)} • ${escapeHtml(t.updatedLabel || "Terbaru")}</span>
       </div>
       <h4>${escapeHtml(t.name)}</h4>
@@ -648,7 +680,13 @@ export function bindExtendedEvents() {
       }
     } else if (t.dataset.skUseTpl) {
       const tpl = ext.templates.find((x) => x.id === t.dataset.skUseTpl);
-      if (tpl) createDocumentFromTemplate(tpl);
+      if (tpl) {
+        if (isDosenOnlyTemplate(tpl) && !isDosenOrAdminRole()) {
+          showToast("Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi.");
+          return;
+        }
+        createDocumentFromTemplate(tpl);
+      }
     } else if (t.dataset.skResetQuota && ext.isFounder) {
       const targetUid = t.dataset.skResetQuota;
       const prevReset = Number(t.dataset.prevReset || 0);

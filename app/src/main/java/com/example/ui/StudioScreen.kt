@@ -102,7 +102,8 @@ fun StudioScreen(
     onParaphrase: (String, String) -> Unit,
     onGenerateDiagram: (String, String, DiagramType) -> Unit,
     onShareSvg: (String, String) -> Unit,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    isDosenOrAdmin: Boolean = false
 ) {
     var selectedTab by remember { mutableStateOf(initialSubTab) }
     LaunchedEffect(initialSubTab) {
@@ -169,7 +170,8 @@ fun StudioScreen(
                     onUseTemplate = onUseTemplate,
                     onAskAiAboutTemplate = onAskAiAboutTemplate,
                     onOpenReportHub = onOpenReportHub,
-                    onNotify = onNotify
+                    onNotify = onNotify,
+                    isDosenOrAdmin = isDosenOrAdmin
                 )
             }
             StudioSubTab.RISET -> {

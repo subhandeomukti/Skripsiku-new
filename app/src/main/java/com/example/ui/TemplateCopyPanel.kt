@@ -111,7 +111,8 @@ fun TemplateCopyPanel(
     onClearResult: () -> Unit,
     onSaveAndOpenInEditor: (TemplateCopyResult, String) -> Unit,
     onNotify: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDosenOrAdmin: Boolean = false
 ) {
     val context = LocalContext.current
     val templatePicker = rememberLauncherForActivityResult(
@@ -237,8 +238,13 @@ fun TemplateCopyPanel(
                             Text("Unggah File Template (.docx / .pdf / .txt)", fontWeight = FontWeight.SemiBold)
                         }
                         val quickTemplates = libraryTemplates
+                            .filter { tpl ->
+                                val restricted = tpl.isDosenOnly ||
+                                    com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(tpl.campusTemplate)
+                                !restricted || isDosenOrAdmin
+                            }
                             .sortedByDescending { it.isBuiltin }
-                            .take(8)
+                            .take(10)
                         if (quickTemplates.isNotEmpty()) {
                             Text(
                                 text = "Atau pilih cepat dari Perpustakaan:",

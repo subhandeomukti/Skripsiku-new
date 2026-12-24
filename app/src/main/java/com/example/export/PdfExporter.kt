@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import com.example.data.model.AcademicDocument
+import com.example.data.model.AcademicTemplateCatalogHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
@@ -311,7 +312,9 @@ object PdfExporter {
 
         y += 64f
         if (doc.parsedLogoPosition == com.example.data.model.LogoPosition.ABOVE_TITLE) drawCoverLogo()
-        canvas.drawText(doc.parsedDocType.label.uppercase(), PAGE_W / 2f, y, titlePaint)
+        val coverHeading = com.example.data.model.AcademicTemplateCatalogHelper.customCoverHeading(doc)
+            ?: doc.parsedDocType.label.uppercase()
+        canvas.drawText(coverHeading, PAGE_W / 2f, y, titlePaint)
         y += 30f
         val coverTitle = doc.title.ifBlank { "Naskah Akademik" }
         coverTitle.chunked(42).forEach { chunk ->

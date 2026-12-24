@@ -1230,6 +1230,10 @@ private fun AuthenticatedSkripsiApp(
                                 onImportTemplate = { uri, key, cb -> viewModel.importTemplateFromUri(context, uri, key, cb) },
                                 onSaveLogo = { uri, key, cb -> viewModel.saveLogoFromUri(context, uri, key, cb) },
                                 onSubmit = { doc ->
+                                    if (!userRole.isDosenOrAdmin && com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(doc.campusTemplate)) {
+                                        localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
+                                        return@DocumentSetupScreen
+                                    }
                                     if (editingSetupDoc == null || editingSetupDoc?.id.isNullOrBlank()) {
                                         viewModel.createNewDocument(doc) {
                                             setupModeDocType = null
@@ -1244,7 +1248,8 @@ private fun AuthenticatedSkripsiApp(
                                 onCancel = {
                                     setupModeDocType = null
                                     editingSetupDoc = null
-                                }
+                                },
+                                isDosenOrAdmin = userRole.isDosenOrAdmin
                             )
                         } else if (showAdminScreen && isPrimaryOwnerAdmin && adminInspectedUser != null) {
                             val targetUser = adminInspectedUser!!
@@ -2037,6 +2042,24 @@ private fun AuthenticatedSkripsiApp(
                                         localSnackTrigger = "Fitur bahan ajar hanya untuk akun Dosen Terverifikasi."
                                     }
                                 },
+                                onOpenDosenRpsTemplate = {
+                                    if (userRole.isDosenOrAdmin) {
+                                        editingSetupDoc = com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(
+                                            com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID,
+                                            AcademicDocument(
+                                                docType = DocumentType.SKRIPSI.name,
+                                                authorName = displayUser,
+                                                authorEmail = userEmail,
+                                                lecturerName = displayUser
+                                            ),
+                                            fallbackEmail = userEmail
+                                        )
+                                        showClassroomHub = false
+                                        setupModeDocType = DocumentType.SKRIPSI
+                                    } else {
+                                        localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
+                                    }
+                                },
                                 onOpenStudentPptGenerator = { deck ->
                                     editingStudentDeck = deck
                                     showStudentPptGenerator = true
@@ -2277,6 +2300,25 @@ private fun AuthenticatedSkripsiApp(
                                             localSnackTrigger = "Generator Bahan Ajar hanya tersedia untuk akun Dosen terverifikasi."
                                         }
                                     },
+                                    onOpenDosenRpsTemplate = {
+                                        if (userRole.isDosenOrAdmin) {
+                                            val profile = (profileState as? UiState.Success)?.data
+                                            val displayUser = profile?.displayName?.ifBlank { authUser?.displayName.orEmpty() }.orEmpty()
+                                            editingSetupDoc = com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(
+                                                com.example.data.model.AcademicTemplateCatalogHelper.RPS_OBE_DOSEN_TEMPLATE_ID,
+                                                AcademicDocument(
+                                                    docType = DocumentType.SKRIPSI.name,
+                                                    authorName = displayUser,
+                                                    authorEmail = userEmail,
+                                                    lecturerName = displayUser
+                                                ),
+                                                fallbackEmail = userEmail
+                                            )
+                                            setupModeDocType = DocumentType.SKRIPSI
+                                        } else {
+                                            localSnackTrigger = "Template RPS OBE hanya tersedia untuk akun Dosen terverifikasi."
+                                        }
+                                    },
                                     onOpenStudentPpt = {
                                         editingStudentDeck = null
                                         showStudentPptGenerator = true
@@ -2453,7 +2495,8 @@ private fun AuthenticatedSkripsiApp(
                                                         currentTab = TAB_EDITOR
                                                     }
                                                 },
-                                                onNotify = { localSnackTrigger = it }
+                                                onNotify = { localSnackTrigger = it },
+                                                isDosenOrAdmin = userRole.isDosenOrAdmin
                                             )
                                         },
                                         onSelectConversation = { aiViewModel.selectConversation(it) },
@@ -2521,7 +2564,12 @@ private fun AuthenticatedSkripsiApp(
                                     savedDiagrams = diagrams,
                                     isGeneratingDiagram = isGeneratingDiagram,
                                     onUseTemplate = { tpl ->
+                                        val isRestrictedRps = tpl.isDosenOnly ||
+                                            com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(tpl.campusTemplate)
                                         when {
+                                            isRestrictedRps && !userRole.isDosenOrAdmin -> {
+                                                localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
+                                            }
                                             IazMakalahHelper.isIazMakalahTemplateId(tpl.campusTemplate) -> {
                                                 showIazMakalahScreen = true
                                             }
@@ -2538,6 +2586,20 @@ private fun AuthenticatedSkripsiApp(
                                                     fallbackEmail = userEmail
                                                 )
                                                 setupModeDocType = DocumentType.SKRIPSI
+                                            }
+                                            com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(tpl.campusTemplate) -> {
+                                                val profile = (profileState as? UiState.Success)?.data
+                                                editingSetupDoc = com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(
+                                                    tpl.campusTemplate,
+                                                    tpl.toPrefilledDocument().copy(
+                                                        authorName = profile?.displayName.orEmpty(),
+                                                        authorEmail = userEmail,
+                                                        nim = profile?.nim.orEmpty(),
+                                                        lecturerName = if (isRestrictedRps) profile?.displayName.orEmpty() else ""
+                                                    ),
+                                                    fallbackEmail = userEmail
+                                                )
+                                                setupModeDocType = tpl.parsedDocType
                                             }
                                             tpl.campusTemplate == BaitulHikmahJournalHelper.TEMPLATE_ID -> {
                                                 if (canAccessAiWriter) {
@@ -2588,7 +2650,8 @@ private fun AuthenticatedSkripsiApp(
                                         svgFile.writeText(svg, Charsets.UTF_8)
                                         shareExportedFile(context, svgFile, "image/svg+xml")
                                     },
-                                    onNotify = { localSnackTrigger = it }
+                                    onNotify = { localSnackTrigger = it },
+                                    isDosenOrAdmin = userRole.isDosenOrAdmin
                                 )
                                 TAB_EXPORT -> ExportShareScreen(
                                     activeDoc = activeDoc,

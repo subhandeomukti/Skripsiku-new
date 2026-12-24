@@ -2,6 +2,7 @@ package com.example.export
 
 import android.content.Context
 import com.example.data.model.AcademicDocument
+import com.example.data.model.AcademicTemplateCatalogHelper
 import com.example.data.model.BaitulHikmahJournalHelper
 import com.example.data.model.CitationStyle
 import com.example.data.model.DocumentSection
@@ -465,7 +466,8 @@ object DocxExporter {
 
         if (doc.parsedDocType != DocumentType.JURNAL) {
             if (doc.parsedLogoPosition == LogoPosition.ABOVE_TITLE && hasLogo) sb.appendLine(logoXml)
-            val heading = if (doc.parsedDocType == DocumentType.MAKALAH) "MAKALAH" else "SKRIPSI"
+            val heading = AcademicTemplateCatalogHelper.customCoverHeading(doc)
+                ?: if (doc.parsedDocType == DocumentType.MAKALAH) "MAKALAH" else "SKRIPSI"
             sb.appendLine(centeredPara(heading, true, halfPt + 4, font, 160))
             sb.appendLine(centeredPara(doc.title.uppercase(), true, halfPt + 4, font, 140))
             if (doc.subtitle.isNotBlank()) sb.appendLine(centeredPara(doc.subtitle, false, halfPt, font, 180))
