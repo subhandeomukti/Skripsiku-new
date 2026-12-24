@@ -11,6 +11,7 @@ object AdminConfig {
     const val DEFAULT_DEV_RELEASE_TAG_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/tag/dev-staging"
     const val DEFAULT_DEV_MAIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Dev-v1.0.apk"
     const val DEFAULT_DEV_ADMIN_APK_URL = "https://github.com/subhandeomukti/Skripsiku-new/releases/download/dev-staging/SkripsiKu-Admin-Dev-v1.0.apk"
+    const val DEFAULT_DEV_WORKFLOW_URL = "https://github.com/subhandeomukti/Skripsiku-new/actions/workflows/build-dev-staging.yml"
     const val DEFAULT_REQUIRED_USAGE_HOURS = 45L
 }
 
@@ -154,63 +155,6 @@ data class JumpscareConfig(
     val playSound: Boolean = true,
     val enableShake: Boolean = true,
     val exists: Boolean = false
-)
-
-data class WatchRoomRecord(
-    val id: String = "",
-    val roomCode: String = "",
-    val title: String = "",
-    val subtitle: String = "",
-    val hostUid: String = "",
-    val hostEmail: String = "",
-    val hostName: String = "",
-    val mediaMode: String = "IDLE", // "IDLE" | "VIDEO" | "SCREEN_SHARE"
-    val videoTitle: String = "",
-    val videoUrl: String = "",
-    val playing: Boolean = false,
-    val positionMs: Long = 0L,
-    val presenterUid: String = "",
-    val presenterName: String = "",
-    val hdEnabled: Boolean = true,
-    val locked: Boolean = false,
-    val live: Boolean = true,
-    val inviteUrl: String = "",
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
-)
-
-data class WatchParticipant(
-    val userId: String = "",
-    val roomId: String = "",
-    val displayName: String = "",
-    val email: String = "",
-    val hostFlag: Boolean = false,
-    val micOn: Boolean = false,
-    val screenSharing: Boolean = false,
-    val removedFlag: Boolean = false,
-    val joinedAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
-)
-
-data class WatchMessage(
-    val id: String = "",
-    val roomId: String = "",
-    val userId: String = "",
-    val senderName: String = "",
-    val text: String = "",
-    val createdAt: Timestamp? = null
-)
-
-data class WatchRtcSignal(
-    val id: String = "",
-    val roomId: String = "",
-    val fromUid: String = "",
-    val toUid: String = "",
-    val type: String = "",
-    val sdp: String = "",
-    val candidate: String = "",
-    val sdpMid: String = "",
-    val sdpMLineIndex: Long = 0L
 )
 
 sealed interface AdminAuthState {

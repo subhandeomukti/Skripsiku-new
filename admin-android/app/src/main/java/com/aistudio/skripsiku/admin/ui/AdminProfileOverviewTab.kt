@@ -86,10 +86,6 @@ fun AdminProfileOverviewTab(
     val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
     val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
     val folders = buildList {
-        add(ControlFolderItem("Hak Dosen", "$activeLecturers aktif", Icons.Rounded.School, ui.lecturers.size, onOpenDosen))
-        add(ControlFolderItem("Pengguna", "${ui.userLogs.size} akun", Icons.Rounded.Group, ui.userLogs.size, onOpenUsers))
-        add(ControlFolderItem("Template", "$pendingReports menunggu", Icons.Rounded.Flag, ui.templates.size, onOpenTemplates))
-        add(ControlFolderItem("Sistem & APK", if (ui.maintenance.isMaintenance) "Maint Aktif" else "Update All", Icons.Rounded.Settings, ui.liveWatchRooms.size, onOpenSystem))
         if (auth.isFounder) {
             add(
                 ControlFolderItem(
@@ -101,6 +97,10 @@ fun AdminProfileOverviewTab(
                 )
             )
         }
+        add(ControlFolderItem("Hak Dosen", "$activeLecturers aktif", Icons.Rounded.School, ui.lecturers.size, onOpenDosen))
+        add(ControlFolderItem("Pengguna", "${ui.userLogs.size} akun", Icons.Rounded.Group, ui.userLogs.size, onOpenUsers))
+        add(ControlFolderItem("Template", "$pendingReports menunggu", Icons.Rounded.Flag, ui.templates.size, onOpenTemplates))
+        add(ControlFolderItem("Sistem & APK", if (ui.maintenance.isMaintenance) "Maint Aktif" else "Update All", Icons.Rounded.Settings, ui.updateConfig.latestVersionCode.toInt(), onOpenSystem))
     }
 
     LazyColumn(

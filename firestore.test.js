@@ -1030,7 +1030,7 @@ test("class_rooms, participants, messages, slide_comments & guidance_submissions
   );
 });
 
-test("watch_rooms: strictly scoped to Founder & cloud admins with participant, chat, and RTC isolation", async () => {
+test("watch_rooms: completely denied for Founder, admins, and students after Watch Party removal", async () => {
   const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
     email: OWNER_EMAIL,
     email_verified: true,
@@ -1058,97 +1058,25 @@ test("watch_rooms: strictly scoped to Founder & cloud admins with participant, c
     })
   );
 
-  // Regular student cannot create or list admin watch rooms
   await assertFails(studentDb.collection("watch_rooms").get());
+  await assertFails(secondAdminDb.collection("watch_rooms").get());
+  await assertFails(ownerDb.collection("watch_rooms").get());
   await assertFails(
-    studentDb.collection("watch_rooms").doc("watch_1").set({
-      roomCode: "SK1234",
-      title: "Ruang Nonton Bareng",
-      subtitle: "Belajar bersama, lebih seru!",
-      hostUid: USER_UID,
-      hostEmail: USER_EMAIL,
-      hostName: "Mahasiswa",
-      mediaMode: "IDLE",
-      videoTitle: "",
-      videoUrl: "",
-      playing: false,
-      positionMs: 0,
-      presenterUid: "",
-      presenterName: "",
-      hdEnabled: true,
-      locked: false,
-      live: true,
-      inviteUrl: "https://subhandeomukti.github.io/Skripsiku-new/?watch=SK1234",
-      createdAt: ts,
-      updatedAt: ts,
-    })
-  );
-
-  // Founder creates watch room
-  await assertSucceeds(
     ownerDb.collection("watch_rooms").doc("watch_1").set({
       roomCode: "SK1234",
-      title: "Ruang Nonton Bareng",
-      subtitle: "Belajar bersama, lebih seru!",
-      hostUid: OWNER_UID,
-      hostEmail: OWNER_EMAIL,
-      hostName: "Founder",
-      mediaMode: "VIDEO",
-      videoTitle: "Materi Riset",
-      videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-      playing: true,
-      positionMs: 12000,
-      presenterUid: OWNER_UID,
-      presenterName: "Founder",
-      hdEnabled: true,
-      locked: false,
+      title: "Disabled",
       live: true,
-      inviteUrl: "https://subhandeomukti.github.io/Skripsiku-new/?watch=SK1234",
       createdAt: ts,
       updatedAt: ts,
     })
   );
-
-  // Cloud admin joins participant, sends chat, and exchanges WebRTC signal
-  await assertSucceeds(secondAdminDb.collection("watch_rooms").get());
-  await assertSucceeds(
-    secondAdminDb.collection("watch_rooms").doc("watch_1").collection("participants").doc(SECOND_ADMIN_UID).set({
-      userId: SECOND_ADMIN_UID,
-      roomId: "watch_1",
-      displayName: "Admin Kedua",
-      email: SECOND_ADMIN_EMAIL,
-      hostFlag: false,
-      micOn: true,
-      screenSharing: false,
-      removedFlag: false,
-      joinedAt: ts,
-      updatedAt: ts,
-    })
-  );
-  await assertSucceeds(
-    secondAdminDb.collection("watch_rooms").doc("watch_1").collection("messages").doc("msg_1").set({
-      roomId: "watch_1",
-      userId: SECOND_ADMIN_UID,
-      senderName: "Admin Kedua",
-      text: "Gas nonton bareng!",
+  await assertFails(
+    secondAdminDb.collection("watch_rooms").doc("watch_1").set({
+      roomCode: "SK1234",
+      title: "Disabled",
+      live: true,
       createdAt: ts,
       updatedAt: ts,
     })
   );
-  await assertSucceeds(
-    secondAdminDb.collection("watch_rooms").doc("watch_1").collection("rtc_signals").doc("sig_1").set({
-      roomId: "watch_1",
-      fromUid: SECOND_ADMIN_UID,
-      toUid: OWNER_UID,
-      type: "OFFER",
-      sdp: "v=0",
-      candidate: "",
-      sdpMid: "",
-      sdpMLineIndex: 0,
-      createdAt: ts,
-    })
-  );
-  // Regular student cannot read participants or messages
-  await assertFails(studentDb.collection("watch_rooms").doc("watch_1").collection("participants").get());
-  await assertFails(studentDb.collection("watch_rooms").doc("watch_1").collection("messages").get());
 });

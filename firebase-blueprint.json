@@ -430,32 +430,6 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
-    },
-    "WatchRoom": {
-      "title": "WatchRoom",
-      "description": "Ruang Nonton Bareng & Bagi Layar real-time khusus SkripsiKu Admin.",
-      "type": "object",
-      "properties": {
-        "roomCode": { "type": "string" },
-        "title": { "type": "string" },
-        "subtitle": { "type": "string" },
-        "hostUid": { "type": "string" },
-        "hostEmail": { "type": "string" },
-        "hostName": { "type": "string" },
-        "mediaMode": { "type": "string", "enum": ["IDLE", "VIDEO", "SCREEN_SHARE"] },
-        "videoTitle": { "type": "string" },
-        "videoUrl": { "type": "string" },
-        "playing": { "type": "boolean" },
-        "positionMs": { "type": "integer" },
-        "presenterUid": { "type": "string" },
-        "presenterName": { "type": "string" },
-        "hdEnabled": { "type": "boolean" },
-        "locked": { "type": "boolean" },
-        "live": { "type": "boolean" },
-        "inviteUrl": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      }
     }
   },
   "firestore": {
@@ -530,10 +504,6 @@
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppUpdateConfig" },
       "description": "Konfigurasi global sinkronisasi update APK ke semua perangkat"
-    },
-    "/watch_rooms/{roomId}": {
-      "schema": { "$ref": "#/entities/WatchRoom" },
-      "description": "Ruang Nonton Bareng & Bagi Layar khusus Founder dan Admin"
     }
   }
 }

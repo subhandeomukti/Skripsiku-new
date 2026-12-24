@@ -18,11 +18,6 @@ import com.aistudio.skripsiku.admin.data.TemplateReportRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
 import com.aistudio.skripsiku.admin.data.UserDocSummary
-import com.aistudio.skripsiku.admin.data.WatchMessage
-import com.aistudio.skripsiku.admin.data.WatchParticipant
-import com.aistudio.skripsiku.admin.data.WatchRoomRecord
-import com.aistudio.skripsiku.admin.data.WatchRoomRepository
-import com.aistudio.skripsiku.admin.data.WatchRtcSignal
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Job
@@ -46,11 +41,6 @@ data class AdminDashboardUiState(
     val updateConfig: UpdateConfig = UpdateConfig(),
     val devStaging: DevStagingConfig = DevStagingConfig(),
     val jumpscare: JumpscareConfig = JumpscareConfig(),
-    val liveWatchRooms: List<WatchRoomRecord> = emptyList(),
-    val activeWatchRoom: WatchRoomRecord? = null,
-    val watchParticipants: List<WatchParticipant> = emptyList(),
-    val watchMessages: List<WatchMessage> = emptyList(),
-    val incomingWatchSignals: List<WatchRtcSignal> = emptyList(),
     val statusMessage: String? = null,
     val authErrorDetail: String? = null,
     val isBusy: Boolean = false
@@ -61,7 +51,6 @@ class AdminViewModel : ViewModel() {
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(AdminConfig.FIRESTORE_DB_ID)
     private val repo = AdminRepository(db)
-    private val watchRepo = WatchRoomRepository(db)
 
     private val _authState = MutableStateFlow<AdminAuthState>(AdminAuthState.Loading)
     val authState: StateFlow<AdminAuthState> = _authState.asStateFlow()
@@ -70,7 +59,6 @@ class AdminViewModel : ViewModel() {
     val uiState: StateFlow<AdminDashboardUiState> = _uiState.asStateFlow()
 
     private val streamJobs = mutableListOf<Job>()
-    private val activeRoomJobs = mutableListOf<Job>()
 
     private val authListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         val user = firebaseAuth.currentUser
@@ -135,11 +123,6 @@ class AdminViewModel : ViewModel() {
         streamJobs += viewModelScope.launch {
             repo.observeUpdateConfig().collect { cfg -> _uiState.update { it.copy(updateConfig = cfg) } }
         }
-        streamJobs += viewModelScope.launch {
-            watchRepo.observeLiveWatchRooms().collect { rooms ->
-                _uiState.update { it.copy(liveWatchRooms = rooms) }
-            }
-        }
         if (isFounder) {
             streamJobs += viewModelScope.launch {
                 repo.observeUserLogs().collect { list -> _uiState.update { it.copy(userLogs = list) } }
@@ -153,50 +136,7 @@ class AdminViewModel : ViewModel() {
         }
     }
 
-    private fun stopActiveRoomStreams() {
-        activeRoomJobs.forEach { it.cancel() }
-        activeRoomJobs.clear()
-        _uiState.update {
-            it.copy(
-                activeWatchRoom = null,
-                watchParticipants = emptyList(),
-                watchMessages = emptyList(),
-                incomingWatchSignals = emptyList()
-            )
-        }
-    }
-
-    private fun observeRoomStreams(roomId: String, myUid: String) {
-        stopActiveRoomStreams()
-        activeRoomJobs += viewModelScope.launch {
-            watchRepo.observeWatchRoom(roomId).collect { room ->
-                if (room == null || !room.live) {
-                    stopActiveRoomStreams()
-                    _uiState.update { it.copy(statusMessage = "Ruang Nonton Bareng telah berakhir.") }
-                } else {
-                    _uiState.update { it.copy(activeWatchRoom = room) }
-                }
-            }
-        }
-        activeRoomJobs += viewModelScope.launch {
-            watchRepo.observeParticipants(roomId).collect { list ->
-                _uiState.update { it.copy(watchParticipants = list) }
-            }
-        }
-        activeRoomJobs += viewModelScope.launch {
-            watchRepo.observeMessages(roomId).collect { list ->
-                _uiState.update { it.copy(watchMessages = list) }
-            }
-        }
-        activeRoomJobs += viewModelScope.launch {
-            watchRepo.observeIncomingSignals(roomId, myUid).collect { list ->
-                _uiState.update { it.copy(incomingWatchSignals = list) }
-            }
-        }
-    }
-
     private fun stopStreams() {
-        stopActiveRoomStreams()
         streamJobs.forEach { it.cancel() }
         streamJobs.clear()
         _uiState.value = AdminDashboardUiState()
@@ -389,180 +329,6 @@ class AdminViewModel : ViewModel() {
             require(actor.isFounder) { "Hanya Founder yang dapat mengontrol jumpscare." }
             repo.setJumpscareActive(active, actor.uid, actor.email)
         }
-
-    // --- Watch Party & Screen Share ---
-
-    fun createWatchRoom(title: String, subtitle: String) {
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true) }
-            val res = watchRepo.createWatchRoom(title, subtitle, actor)
-            if (res.isSuccess) {
-                val room = res.getOrThrow()
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        activeWatchRoom = room,
-                        statusMessage = "Ruang ${room.roomCode} siap! Bagikan kode ke admin lain."
-                    )
-                }
-                observeRoomStreams(room.id, actor.uid)
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        statusMessage = "Gagal membuat ruang: ${res.exceptionOrNull()?.localizedMessage ?: "Error"}"
-                    )
-                }
-            }
-        }
-    }
-
-    fun joinWatchRoom(room: WatchRoomRecord) {
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true) }
-            val res = watchRepo.joinWatchRoom(room, actor)
-            if (res.isSuccess) {
-                _uiState.update { it.copy(isBusy = false, activeWatchRoom = room) }
-                observeRoomStreams(room.id, actor.uid)
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        statusMessage = "Gagal masuk ruang: ${res.exceptionOrNull()?.localizedMessage ?: "Error"}"
-                    )
-                }
-            }
-        }
-    }
-
-    fun joinWatchRoomByCode(roomCode: String) {
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isBusy = true) }
-            val res = watchRepo.joinWatchRoomByCode(roomCode, actor)
-            if (res.isSuccess) {
-                val room = res.getOrThrow()
-                _uiState.update { it.copy(isBusy = false, activeWatchRoom = room) }
-                observeRoomStreams(room.id, actor.uid)
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isBusy = false,
-                        statusMessage = res.exceptionOrNull()?.localizedMessage ?: "Kode ruang tidak valid."
-                    )
-                }
-            }
-        }
-    }
-
-    fun updateWatchPlayback(
-        mediaMode: String,
-        videoTitle: String,
-        videoUrl: String,
-        playing: Boolean,
-        positionMs: Long,
-        hdEnabled: Boolean
-    ) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        val presenterUid = if (mediaMode == "SCREEN_SHARE") actor.uid else room.presenterUid
-        val presenterName = if (mediaMode == "SCREEN_SHARE") actor.displayName else room.presenterName
-        viewModelScope.launch {
-            watchRepo.updateWatchPlayback(
-                roomId = room.id,
-                mediaMode = mediaMode,
-                videoTitle = videoTitle,
-                videoUrl = videoUrl,
-                playing = playing,
-                positionMs = positionMs,
-                hdEnabled = hdEnabled,
-                presenterUid = if (mediaMode == "IDLE") "" else presenterUid,
-                presenterName = if (mediaMode == "IDLE") "" else presenterName
-            )
-        }
-    }
-
-    fun setWatchScreenSharing(active: Boolean) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        viewModelScope.launch {
-            watchRepo.updateMyParticipantState(
-                roomId = room.id,
-                uid = actor.uid,
-                micOn = _uiState.value.watchParticipants.firstOrNull { it.userId == actor.uid }?.micOn ?: false,
-                screenSharing = active
-            )
-            watchRepo.updateWatchPlayback(
-                roomId = room.id,
-                mediaMode = if (active) "SCREEN_SHARE" else if (room.videoUrl.isNotBlank()) "VIDEO" else "IDLE",
-                videoTitle = room.videoTitle,
-                videoUrl = room.videoUrl,
-                playing = if (active) false else room.playing,
-                positionMs = room.positionMs,
-                hdEnabled = room.hdEnabled,
-                presenterUid = if (active) actor.uid else "",
-                presenterName = if (active) actor.displayName else ""
-            )
-        }
-    }
-
-    fun setWatchMicState(micOn: Boolean) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        val currentlySharing = _uiState.value.watchParticipants.firstOrNull { it.userId == actor.uid }?.screenSharing ?: false
-        viewModelScope.launch {
-            watchRepo.updateMyParticipantState(room.id, actor.uid, micOn = micOn, screenSharing = currentlySharing)
-        }
-    }
-
-    fun updateRoomSettings(title: String, subtitle: String, locked: Boolean) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        performAction("Pengaturan ruang disimpan.") {
-            watchRepo.updateRoomSettings(room.id, title, subtitle, locked)
-        }
-    }
-
-    fun sendWatchMessage(text: String) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        viewModelScope.launch {
-            watchRepo.sendMessage(room.id, actor, text)
-        }
-    }
-
-    fun sendWatchRtcSignal(
-        toUid: String,
-        type: String,
-        sdp: String,
-        candidate: String,
-        sdpMid: String,
-        sdpMLineIndex: Int
-    ) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        viewModelScope.launch {
-            watchRepo.sendRtcSignal(room.id, actor.uid, toUid, type, sdp, candidate, sdpMid, sdpMLineIndex)
-        }
-    }
-
-    fun consumeWatchRtcSignal(signalId: String) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        viewModelScope.launch {
-            watchRepo.consumeRtcSignal(room.id, signalId)
-        }
-    }
-
-    fun leaveWatchRoom(closeRoomIfHost: Boolean) {
-        val room = _uiState.value.activeWatchRoom ?: return
-        val actor = _authState.value as? AdminAuthState.Authorized ?: return
-        val isHost = room.hostUid == actor.uid || actor.isFounder
-        stopActiveRoomStreams()
-        viewModelScope.launch {
-            watchRepo.leaveWatchRoom(room.id, actor.uid, closeRoom = closeRoomIfHost && isHost)
-        }
-    }
 
     private fun performAction(
         successMsg: String,

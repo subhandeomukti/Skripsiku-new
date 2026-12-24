@@ -23,16 +23,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.LaptopWindows
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +38,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -166,6 +160,16 @@ fun DevStagingTab(
         }
     }
 
+    fun openStagingDownload(url: String, defaultUrl: String, label: String) {
+        val clean = url.trim().ifBlank { defaultUrl }
+        val isUnbuiltDefault = dev.latestVersionCode <= 0L && clean == defaultUrl
+        if (isUnbuiltDefault) {
+            onStatusMessage("Build dev-staging belum dibuat. Tekan \"Jalankan Build Tes\" di atas lalu \"Cek Build Tes Terbaru\", atau isi URL APK kustom.")
+            return
+        }
+        openUrl(clean, label)
+    }
+
     fun copyUrl(url: String, label: String) {
         val clean = url.trim()
         if (clean.isBlank()) {
@@ -176,6 +180,8 @@ fun DevStagingTab(
         cm?.setPrimaryClip(ClipData.newPlainText(label, clean))
         onStatusMessage("$label disalin ke clipboard (siap dibuka di Windows / Emulator).")
     }
+
+    val isStagingMissing = dev.latestVersionCode <= 0L
 
     LazyColumn(
         modifier = Modifier
@@ -194,22 +200,17 @@ fun DevStagingTab(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.16f)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.16f)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Science, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                Text("KHUSUS FOUNDER • SERVER TES", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
+                            Icon(Icons.Rounded.Science, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Text("KHUSUS FOUNDER • SERVER TES", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -279,13 +280,22 @@ fun DevStagingTab(
                         color = InkSecondary
                     )
 
+                    if (isStagingMissing) {
+                        MissingStagingBuildNotice(
+                            onOpenWorkflow = { openUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "GitHub Actions Build Tes") },
+                            onCopyWorkflowWindows = { copyUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "Link GitHub Actions Build Tes (Windows)") }
+                        )
+                    }
+
                     StagingDownloadCard(
                         title = "SkripsiKu Utama Tes",
                         subtitle = "APK utama build staging (dev-staging)",
                         url = mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL },
                         installTag = "install_dev_main_apk_button",
                         copyTag = "copy_dev_main_apk_windows_button",
-                        onInstallAndroid = { openUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "SkripsiKu Utama Tes") },
+                        onInstallAndroid = {
+                            openStagingDownload(mainApkUrl, AdminConfig.DEFAULT_DEV_MAIN_APK_URL, "SkripsiKu Utama Tes")
+                        },
                         onCopyWindows = { copyUrl(mainApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_MAIN_APK_URL }, "Link SkripsiKu Utama Tes (Windows)") }
                     )
 
@@ -295,12 +305,21 @@ fun DevStagingTab(
                         url = adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL },
                         installTag = "install_dev_admin_apk_button",
                         copyTag = "copy_dev_admin_apk_windows_button",
-                        onInstallAndroid = { openUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "SkripsiKu Admin Tes") },
+                        onInstallAndroid = {
+                            openStagingDownload(adminApkUrl, AdminConfig.DEFAULT_DEV_ADMIN_APK_URL, "SkripsiKu Admin Tes")
+                        },
                         onCopyWindows = { copyUrl(adminApkUrl.ifBlank { AdminConfig.DEFAULT_DEV_ADMIN_APK_URL }, "Link SkripsiKu Admin Tes (Windows)") }
                     )
 
                     OutlinedButton(
-                        onClick = { openUrl(dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }, "Rilis dev-staging") },
+                        onClick = {
+                            val targetReleaseUrl = dev.releaseUrl.ifBlank { AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL }
+                            if (isStagingMissing && targetReleaseUrl == AdminConfig.DEFAULT_DEV_RELEASE_TAG_URL) {
+                                openUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "GitHub Actions Build Tes")
+                            } else {
+                                openUrl(targetReleaseUrl, "Rilis dev-staging")
+                            }
+                        },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -309,7 +328,13 @@ fun DevStagingTab(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Buka Halaman Rilis dev-staging", color = RoyalNavy, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (isStagingMissing) "Buka GitHub Actions (Buat Build dev-staging)" else "Buka Halaman Rilis dev-staging",
+                            color = RoyalNavy,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -484,200 +509,21 @@ fun DevStagingTab(
         }
     }
 
-    if (showUpdatePreview) {
-        val draft = buildDraftConfig()
-        AlertDialog(
-            onDismissRequest = { showUpdatePreview = false },
-            containerColor = PureCanvas,
-            title = {
-                Text(
-                    "Pratinjau: Update Tersedia v${draft.latestVersionName.ifBlank { "1.0-dev" }}",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Ini adalah pratinjau dialog yang akan dilihat pengguna saat rilis dipromosikan (Build ${draft.latestVersionCode}).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InkSecondary
-                    )
-                    Surface(shape = RoundedCornerShape(12.dp), color = IceCard, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = draft.releaseNotes.ifBlank { "Pembaruan performa, fitur terbaru, dan perbaikan bug." },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkPrimary,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showUpdatePreview = false
-                        openUrl(draft.mainApkUrl, "SkripsiKu Utama Tes")
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy)
-                ) {
-                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Unduh APK Tes")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUpdatePreview = false }) { Text("Tutup") }
-            }
-        )
-    }
-
-    if (showMaintPreview) {
-        AlertDialog(
-            onDismissRequest = { showMaintPreview = false },
-            containerColor = PureCanvas,
-            title = { Text("Pratinjau: Mode Pemeliharaan", fontWeight = FontWeight.Bold) },
-            text = {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = WarningAmber.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = if (testMaint) "Status Tes: AKTIF" else "Status Tes: NONAKTIF (Simulasi)",
-                            fontWeight = FontWeight.Bold,
-                            color = WarningAmber,
-                            fontSize = 12.sp
-                        )
-                        Text(
-                            text = testMaintMsg.ifBlank { "Sistem sedang dalam pemeliharaan berkala." },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkPrimary
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showMaintPreview = false }, colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy)) {
-                    Text("Selesai")
-                }
-            }
-        )
-    }
-
-    if (showPromoteConfirm) {
-        val draft = buildDraftConfig()
-        AlertDialog(
-            onDismissRequest = { showPromoteConfirm = false },
-            containerColor = PureCanvas,
-            title = { Text("Promosikan ke Update All?", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "Build v${draft.latestVersionName.removeSuffix("-dev").ifBlank { "-" }} (Build ${draft.latestVersionCode}) akan dikirim ke semua pengguna aplikasi SkripsiKu Utama.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkSecondary
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showPromoteConfirm = false
-                        onPromoteToProduction(draft)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
-                ) { Text("Ya, Promosikan") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPromoteConfirm = false }) { Text("Batal") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun ComparisonBadgeCard(
-    title: String,
-    version: String,
-    buildLabel: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.14f),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(version, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(buildLabel, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+    val draft = buildDraftConfig()
+    DevStagingDialogs(
+        draft = draft,
+        showUpdatePreview = showUpdatePreview,
+        showMaintPreview = showMaintPreview,
+        showPromoteConfirm = showPromoteConfirm,
+        testMaint = testMaint,
+        testMaintMsg = testMaintMsg,
+        onDismissUpdatePreview = { showUpdatePreview = false },
+        onDownloadPreviewApk = { url -> openStagingDownload(url, AdminConfig.DEFAULT_DEV_MAIN_APK_URL, "SkripsiKu Utama Tes") },
+        onDismissMaintPreview = { showMaintPreview = false },
+        onDismissPromoteConfirm = { showPromoteConfirm = false },
+        onConfirmPromote = {
+            showPromoteConfirm = false
+            onPromoteToProduction(draft)
         }
-    }
-}
-
-@Composable
-private fun StagingDownloadCard(
-    title: String,
-    subtitle: String,
-    url: String,
-    installTag: String,
-    copyTag: String,
-    onInstallAndroid: () -> Unit,
-    onCopyWindows: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = PureCanvas,
-        border = BorderStroke(1.dp, HairlineOutline),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontWeight = FontWeight.Bold, color = InkPrimary)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
-                Text(
-                    text = url,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = RoyalNavy,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = onInstallAndroid,
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag(installTag)
-                ) {
-                    Icon(Icons.Rounded.Android, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Android", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onCopyWindows,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag(copyTag)
-                ) {
-                    Icon(Icons.Rounded.LaptopWindows, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Windows", fontSize = 12.sp, color = RoyalNavy, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
-        }
-    }
+    )
 }

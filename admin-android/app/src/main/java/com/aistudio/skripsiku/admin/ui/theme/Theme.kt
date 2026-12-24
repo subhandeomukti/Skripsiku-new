@@ -49,19 +49,6 @@ val SuccessGreen = Color(0xFF16A34A)
 val WarningAmber = Color(0xFFD97706)
 val DangerCoral = Color(0xFFDC2626)
 
-// Dark Theater Watch Room Palette (Nobar Active Stage)
-val TheaterBg = Color(0xFF071022)
-val TheaterCard = Color(0xFF0F1C36)
-val TheaterCardAlt = Color(0xFF162749)
-val TheaterStroke = Color(0xFF253C66)
-val TheaterStage = Color(0xFF050A14)
-val TheaterBlue = Color(0xFF1474FF)
-val TheaterRed = Color(0xFFE53935)
-val TheaterGreen = Color(0xFF22C55E)
-val TheaterGold = Color(0xFFFACC15)
-val TheaterText = Color(0xFFF8FAFC)
-val TheaterTextMuted = Color(0xFF94A3B8)
-
 private val AdminLightColorScheme = lightColorScheme(
     primary = RoyalNavy,
     onPrimary = Color.White,

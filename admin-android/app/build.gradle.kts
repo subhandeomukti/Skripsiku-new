@@ -82,9 +82,5 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
-  implementation(libs.stream.webrtc.android)
-  implementation(libs.stream.webrtc.android.ui)
-  implementation(libs.androidx.media3.exoplayer)
-  implementation(libs.androidx.media3.ui)
   debugImplementation(libs.androidx.compose.ui.tooling)
 }

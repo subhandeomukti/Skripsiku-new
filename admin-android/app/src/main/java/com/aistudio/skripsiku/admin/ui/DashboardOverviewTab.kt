@@ -22,7 +22,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
@@ -83,7 +82,6 @@ fun DashboardOverviewTab(
     auth: AdminAuthState.Authorized,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
-    onOpenNobar: () -> Unit,
     onOpenAdmins: () -> Unit,
     onOpenDosen: () -> Unit,
     onOpenSystem: () -> Unit,
@@ -102,7 +100,7 @@ fun DashboardOverviewTab(
         }.average().toFloat().coerceIn(0.15f, 1f)
     }
     val lecturerRatio = if (ui.lecturers.isEmpty()) 0f else (activeLecturers.toFloat() / ui.lecturers.size.toFloat()).coerceIn(0f, 1f)
-    val nobarRatio = if (ui.liveWatchRooms.isNotEmpty()) 0.85f else 0.35f
+    val devStagingRatio = if (ui.devStaging.latestVersionCode > 0L) 0.85f else 0.35f
     val systemRatio = if (ui.updateConfig.latestVersionCode > 0L) 0.90f else 0.50f
 
     val q = searchQuery.trim()
@@ -177,7 +175,7 @@ fun DashboardOverviewTab(
                 border = BorderStroke(1.dp, BannerOutline.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenNobar)
+                    .clickable(onClick = if (auth.isFounder) onOpenDevStaging else onOpenAdmins)
             ) {
                 Row(
                     modifier = Modifier
@@ -192,7 +190,8 @@ fun DashboardOverviewTab(
                     ) {
                         Text("Selamat Datang!", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                         Text(
-                            "Atur peran admin 45 jam, nobar & bagi layar, serta rilis aplikasi.",
+                            if (auth.isFounder) "Atur peran admin 45 jam, uji build Server Tes, & rilis aplikasi."
+                            else "Atur peran admin 45 jam, hak dosen, serta kelola aplikasi.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InkSecondary
                         )
@@ -273,30 +272,61 @@ fun DashboardOverviewTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ModuleGridCard(
-                        topNote = "${ui.liveWatchRooms.size} ruang aktif",
-                        title = "Nobar & Layar",
-                        subtitle = "Nonton & Screen Share",
-                        progressLabel = "Siap Live",
-                        progressValueText = if (ui.liveWatchRooms.isNotEmpty()) "LIVE" else "Siap",
-                        progress = nobarRatio,
-                        icon = Icons.Rounded.LiveTv,
-                        featuredNavy = true,
-                        onClick = onOpenNobar,
-                        modifier = Modifier.weight(1f).testTag("home_card_nobar")
-                    )
-                    ModuleGridCard(
-                        topNote = "${legacyAdmins} Lama • ${newAdmins} Baru",
-                        title = "Peran Admin",
-                        subtitle = "${ui.admins.size} akun terdaftar",
-                        progressLabel = "Target 45j",
-                        progressValueText = "${(adminProgressAvg * 100).toInt()}%",
-                        progress = adminProgressAvg,
-                        icon = Icons.Rounded.AdminPanelSettings,
-                        featuredNavy = false,
-                        onClick = onOpenAdmins,
-                        modifier = Modifier.weight(1f).testTag("home_card_admin")
-                    )
+                    if (auth.isFounder) {
+                        ModuleGridCard(
+                            topNote = "Khusus Founder",
+                            title = "Server Tes",
+                            subtitle = if (ui.devStaging.latestVersionCode > 0L) {
+                                "v${ui.devStaging.latestVersionName} • Android & Win"
+                            } else {
+                                "Pratinjau & uji build dev"
+                            },
+                            progressLabel = "Status Tes",
+                            progressValueText = if (ui.devStaging.latestVersionCode > 0L) "Build ${ui.devStaging.latestVersionCode}" else "Siap",
+                            progress = devStagingRatio,
+                            icon = Icons.Rounded.Science,
+                            featuredNavy = true,
+                            onClick = onOpenDevStaging,
+                            modifier = Modifier.weight(1f).testTag("home_card_dev_staging")
+                        )
+                        ModuleGridCard(
+                            topNote = "${legacyAdmins} Lama • ${newAdmins} Baru",
+                            title = "Peran Admin",
+                            subtitle = "${ui.admins.size} akun terdaftar",
+                            progressLabel = "Target 45j",
+                            progressValueText = "${(adminProgressAvg * 100).toInt()}%",
+                            progress = adminProgressAvg,
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            featuredNavy = false,
+                            onClick = onOpenAdmins,
+                            modifier = Modifier.weight(1f).testTag("home_card_admin")
+                        )
+                    } else {
+                        ModuleGridCard(
+                            topNote = "${legacyAdmins} Lama • ${newAdmins} Baru",
+                            title = "Peran Admin",
+                            subtitle = "${ui.admins.size} akun terdaftar",
+                            progressLabel = "Target 45j",
+                            progressValueText = "${(adminProgressAvg * 100).toInt()}%",
+                            progress = adminProgressAvg,
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            featuredNavy = true,
+                            onClick = onOpenAdmins,
+                            modifier = Modifier.weight(1f).testTag("home_card_admin")
+                        )
+                        ModuleGridCard(
+                            topNote = "${ui.admins.size} tim admin",
+                            title = "Profil & Tim",
+                            subtitle = "Folder & status peran",
+                            progressLabel = "Akses",
+                            progressValueText = "Admin",
+                            progress = 0.75f,
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            featuredNavy = false,
+                            onClick = onOpenProfile,
+                            modifier = Modifier.weight(1f).testTag("home_card_profile")
+                        )
+                    }
                 }
 
                 Row(
@@ -327,66 +357,6 @@ fun DashboardOverviewTab(
                         onClick = onOpenSystem,
                         modifier = Modifier.weight(1f).testTag("home_card_system")
                     )
-                }
-            }
-        }
-
-        if (auth.isFounder) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = RoyalNavy,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenDevStaging)
-                        .testTag("home_card_dev_staging")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.White.copy(alpha = 0.16f),
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Science,
-                                    contentDescription = "Server Tes Developer",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                "Server Tes Developer (Khusus Founder)",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = Color.White
-                            )
-                            Text(
-                                text = if (ui.devStaging.latestVersionCode > 0L) {
-                                    "Build tes v${ui.devStaging.latestVersionName} • Uji Android & Windows"
-                                } else {
-                                    "Cek build staging & pratinjau sebelum Update All"
-                                },
-                                fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.8f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = "Buka Server Tes",
-                            tint = Color.White
-                        )
-                    }
                 }
             }
         }

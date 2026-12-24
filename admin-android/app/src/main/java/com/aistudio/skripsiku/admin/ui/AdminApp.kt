@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
@@ -99,12 +98,10 @@ import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
-import com.aistudio.skripsiku.admin.ui.theme.TheaterBg
 
 private enum class AdminNavTab(val title: String, val navLabel: String, val icon: ImageVector) {
     HOME("Home", "Home", Icons.Rounded.Home),
     ADMIN("Peran Admin", "Admin", Icons.Rounded.AssignmentTurnedIn),
-    NOBAR("Nobar & Layar", "Nobar", Icons.Rounded.LiveTv),
     PROFIL("Profil & Tim", "Profil", Icons.Rounded.Person),
     DOSEN("Hak Dosen", "Dosen", Icons.Rounded.School),
     PENGGUNA("Pengguna & Log", "User", Icons.Rounded.Group),
@@ -125,7 +122,6 @@ fun AdminApp(viewModel: AdminViewModel) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showQuickCreateSheet by remember { mutableStateOf(false) }
     var showAllModulesSheet by remember { mutableStateOf(false) }
-    var isWatchFullscreen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage ?: return@LaunchedEffect
@@ -134,34 +130,22 @@ fun AdminApp(viewModel: AdminViewModel) {
     }
 
     val currentTab = AdminNavTab.entries[selectedTabIndex.coerceIn(0, AdminNavTab.entries.lastIndex)]
+    val isFounderUser = (authState as? AdminAuthState.Authorized)?.isFounder == true
     val isSubTab = currentTab in setOf(
         AdminNavTab.DOSEN,
         AdminNavTab.PENGGUNA,
-        AdminNavTab.TEMPLATE,
-        AdminNavTab.SISTEM,
-        AdminNavTab.DEV_STAGING
-    )
+        AdminNavTab.TEMPLATE
+    ) || (currentTab == AdminNavTab.SISTEM && isFounderUser)
 
-    LaunchedEffect(uiState.activeWatchRoom?.id, currentTab) {
-        if (uiState.activeWatchRoom == null || currentTab != AdminNavTab.NOBAR) {
-            isWatchFullscreen = false
-        }
-    }
-
-    BackHandler(enabled = authState is AdminAuthState.Authorized && currentTab != AdminNavTab.HOME && !isWatchFullscreen) {
+    BackHandler(enabled = authState is AdminAuthState.Authorized && currentTab != AdminNavTab.HOME) {
         selectedTabIndex = if (isSubTab) AdminNavTab.PROFIL.ordinal else AdminNavTab.HOME.ordinal
     }
-
-    val isTheaterActive = currentTab == AdminNavTab.NOBAR &&
-        uiState.activeWatchRoom != null &&
-        authState is AdminAuthState.Authorized
-    val isFullBleedWatch = isTheaterActive && isWatchFullscreen
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isFullBleedWatch) Color.Black else if (isTheaterActive) TheaterBg else PureCanvas)
-            .let { if (isFullBleedWatch) it else it.windowInsetsPadding(WindowInsets.safeDrawing) }
+            .background(PureCanvas)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         when (val state = authState) {
             AdminAuthState.Loading -> {
@@ -202,32 +186,30 @@ fun AdminApp(viewModel: AdminViewModel) {
             }
 
             is AdminAuthState.Authorized -> {
+                val thirdBottomTab = if (state.isFounder) AdminNavTab.DEV_STAGING else AdminNavTab.SISTEM
                 Scaffold(
-                    containerColor = if (isFullBleedWatch) Color.Black else if (isTheaterActive) TheaterBg else PureCanvas,
-                    contentWindowInsets = if (isFullBleedWatch) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+                    containerColor = PureCanvas,
+                    contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        if (!isTheaterActive) {
-                            AdminCleanTopBar(
-                                title = currentTab.title,
-                                showBack = isSubTab,
-                                pendingReports = uiState.reports.count { it.status == "MENUNGGU" },
-                                onBackOrMenu = {
-                                    if (isSubTab) selectedTabIndex = AdminNavTab.PROFIL.ordinal
-                                    else showAllModulesSheet = true
-                                },
-                                onNotifications = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal }
-                            )
-                        }
+                        AdminCleanTopBar(
+                            title = currentTab.title,
+                            showBack = isSubTab,
+                            pendingReports = uiState.reports.count { it.status == "MENUNGGU" },
+                            onBackOrMenu = {
+                                if (isSubTab) selectedTabIndex = AdminNavTab.PROFIL.ordinal
+                                else showAllModulesSheet = true
+                            },
+                            onNotifications = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal }
+                        )
                     },
                     bottomBar = {
-                        if (!isTheaterActive) {
-                            AdminDockedBottomBar(
-                                currentTab = currentTab,
-                                onSelectTab = { tab -> selectedTabIndex = tab.ordinal },
-                                onCenterFabClick = { showQuickCreateSheet = true }
-                            )
-                        }
+                        AdminDockedBottomBar(
+                            currentTab = currentTab,
+                            thirdTab = thirdBottomTab,
+                            onSelectTab = { tab -> selectedTabIndex = tab.ordinal },
+                            onCenterFabClick = { showQuickCreateSheet = true }
+                        )
                     }
                 ) { innerPadding ->
                     Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -237,7 +219,6 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 auth = state,
                                 searchQuery = searchQuery,
                                 onSearchChange = { searchQuery = it },
-                                onOpenNobar = { selectedTabIndex = AdminNavTab.NOBAR.ordinal },
                                 onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
                                 onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
                                 onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
@@ -250,13 +231,6 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 searchQuery = searchQuery,
                                 onSaveAdminRole = viewModel::saveAdminRole,
                                 onRemoveAdmin = viewModel::removeAdmin
-                            )
-                            AdminNavTab.NOBAR -> WatchPartyTab(
-                                ui = uiState,
-                                auth = state,
-                                viewModel = viewModel,
-                                isFullscreen = isWatchFullscreen,
-                                onFullscreenChange = { isWatchFullscreen = it }
                             )
                             AdminNavTab.PROFIL -> AdminProfileOverviewTab(
                                 ui = uiState,
@@ -317,20 +291,23 @@ fun AdminApp(viewModel: AdminViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp, vertical = 12.dp)
                                 .padding(bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text("Aksi Cepat Admin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            QuickActionSheetItem(
-                                icon = Icons.Rounded.LiveTv,
-                                title = "Buat / Masuk Ruang Nobar & Bagi Layar",
-                                subtitle = "Nonton film bareng & share screen real-time",
-                                onClick = {
-                                    showQuickCreateSheet = false
-                                    selectedTabIndex = AdminNavTab.NOBAR.ordinal
-                                }
-                            )
+                            if (state.isFounder) {
+                                QuickActionSheetItem(
+                                    icon = Icons.Rounded.Science,
+                                    title = "Server Tes Developer (Khusus Founder)",
+                                    subtitle = "Uji build tes di Android & Windows sebelum rilis",
+                                    onClick = {
+                                        showQuickCreateSheet = false
+                                        selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal
+                                    }
+                                )
+                            }
                             QuickActionSheetItem(
                                 icon = Icons.Rounded.AdminPanelSettings,
                                 title = "Atur Peran Admin (Lama & Baru 45 Jam)",
@@ -358,17 +335,6 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     selectedTabIndex = AdminNavTab.SISTEM.ordinal
                                 }
                             )
-                            if (state.isFounder) {
-                                QuickActionSheetItem(
-                                    icon = Icons.Rounded.Science,
-                                    title = "Server Tes Developer (Khusus Founder)",
-                                    subtitle = "Uji build tes di Android & Windows sebelum rilis",
-                                    onClick = {
-                                        showQuickCreateSheet = false
-                                        selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -381,6 +347,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 20.dp, vertical = 12.dp)
                                 .padding(bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -390,27 +357,27 @@ fun AdminApp(viewModel: AdminViewModel) {
                             AdminNavTab.entries
                                 .filter { it != AdminNavTab.DEV_STAGING || state.isFounder }
                                 .forEach { tab ->
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (tab == currentTab) IceCard else PureCanvas,
-                                    border = BorderStroke(1.dp, HairlineOutline),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            selectedTabIndex = tab.ordinal
-                                            showAllModulesSheet = false
-                                        }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (tab == currentTab) IceCard else PureCanvas,
+                                        border = BorderStroke(1.dp, HairlineOutline),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                selectedTabIndex = tab.ordinal
+                                                showAllModulesSheet = false
+                                            }
                                     ) {
-                                        Icon(tab.icon, contentDescription = tab.title, tint = RoyalNavy)
-                                        Text(tab.title, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Icon(tab.icon, contentDescription = tab.title, tint = RoyalNavy)
+                                            Text(tab.title, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                                        }
                                     }
                                 }
-                            }
                         }
                     }
                 }
@@ -469,6 +436,7 @@ private fun AdminCleanTopBar(
 @Composable
 private fun AdminDockedBottomBar(
     currentTab: AdminNavTab,
+    thirdTab: AdminNavTab,
     onSelectTab: (AdminNavTab) -> Unit,
     onCenterFabClick: () -> Unit
 ) {
@@ -498,7 +466,7 @@ private fun AdminDockedBottomBar(
                     BottomNavSlot(AdminNavTab.HOME, currentTab == AdminNavTab.HOME, { onSelectTab(AdminNavTab.HOME) }, Modifier.weight(1f))
                     BottomNavSlot(AdminNavTab.ADMIN, currentTab == AdminNavTab.ADMIN, { onSelectTab(AdminNavTab.ADMIN) }, Modifier.weight(1f))
                     Spacer(Modifier.width(64.dp))
-                    BottomNavSlot(AdminNavTab.NOBAR, currentTab == AdminNavTab.NOBAR, { onSelectTab(AdminNavTab.NOBAR) }, Modifier.weight(1f))
+                    BottomNavSlot(thirdTab, currentTab == thirdTab, { onSelectTab(thirdTab) }, Modifier.weight(1f))
                     BottomNavSlot(AdminNavTab.PROFIL, currentTab == AdminNavTab.PROFIL, { onSelectTab(AdminNavTab.PROFIL) }, Modifier.weight(1f))
                 }
             }
