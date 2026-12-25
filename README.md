@@ -1,6 +1,8 @@
-# SkripsiKu
+# KALAM (v1.1.0)
 
-Aplikasi Android asisten penulisan akademik standar **EYD V** untuk menyusun **Makalah**, **Artikel Jurnal Ilmiah** (template wajib **Jurnal Baitul Hikmah — Institut KH Abu Zairi**), dan **Skripsi Lengkap**.
+**Karya Akademik dan Literasi Mahasiswa IKHAZ** — *Tanpa laptop, tetap bisa berkarya.*
+
+Aplikasi Android &amp; Web asisten penulisan akademik standar **EYD V** untuk menyusun **Makalah**, **Artikel Jurnal Ilmiah** (template wajib **Jurnal Baitul Hikmah — Institut KH Abu Zairi**), dan **Skripsi Lengkap**.
 
 Dikembangkan oleh **Subhan Deo Mukti**.
 
@@ -8,7 +10,7 @@ Dikembangkan oleh **Subhan Deo Mukti**.
 https://subhandeomukti.github.io/Skripsiku-new/
 
 ## Fitur Utama
-- **Subhan Deo Mukti AI** untuk riset dan penyusunan naskah bersitasi
+- **Deo AI** untuk riset dan penyusunan naskah bersitasi
 - Format **Makalah**, **Jurnal Baitul Hikmah**, dan **Skripsi Lengkap**
 - Ekspor langsung ke **PDF** dan **Word (.docx)**
 - Pengingat sholat harian dengan suara **Adzan Makkah** otomatis
