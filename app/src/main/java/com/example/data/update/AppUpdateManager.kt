@@ -227,7 +227,7 @@ class AppUpdateManager {
                 .url(apiUrl)
                 .cacheControl(CacheControl.FORCE_NETWORK)
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "SkripsiKu-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "KALAM-Android/${BuildConfig.VERSION_NAME}")
                 .build()
             client.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) return null
@@ -316,7 +316,7 @@ class AppUpdateManager {
             }
             if (apkDownloadUrl.isBlank()) return null
             val notes = json.optString("body", "").trim().ifBlank {
-                "Pembaruan SkripsiKu v$cleanVerName dari GitHub Releases."
+                "Pembaruan KALAM v$cleanVerName dari GitHub Releases."
             }
             val publishedAt = json.optString("published_at", "").trim()
             return RemoteAppVersion(
@@ -379,7 +379,7 @@ class AppUpdateManager {
         }
 
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val targetName = "SkripsiKu-v${version.versionCode}.apk"
+        val targetName = "KALAM-v${version.versionCode}.apk"
         dir.listFiles()?.forEach { existing ->
             if (existing.isFile && existing.name != targetName) {
                 existing.delete()

@@ -170,7 +170,7 @@ class SkripsiAiAssistantRepository(
         .build()
 
     private val systemPrompt = """
-        Kamu adalah SkripsiKu AI — asisten cerdas multifungsi berbahasa Indonesia untuk mahasiswa dan pengguna umum.
+        Kamu adalah Deo AI — asisten cerdas multifungsi berbahasa Indonesia untuk mahasiswa dan pengguna umum di aplikasi KALAM.
         Aturan utama:
         1. Mampu menjawab pertanyaan umum (teknologi, ekonomi, bisnis, pendidikan, agama, sains, sejarah, logika, brainstorming, perhitungan) sekaligus akademik (soal kuliah, makalah, jurnal, proposal, skripsi, rumusan masalah, tujuan, kesimpulan, EYD V).
         2. Gunakan bahasa Indonesia yang natural, ramah, rapi, bertahap, mudah dipahami mahasiswa, dan sesuaikan panjang jawaban dengan kebutuhan.
@@ -341,7 +341,7 @@ class SkripsiAiAssistantRepository(
             systemInstruction = content {
                 text(
                     """
-                    Kamu adalah asisten penataan dokumen akademik SkripsiKu.
+                    Kamu adalah asisten penataan dokumen akademik KALAM (Deo AI).
                     Tugasmu adalah menyalin, mengadaptasi gaya bahasa sesuai perintah pengguna, dan merapikan isi artikel milik pengguna ke dalam struktur & urutan bagian dari template yang diberikan.
                     ATURAN WAJIB (ANTI-HALUSINASI):
                     1. Pertahankan seluruh fakta, angka, argumen, kutipan, nama penulis, tim peneliti, tahun, dan DOI dari artikel pengguna secara akurat.
@@ -697,7 +697,7 @@ class SkripsiAiAssistantRepository(
                 val url = "https://id.wikipedia.org/w/api.php?action=opensearch&search=$enc&limit=3&namespace=0&format=json"
                 val req = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "SkripsiKuAndroid/1.0")
+                    .header("User-Agent", "KALAMAndroid/1.1")
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
@@ -745,7 +745,7 @@ class SkripsiAiAssistantRepository(
                 statusLabel = if (useWebSearch) {
                     "Mencari informasi di Google Search..."
                 } else {
-                    "${BuildConfig.APP_DISPLAY_NAME} AI sedang berpikir..."
+                    "Deo AI sedang berpikir..."
                 }
             )
         )
@@ -814,7 +814,7 @@ class SkripsiAiAssistantRepository(
                         sb.isNotEmpty() -> "Menulis jawaban..."
                         isGroundedAttempt && grounding.webSearchQueries.isNotEmpty() -> "Membaca hasil pencarian web..."
                         isGroundedAttempt -> "Mencari informasi di Google Search..."
-                        else -> "${BuildConfig.APP_DISPLAY_NAME} AI sedang berpikir..."
+                        else -> "Deo AI sedang berpikir..."
                     }
                     emit(
                         AiStreamEvent(
@@ -952,7 +952,7 @@ class SkripsiAiAssistantRepository(
         hasAttachment: Boolean
     ): Result<String> {
         val prompt = """
-            Bantu periksa kelengkapan pengajuan "$submissionTypeLabel" untuk Perpustakaan Template SkripsiKu secara singkat (maksimal 5 poin pendek berbahasa Indonesia):
+            Bantu periksa kelengkapan pengajuan "$submissionTypeLabel" untuk Perpustakaan Template KALAM secara singkat (maksimal 5 poin pendek berbahasa Indonesia):
             - Nama template: ${templateName.ifBlank { "(kosong)" }}
             - Institusi/kampus: ${institution.ifBlank { "(kosong)" }}
             - Kategori: $categoryLabel

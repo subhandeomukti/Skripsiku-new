@@ -37,7 +37,7 @@ object PdfExporter {
         references: List<ReferenceItem>
     ): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
+        val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "KALAM" }
         val outFile = File(dir, "$safeName.pdf")
 
         // Routing template resmi Laporan Penelitian (STIS / LP2M)

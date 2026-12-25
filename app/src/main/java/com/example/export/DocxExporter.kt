@@ -37,7 +37,7 @@ object DocxExporter {
         references: List<ReferenceItem>
     ): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "SkripsiKu" }
+        val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "KALAM" }
         val outFile = File(dir, "$safeName.docx")
         val logoFile = doc.logoLocalPath.takeIf { it.isNotBlank() }?.let { File(it) }?.takeIf { it.exists() }
         val logoBytes = logoFile?.readBytes() ?: if (AcademicTemplateCatalogHelper.isIazBranded(doc)) {

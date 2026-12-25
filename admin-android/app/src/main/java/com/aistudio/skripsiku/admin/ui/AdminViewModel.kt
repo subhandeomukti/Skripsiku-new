@@ -269,7 +269,7 @@ class AdminViewModel : ViewModel() {
                 it.copy(
                     isBusy = false,
                     statusMessage = if (saved.isSuccess) {
-                        "Update All aktif! SkripsiKu v${latest.latestVersionName} (Build ${latest.latestVersionCode}) dikirim ke semua HP pengguna."
+                        "Update All aktif! KALAM v${latest.latestVersionName} (Build ${latest.latestVersionCode}) dikirim ke semua HP pengguna."
                     } else {
                         "Gagal menyebarkan update: ${saved.exceptionOrNull()?.localizedMessage ?: "Error"}"
                     }

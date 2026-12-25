@@ -433,7 +433,7 @@ fun TemplateReportScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Saran Awal SkripsiKu AI", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InkDarkTeal)
+                                    Text("Saran Awal Deo AI", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InkDarkTeal)
                                     Spacer(Modifier.height(4.dp))
                                     Text(aiFeedback, style = MaterialTheme.typography.bodySmall, color = Color(0xFF0F172A))
                                 }

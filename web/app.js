@@ -4,16 +4,16 @@
 
   const DEVICE_GUIDES = {
     android: [
-      { num: "1", title: "Unduh APK Resmi", desc: "Ketuk tombol Unduh SkripsiKu APK (Android) di atas." },
-      { num: "2", title: "Buka Berkas Unduhan", desc: "Buka SkripsiKu-v1.0.apk dari panel notifikasi atau folder Downloads." },
+      { num: "1", title: "Unduh APK Resmi", desc: "Ketuk tombol Unduh KALAM APK (Android) di atas." },
+      { num: "2", title: "Buka Berkas Unduhan", desc: "Buka KALAM-v1.1.0.apk dari panel notifikasi atau folder Downloads." },
       { num: "3", title: "Izinkan Sumber", desc: "Aktifkan opsi Izinkan dari sumber ini saat sistem Android meminta izin." },
       { num: "4", title: "Pasang & Masuk Google", desc: "Instal APK atau pakai langsung Ruang Kuliah Web tanpa instalasi." }
     ],
     iphone: [
-      { num: "1", title: "Buka di Safari iPhone", desc: "File .apk tidak berjalan di iOS; buka portal SkripsiKu ini melalui browser Safari." },
+      { num: "1", title: "Buka di Safari iPhone", desc: "File .apk tidak berjalan di iOS; buka portal KALAM ini melalui browser Safari." },
       { num: "2", title: "Ketuk Tombol Bagikan", desc: "Ketuk ikon Bagikan (kotak dengan panah ke atas) di bilah bawah Safari." },
       { num: "3", title: "Tambah ke Layar Utama", desc: "Pilih Tambah ke Layar Utama (Add to Home Screen) lalu ketuk Tambah." },
-      { num: "4", title: "Buka Seperti Aplikasi", desc: "Ketuk ikon SkripsiKu di Home Screen iPhone dan masuk dengan akun Google Anda." }
+      { num: "4", title: "Buka Seperti Aplikasi", desc: "Ketuk ikon KALAM di Home Screen iPhone dan masuk dengan akun Google Anda." }
     ],
     desktop: [
       { num: "1", title: "Buka di Chrome / Edge", desc: "Buka halaman ini atau Ruang Kuliah Web melalui Google Chrome atau Microsoft Edge." },
@@ -81,7 +81,7 @@
       const segs = window.location.pathname.split("/").filter(Boolean);
       const repo = segs[0] || "";
       if (owner && repo) {
-        return `https://github.com/${owner}/${repo}/releases/latest/download/${cfg.defaultFileName || "SkripsiKu-v1.0.apk"}`;
+        return `https://github.com/${owner}/${repo}/releases/latest/download/${cfg.defaultFileName || "KALAM-v1.1.0.apk"}`;
       }
     }
     return "";
@@ -91,7 +91,7 @@
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved && saved.trim()) return saved.trim();
     if (cfg.apkUrl && cfg.apkUrl.trim()) return cfg.apkUrl.trim();
-    return `./downloads/${cfg.defaultFileName || "SkripsiKu-v1.0.apk"}`;
+    return `./downloads/${cfg.defaultFileName || "KALAM-v1.1.0.apk"}`;
   }
 
   function toAbsoluteUrl(url) {
@@ -146,7 +146,7 @@
       installPwaBtn.textContent = "Cara Pasang di iPhone";
     } else if (platform === "desktop") {
       deviceDetectedBanner.textContent =
-        "Perangkat terdeteksi: Laptop / Komputer. File .apk khusus Android — ketuk Buka Ruang Kuliah Web untuk langsung memakai SkripsiKu di browser atau pasang sebagai aplikasi desktop.";
+        "Perangkat terdeteksi: Laptop / Komputer. File .apk khusus Android — ketuk Buka Ruang Kuliah Web untuk langsung memakai KALAM di browser atau pasang sebagai aplikasi desktop.";
       installPwaBtn.classList.remove("hidden");
       installPwaBtn.textContent = "Cara Pasang di Laptop";
     } else {
@@ -186,7 +186,7 @@
     activeApkUrl = url;
     const absUrl = toAbsoluteUrl(url);
     downloadBtn.href = url;
-    downloadBtn.setAttribute("download", cfg.defaultFileName || "SkripsiKu-v1.0.apk");
+    downloadBtn.setAttribute("download", cfg.defaultFileName || "KALAM-v1.1.0.apk");
     directLinkText.textContent = absUrl;
     if (qrCaption) qrCaption.textContent = absUrl;
 
@@ -250,15 +250,15 @@
     if (navigator.share) {
       try {
         await navigator.share({
-          title: "SkripsiKu — Android, iPhone & Laptop",
-          text: "Unduh APK Android atau buka Ruang Kuliah Online SkripsiKu dari iPhone dan Laptop:",
+          title: "KALAM — Android, iPhone & Laptop",
+          text: "Unduh APK Android atau buka Ruang Kuliah Online KALAM dari iPhone dan Laptop:",
           url: shareUrl
         });
       } catch (_) {}
     } else {
       try {
         await navigator.clipboard.writeText(shareUrl);
-        showToast("Link portal SkripsiKu disalin");
+        showToast("Link portal KALAM disalin");
       } catch { showToast(shareUrl); }
     }
   });

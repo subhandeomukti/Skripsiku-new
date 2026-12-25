@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">SkripsiKu Admin</string>
+    <string name="app_name">KALAM Admin</string>
     <string name="admin_web_client_id">791594979252-hirv3ctngp14cf4eib5sm4ep5j3flq2f.apps.googleusercontent.com</string>
     <string name="sign_in_google">Masuk dengan Google</string>
     <string name="sign_out">Keluar</string>
     <string name="access_denied_title">Akses Ditolak</string>
-    <string name="access_denied_desc">Aplikasi ini khusus untuk Founder dan Admin terdaftar SkripsiKu.</string>
+    <string name="access_denied_desc">Aplikasi ini khusus untuk Founder dan Admin terdaftar KALAM.</string>
 </resources>

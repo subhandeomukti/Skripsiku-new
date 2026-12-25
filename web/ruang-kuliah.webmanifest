@@ -1,13 +1,13 @@
 {
-  "name": "SkripsiKu — Ruang Kuliah Online",
-  "short_name": "SkripsiKu",
-  "description": "Ruang Kuliah Online, Bahan Ajar Pertemuan 1–16, Synced Slide Presenter, dan Antrean Bimbingan SkripsiKu untuk iPhone, iPad, Laptop, Komputer, dan Android.",
+  "name": "KALAM — Ruang Kuliah Online",
+  "short_name": "KALAM",
+  "description": "Ruang Kuliah Online, Bahan Ajar Pertemuan 1–16, Synced Slide Presenter, dan Antrean Bimbingan KALAM untuk iPhone, iPad, Laptop, Komputer, dan Android.",
   "start_url": "./ruang-kuliah.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#18312D",
-  "theme_color": "#26433E",
+  "background_color": "#00637A",
+  "theme_color": "#00637A",
   "lang": "id",
   "icons": [
     {

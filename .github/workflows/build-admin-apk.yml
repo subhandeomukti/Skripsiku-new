@@ -207,36 +207,36 @@ jobs:
           print(f"Tersimpan ke {target_path} (client[0]={ADMIN_PKG}).")
           PY
 
-      - name: Build SkripsiKu Admin APK
+      - name: Build KALAM Admin APK
         run: |
-          gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.0.${{ github.run_number }}" -PAPP_DISPLAY_NAME="SkripsiKu Admin" --no-daemon --console=plain
+          gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.1.0" -PAPP_DISPLAY_NAME="KALAM Admin" --no-daemon --console=plain
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk
 
       - name: Publish Admin APK Release (direct link)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: admin-latest
-          name: SkripsiKu Admin v1.0 (Terbaru - Build ${{ github.run_number }})
+          name: KALAM Admin v1.1.0 (Terbaru - Build ${{ github.run_number }})
           body: |
-            Unduhan langsung **SkripsiKu Admin** (Build #${{ github.run_number }}).
+            Unduhan langsung **KALAM Admin** v1.1.0 (Build #${{ github.run_number }}).
             Pastikan email Google admin sudah didaftarkan oleh Founder di tab **Admin**.
           prerelease: true
           make_latest: "false"
           overwrite_files: true
           fail_on_unmatched_files: true
-          files: admin-android/app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk
+          files: admin-android/app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk
 
       - name: Write direct download link to Summary
         run: |
           {
-            echo "### Link Download Langsung SkripsiKu Admin APK"
-            echo "https://github.com/${{ github.repository }}/releases/download/admin-latest/SkripsiKu-Admin-v1.0.apk"
+            echo "### Link Download Langsung KALAM Admin APK"
+            echo "https://github.com/${{ github.repository }}/releases/download/admin-latest/KALAM-Admin-v1.1.0.apk"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Admin APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SkripsiKu-Admin-APK
-          path: admin-android/app/build/outputs/apk/debug/SkripsiKu-Admin-v1.0.apk
+          name: KALAM-Admin-APK
+          path: admin-android/app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk

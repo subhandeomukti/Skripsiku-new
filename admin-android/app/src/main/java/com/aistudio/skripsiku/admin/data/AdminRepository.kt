@@ -207,7 +207,7 @@ class AdminRepository(private val db: FirebaseFirestore) {
                 "action" to if (active) "GRANT_DOSEN" else "REVOKE_DOSEN",
                 "actorUid" to actorUid,
                 "actorEmail" to actorEmail.lowercase(),
-                "reason" to reason.trim().ifBlank { if (active) "Aktifkan dosen via SkripsiKu Admin" else "Cabut akses dosen via SkripsiKu Admin" }.take(300),
+                "reason" to reason.trim().ifBlank { if (active) "Aktifkan dosen via KALAM Admin" else "Cabut akses dosen via KALAM Admin" }.take(300),
                 "createdAt" to FieldValue.serverTimestamp()
             )
         ).await()
@@ -430,7 +430,7 @@ class AdminRepository(private val db: FirebaseFirestore) {
                     readTimeout = 20_000
                     setRequestProperty("Accept", accept)
                     setRequestProperty("Cache-Control", "no-cache")
-                    setRequestProperty("User-Agent", "SkripsiKu-Admin/1.0")
+                    setRequestProperty("User-Agent", "KALAM-Admin/1.1")
                 }
                 return try {
                     if (conn.responseCode !in 200..299) null
@@ -493,7 +493,7 @@ class AdminRepository(private val db: FirebaseFirestore) {
                         releaseUrl = apk,
                         sha256 = "",
                         sizeBytes = size,
-                        releaseNotes = g.optString("body", "").trim().ifBlank { "Pembaruan SkripsiKu v$cleanName." },
+                        releaseNotes = g.optString("body", "").trim().ifBlank { "Pembaruan KALAM v$cleanName." },
                         publishedAt = g.optString("published_at", "").trim()
                     )
                 }
@@ -788,7 +788,7 @@ class AdminRepository(private val db: FirebaseFirestore) {
             releaseUrl = staging.releaseUrl.ifBlank { staging.mainApkUrl },
             sha256 = staging.sha256,
             sizeBytes = staging.sizeBytes,
-            releaseNotes = staging.releaseNotes.ifBlank { "Rilis SkripsiKu v$cleanVerName." },
+            releaseNotes = staging.releaseNotes.ifBlank { "Rilis KALAM v$cleanVerName." },
             publishedAt = staging.publishedAt
         )
         saveUpdateConfig(updateCfg, actorUid, actorEmail).getOrThrow()

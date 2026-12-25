@@ -1,4 +1,4 @@
-const CACHE_NAME = "skripsiku-portal-v8";
+const CACHE_NAME = "kalam-portal-v1.1.1";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -15,7 +15,8 @@ const CORE_ASSETS = [
   "./js/academic-data.js",
   "./js/studio-view.js",
   "./js/ai-template-prayer-admin.js",
-  "./assets/skripsiku-icon.png"
+  "./assets/skripsiku-icon.png",
+  "./assets/kalam-banner.png"
 ];
 
 self.addEventListener("install", (event) => {

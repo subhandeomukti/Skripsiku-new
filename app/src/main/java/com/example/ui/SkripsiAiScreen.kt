@@ -422,7 +422,7 @@ fun SkripsiAiScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "${BuildConfig.APP_DISPLAY_NAME} AI",
+                            text = "Deo AI",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Medium,
                             color = GeminiInkPrimary,
@@ -764,7 +764,7 @@ fun SkripsiAiScreen(
                             onValueChange = { input = it },
                             placeholder = {
                                 Text(
-                                    "Tanya ${BuildConfig.APP_DISPLAY_NAME} AI...",
+                                    "Tanya Deo AI...",
                                     color = GeminiInkMuted,
                                     fontSize = 15.sp
                                 )
@@ -1490,7 +1490,7 @@ private fun AiMessageBubble(
 
             if (showFollowUps) {
                 Text(
-                    text = "${BuildConfig.APP_DISPLAY_NAME} AI dapat membuat kesalahan. Periksa kembali sitasi & informasi penting.",
+                    text = "Deo AI dapat membuat kesalahan. Periksa kembali sitasi & informasi penting.",
                     fontSize = 11.5.sp,
                     color = GeminiInkSubtle,
                     modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
@@ -1502,7 +1502,7 @@ private fun AiMessageBubble(
 
 private fun copyText(context: Context, text: String, onNotify: (String) -> Unit) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    cm?.setPrimaryClip(ClipData.newPlainText("${BuildConfig.APP_DISPLAY_NAME} AI", text))
+    cm?.setPrimaryClip(ClipData.newPlainText("Deo AI", text))
     onNotify("Jawaban disalin ke clipboard.")
 }
 
@@ -1511,5 +1511,5 @@ private fun shareText(context: Context, text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, "Bagikan Jawaban ${BuildConfig.APP_DISPLAY_NAME} AI"))
+    context.startActivity(Intent.createChooser(intent, "Bagikan Jawaban Deo AI"))
 }

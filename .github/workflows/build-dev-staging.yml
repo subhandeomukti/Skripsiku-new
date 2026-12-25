@@ -18,7 +18,7 @@ on:
       release_notes:
         description: "Catatan rilis tes developer"
         required: false
-        default: "Rilis Kalam (Dev) untuk Laptop/Windows sebelum disebarkan ke publik SkripsiKu."
+        default: "Rilis KALAM (Dev) untuk Laptop/Windows sebelum disebarkan ke publik KALAM."
         type: string
 
 permissions:
@@ -164,16 +164,16 @@ jobs:
         run: |
           mkdir -p staging_out
           APP_VC="${{ github.run_number }}"
-          APP_VN="1.0.${{ github.run_number }}-dev"
+          APP_VN="1.1.${{ github.run_number }}-dev"
           GRADLE_CMD="gradle"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
             GRADLE_CMD="./gradlew"
           fi
           if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
-            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
           else
-            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam"
+            "$GRADLE_CMD" assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM"
           fi
           cp app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Dev-v1.0.apk
 
@@ -182,13 +182,13 @@ jobs:
         run: |
           mkdir -p staging_out
           APP_VC="${{ github.run_number }}"
-          APP_VN="1.0.${{ github.run_number }}-dev"
+          APP_VN="1.1.${{ github.run_number }}-dev"
           GRADLE_CMD="gradle"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
             GRADLE_CMD="./gradlew"
           fi
-          "$GRADLE_CMD" -p admin-android assembleDebug --no-daemon -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="Kalam Admin"
+          "$GRADLE_CMD" -p admin-android assembleDebug --no-daemon -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM Admin"
           cp admin-android/app/build/outputs/apk/debug/app-debug.apk staging_out/SkripsiKu-Admin-Dev-v1.0.apk
 
       - name: Package Laptop Dev Launcher (Windows)
@@ -236,7 +236,7 @@ jobs:
           REPO_FULL: ${{ github.repository }}
           BRANCH_NAME: ${{ github.ref_name }}
           TARGET_APP: ${{ github.event.inputs.target_app || 'laptop' }}
-          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Rilis Kalam (Dev) untuk Laptop/Windows sebelum disebarkan ke publik SkripsiKu.' }}
+          DEV_NOTES: ${{ github.event.inputs.release_notes || 'Rilis KALAM (Dev) untuk Laptop/Windows sebelum disebarkan ke publik KALAM.' }}
         run: |
           mkdir -p staging_out
           python3 - <<'PY'
@@ -263,11 +263,11 @@ jobs:
           base_dl = f"https://github.com/{repo}/releases/download/dev-staging"
           laptop_dev_url = f"https://{owner}.github.io/{name}/kalam-dev.html"
           manifest = {
-              "appName": "Kalam",
-              "adminAppName": "Kalam Admin",
+              "appName": "KALAM",
+              "adminAppName": "KALAM Admin",
               "mode": os.environ.get("TARGET_APP", "laptop"),
               "versionCode": run_num,
-              "versionName": f"1.0.{run_num}-dev",
+              "versionName": f"1.1.{run_num}-dev",
               "stagingBranch": os.environ.get("BRANCH_NAME", "main"),
               "laptopDevUrl": laptop_dev_url,
               "laptopBatUrl": f"{base_dl}/Buka-Kalam-Dev-Laptop.bat",
@@ -291,7 +291,7 @@ jobs:
           tag_name: dev-staging
           name: Kalam Dev Laptop (Staging #${{ github.run_number }})
           body: |
-            Rilis **Server Tes Developer — Kalam (Dev) Laptop** (Build #${{ github.run_number }}) — **pengguna umum tetap memakai SkripsiKu**.
+            Rilis **Server Tes Developer — KALAM (Dev) Laptop** (Build #${{ github.run_number }}) — **pengguna umum tetap memakai KALAM**.
             Buka langsung di Chrome/Edge Laptop: **https://subhandeomukti.github.io/Skripsiku-new/kalam-dev.html** atau jalankan `Buka-Kalam-Dev-Laptop.bat` di Windows.
           prerelease: true
           make_latest: "false"

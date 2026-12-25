@@ -109,6 +109,7 @@ import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.InkTertiary
+import com.example.ui.theme.KalamIconBg
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
@@ -260,9 +261,9 @@ fun DashboardScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(ObsidianBlack),
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(KalamIconBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -749,7 +750,7 @@ fun DashboardScreen(
                     ) {
                         MockupActionTile(
                             icon = Icons.Rounded.AutoAwesome,
-                            title = "${BuildConfig.APP_DISPLAY_NAME} AI",
+                            title = "Deo AI",
                             subtitle = "tanya jawab",
                             onClick = onOpenAiAssistant,
                             modifier = Modifier
@@ -1145,7 +1146,7 @@ fun DashboardScreen(
         }
     }
 
-    // Sleek Bottom Sheet for Dosen/Admin: Choose SkripsiKu AI Auto-Write vs Empty Template
+    // Sleek Bottom Sheet for Dosen/Admin: Choose Deo AI Auto-Write vs Empty Template
     val choice = selectedMandatoryChoice
     if (choice != null && isDosenView) {
         ModalBottomSheet(
@@ -1225,7 +1226,7 @@ fun DashboardScreen(
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Susun dengan ${BuildConfig.APP_DISPLAY_NAME} AI",
+                        text = "Susun dengan Deo AI",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )

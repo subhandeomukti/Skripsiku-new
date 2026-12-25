@@ -31,7 +31,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 export const FOUNDER_EMAIL = "subhandeomukti@gmail.com";
-export const APP_BRAND = (typeof window !== "undefined" && window.__APP_BRAND) ? String(window.__APP_BRAND) : "SkripsiKu";
+export const APP_BRAND = (typeof window !== "undefined" && window.__APP_BRAND) ? String(window.__APP_BRAND) : "KALAM";
 export const FIRESTORE_DB_ID = "ai-studio-android-skripsik-bece95be-c0e1-4bb0-8451-082563aff5e2";
 export const QUOTA_LIMIT_WORDS = 10000;
 export const QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;

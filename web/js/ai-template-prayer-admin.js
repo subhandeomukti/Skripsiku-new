@@ -192,13 +192,13 @@ export function updateExtendedRole(role, isAdmin, isFounder) {
   if (founderCard) founderCard.classList.toggle("hidden", !isFounder);
 }
 
-// ---------------- SkripsiKu AI ----------------
+// ---------------- Deo AI ----------------
 function renderQuotaBanner() {
   const el = $("aiQuotaBanner");
   if (!el || !ext.user) return;
   const q = getQuotaStatus(ext.user.uid, ext.isAdmin);
   if (q.unlimited) {
-    el.textContent = `Kuota ${APP_BRAND} AI: Tanpa Batas (Founder / Admin)`;
+    el.textContent = `Kuota Deo AI: Tanpa Batas (Founder / Admin)`;
   } else {
     const resetLabel = q.resetAt ? q.resetAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "-";
     el.textContent = `Kuota AI (${ext.role}): Sisa ${q.remaining.toLocaleString("id-ID")} / ${q.limit.toLocaleString("id-ID")} kata (reset 24 jam ~${resetLabel})`;
@@ -301,7 +301,7 @@ async function sendAiPrompt() {
         title: text.slice(0, 80) || "Percakapan Akademik",
         lastMessagePreview: text.slice(0, 120),
         messageCount: 0,
-        pinnedContextLabel: ext.aiMode === "AUTOWRITER" ? "Auto-Writer Dosen" : `${APP_BRAND} AI`,
+        pinnedContextLabel: ext.aiMode === "AUTOWRITER" ? "Auto-Writer Dosen" : "Deo AI",
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -322,10 +322,10 @@ async function sendAiPrompt() {
     });
 
     const sysPrompt = ext.aiMode === "AUTOWRITER"
-      ? `Anda adalah ${APP_BRAND} AI Auto-Writer khusus Dosen, Founder, dan Admin Institut KH. Abu Zairi Bondowoso. Susun naskah akademik/bahan ajar lengkap sesuai EYD V, tanpa ** / ### / * (namun boleh menggunakan tabel Markdown | kolom | kolom | untuk matriks/rubrik/jadwal/anggaran). Anda mendukung penuh 5 Template Wajib Institut KH. Abu Zairi: (1) Laporan Kegiatan PKM (Cover, Pengesahan LP2M, SK/Surat Selesai placeholder, Kata Pengantar, BAB I–IV), (2) Proposal Skripsi (Cover, Surat Keterangan Sempro, BAB I–III termasuk Tabel Penelitian Terdahulu 6 kolom), (3) Proposal Penelitian LP2M (A–M + Tabel Jadwal Bulan I–IV + Anggaran), (4) Proposal PKM LP2M (A–P + Jadwal Bulan I–IV + Anggaran 6 komponen + Tim Pelaksana), dan (5) Perangkat Pembelajaran & RPS Berbasis OBE khusus Dosen/Admin (Kontrak Perkuliahan CPL 1–4, Analisis Pembelajaran, Identitas RPS & Otorisasi, Matriks 16 Minggu Mg 1–16 dengan TOTAL BOBOT TEPAT 100%, Referensi APA, Rubrik CPMK 0–100, RTM PjBL). DILARANG mengarang DOI, NIDN, NUPTK, nomor SK, nama pejabat, nominal anggaran, atau data lapangan fiktif — gunakan placeholder [...] bila belum diberikan.`
-      : `Anda adalah ${APP_BRAND} AI, asisten penulisan akademik Indonesia (Skripsi, Makalah, Jurnal, Template Wajib Institut KH. Abu Zairi, EYD V, sitasi APA 7/IEEE/Chicago/Harvard). Jawab jelas, terstruktur, ramah, dan tanpa simbol Markdown (**, ###, *).`;
+      ? `Anda adalah Deo AI Auto-Writer (${APP_BRAND}) khusus Dosen, Founder, dan Admin Institut KH. Abu Zairi Bondowoso. Susun naskah akademik/bahan ajar lengkap sesuai EYD V, tanpa ** / ### / * (namun boleh menggunakan tabel Markdown | kolom | kolom | untuk matriks/rubrik/jadwal/anggaran). Anda mendukung penuh 5 Template Wajib Institut KH. Abu Zairi: (1) Laporan Kegiatan PKM (Cover, Pengesahan LP2M, SK/Surat Selesai placeholder, Kata Pengantar, BAB I–IV), (2) Proposal Skripsi (Cover, Surat Keterangan Sempro, BAB I–III termasuk Tabel Penelitian Terdahulu 6 kolom), (3) Proposal Penelitian LP2M (A–M + Tabel Jadwal Bulan I–IV + Anggaran), (4) Proposal PKM LP2M (A–P + Jadwal Bulan I–IV + Anggaran 6 komponen + Tim Pelaksana), dan (5) Perangkat Pembelajaran & RPS Berbasis OBE khusus Dosen/Admin (Kontrak Perkuliahan CPL 1–4, Analisis Pembelajaran, Identitas RPS & Otorisasi, Matriks 16 Minggu Mg 1–16 dengan TOTAL BOBOT TEPAT 100%, Referensi APA, Rubrik CPMK 0–100, RTM PjBL). DILARANG mengarang DOI, NIDN, NUPTK, nomor SK, nama pejabat, nominal anggaran, atau data lapangan fiktif — gunakan placeholder [...] bila belum diberikan.`
+      : `Anda adalah Deo AI, asisten penulisan akademik Indonesia di aplikasi ${APP_BRAND} (Skripsi, Makalah, Jurnal, Template Wajib Institut KH. Abu Zairi, EYD V, sitasi APA 7/IEEE/Chicago/Harvard). Jawab jelas, terstruktur, ramah, dan tanpa simbol Markdown (**, ###, *).`;
 
-    const historyCtx = ext.messages.slice(-6).map((m) => `${m.role === "user" ? "Pengguna" : `${APP_BRAND} AI`}: ${m.text.slice(0, 600)}`).join("\n");
+    const historyCtx = ext.messages.slice(-6).map((m) => `${m.role === "user" ? "Pengguna" : "Deo AI"}: ${m.text.slice(0, 600)}`).join("\n");
     const fullPrompt = historyCtx ? `${historyCtx}\nPengguna: ${text}` : text;
     const { text: aiReply } = await generateAcademicAiText(fullPrompt, sysPrompt);
 
@@ -350,7 +350,7 @@ async function sendAiPrompt() {
     renderQuotaBanner();
     selectAiChat(chatId);
   } catch (err) {
-    showToast(`Gagal memanggil ${APP_BRAND} AI: ` + (err?.message || "Pastikan Firebase AI Logic aktif di Console."));
+    showToast("Gagal memanggil Deo AI: " + (err?.message || "Pastikan Firebase AI Logic aktif di Console."));
   } finally {
     sendBtn.disabled = false;
     sendBtn.textContent = "Kirim";

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.skripsiku.mqzwrk"
     minSdk = 24
     targetSdk = 37
-    val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 1
-    val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.0"
+    val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 2
+    val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
     val ciAppCheckToken = (project.findProperty("APP_CHECK_DEBUG_TOKEN") as? String)?.trim().orEmpty()
     val escapedAppCheckToken = ciAppCheckToken.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
@@ -48,7 +48,7 @@ android {
   buildTypes {
     val explicitAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() }
     release {
-      val releaseDisplayName = explicitAppDisplayName ?: "SkripsiKu"
+      val releaseDisplayName = explicitAppDisplayName ?: "KALAM"
       val escapedReleaseDisplayName = releaseDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
       manifestPlaceholders["appLabel"] = releaseDisplayName
       buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedReleaseDisplayName\"")
@@ -60,7 +60,7 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
-      val debugDisplayName = explicitAppDisplayName ?: "Kalam"
+      val debugDisplayName = explicitAppDisplayName ?: "KALAM"
       val escapedDebugDisplayName = debugDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
       manifestPlaceholders["appLabel"] = debugDisplayName
       buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedDebugDisplayName\"")

@@ -1769,7 +1769,7 @@ private fun AuthenticatedSkripsiApp(
                                 canUseAiWriter = canAccessAiWriter,
                                 onGenerateWithAi = { metaDoc, prompt, filter, count, reviewFirst ->
                                     if (!canAccessAiWriter) {
-                                        localSnackTrigger = "Fitur penulisan otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                        localSnackTrigger = "Fitur penulisan otomatis Deo AI khusus Dosen, Founder, & Admin."
                                         return@IazMakalahScreen
                                     }
                                     showIazMakalahScreen = false
@@ -2346,7 +2346,7 @@ private fun AuthenticatedSkripsiApp(
                                         val isRestrictedRps = com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(templateId)
                                         when {
                                             !canAccessAiWriter -> {
-                                                localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                                localSnackTrigger = "Fitur tulis otomatis Deo AI khusus Dosen, Founder, & Admin."
                                             }
                                             isRestrictedRps && !userRole.isDosenOrAdmin -> {
                                                 localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."
@@ -2387,14 +2387,14 @@ private fun AuthenticatedSkripsiApp(
                                         if (canAccessAiWriter) {
                                             viewModel.assistActiveSection(d, s, instr)
                                         } else {
-                                            localSnackTrigger = "Penulisan otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                            localSnackTrigger = "Penulisan otomatis dengan Deo AI khusus Dosen, Founder, & Admin."
                                         }
                                     },
                                     onAutoDraftAll = { d, secs ->
                                         if (canAccessAiWriter) {
                                             viewModel.autoDraftWholeDocument(d, secs)
                                         } else {
-                                            localSnackTrigger = "Penulisan otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                            localSnackTrigger = "Penulisan otomatis dengan Deo AI khusus Dosen, Founder, & Admin."
                                         }
                                     },
                                     onOpenSettings = { editingSetupDoc = activeDoc },
@@ -2423,7 +2423,7 @@ private fun AuthenticatedSkripsiApp(
                                         onSelectAiMode = { mode ->
                                             if (!canAccessAiWriter && mode == SkripsiAiMode.AUTO_WRITER) {
                                                 aiMode = SkripsiAiMode.CHAT
-                                                localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                                localSnackTrigger = "Fitur tulis otomatis Deo AI khusus Dosen, Founder, & Admin."
                                             } else {
                                                 aiMode = mode
                                                 if (mode == SkripsiAiMode.CHAT) {
@@ -2455,7 +2455,7 @@ private fun AuthenticatedSkripsiApp(
                                                 },
                                                 onSendPrompt = { prompt, type, style, src, count, campus, reviewFirst, journalTemplateId, includeKataPengantar, citationMode ->
                                                     if (!canAccessAiWriter) {
-                                                        localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                                        localSnackTrigger = "Fitur tulis otomatis Deo AI khusus Dosen, Founder, & Admin."
                                                         return@ElicitAutoWriterScreen
                                                     }
                                                     viewModel.handleElicitPrompt(
@@ -2586,7 +2586,7 @@ private fun AuthenticatedSkripsiApp(
                                         onCreateNewDocFromAi = { textToInsert ->
                                             val newDoc = AcademicDocument(
                                                 docType = DocumentType.MAKALAH.name,
-                                                title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari ${BuildConfig.APP_DISPLAY_NAME} AI" },
+                                                title = textToInsert.lines().firstOrNull { it.isNotBlank() }?.removePrefix("#")?.trim()?.take(70).orEmpty().ifBlank { "Draf dari Deo AI" },
                                                 authorName = profile?.displayName.orEmpty(),
                                                 campusName = profile?.university.orEmpty(),
                                                 studyProgram = profile?.studyProgram.orEmpty(),
@@ -2708,7 +2708,7 @@ private fun AuthenticatedSkripsiApp(
                                             com.example.data.model.AcademicTemplateCatalogHelper.isDosenOnlyTemplateId(tpl.campusTemplate)
                                         when {
                                             !canAccessAiWriter -> {
-                                                localSnackTrigger = "Fitur tulis otomatis ${BuildConfig.APP_DISPLAY_NAME} AI khusus Dosen, Founder, & Admin."
+                                                localSnackTrigger = "Fitur tulis otomatis Deo AI khusus Dosen, Founder, & Admin."
                                             }
                                             isRestrictedRps && !userRole.isDosenOrAdmin -> {
                                                 localSnackTrigger = "Template RPS OBE hanya dapat digunakan oleh akun Dosen terverifikasi."

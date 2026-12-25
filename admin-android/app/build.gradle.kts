@@ -44,14 +44,14 @@ android {
   buildTypes {
     val explicitAppDisplayName = (project.findProperty("APP_DISPLAY_NAME") as? String)?.trim()?.takeIf { it.isNotBlank() }
     debug {
-      val debugDisplayName = explicitAppDisplayName ?: "Kalam Admin"
+      val debugDisplayName = explicitAppDisplayName ?: "KALAM Admin"
       val escapedDebugDisplayName = debugDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
       manifestPlaceholders["appLabel"] = debugDisplayName
       buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedDebugDisplayName\"")
       signingConfig = signingConfigs.getByName("permanentDebug")
     }
     release {
-      val releaseDisplayName = explicitAppDisplayName ?: "SkripsiKu Admin"
+      val releaseDisplayName = explicitAppDisplayName ?: "KALAM Admin"
       val escapedReleaseDisplayName = releaseDisplayName.replace("\\", "\\\\").replace("\"", "\\\"")
       manifestPlaceholders["appLabel"] = releaseDisplayName
       buildConfigField("String", "APP_DISPLAY_NAME", "\"$escapedReleaseDisplayName\"")

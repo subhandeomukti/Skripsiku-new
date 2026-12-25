@@ -267,21 +267,21 @@ jobs:
           APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
           APP_VC="${{ github.run_number }}"
-          APP_VN="1.0.${{ github.run_number }}"
+          APP_VN="1.1.0"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
             if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
               echo "Menyematkan FIREBASE_APPCHECK_DEBUG_TOKEN dari GitHub Secret."
-              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
             else
-              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu"
+              ./gradlew assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM"
             fi
           else
             if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
               echo "Menyematkan FIREBASE_APPCHECK_DEBUG_TOKEN dari GitHub Secret."
-              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
+              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN"
             else
-              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="SkripsiKu"
+              gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$APP_VC" -PAPP_VERSION_NAME="$APP_VN" -PAPP_DISPLAY_NAME="KALAM"
             fi
           fi
 
@@ -292,13 +292,13 @@ jobs:
           ADMIN_EMAILS_VAR: ${{ vars.ADMIN_EMAILS }}
         run: |
           mkdir -p web/downloads
-          cp app/build/outputs/apk/debug/app-debug.apk web/downloads/SkripsiKu-v1.0.apk
-          SHA256=$(sha256sum web/downloads/SkripsiKu-v1.0.apk | awk '{print $1}')
-          SIZE_BYTES=$(stat -c%s web/downloads/SkripsiKu-v1.0.apk)
+          cp app/build/outputs/apk/debug/app-debug.apk web/downloads/KALAM-v1.1.0.apk
+          SHA256=$(sha256sum web/downloads/KALAM-v1.1.0.apk | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s web/downloads/KALAM-v1.1.0.apk)
           echo "APK SHA-256: $SHA256 ($SIZE_BYTES bytes)"
-          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/SkripsiKu-v1.0.apk?v=$RUN_NUMBER\"|" web/download-config.js
+          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/KALAM-v1.1.0.apk?v=$RUN_NUMBER\"|" web/download-config.js
           sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
-          sed -i -E "s/skripsiku-portal-v[0-9]+/skripsiku-portal-b$RUN_NUMBER/" web/sw.js
+          sed -i -E "s/kalam-portal-v[0-9.]+/kalam-portal-b$RUN_NUMBER/" web/sw.js
           SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
           import datetime, json, os
           run_num = int(os.environ["RUN_NUMBER"])
@@ -310,12 +310,12 @@ jobs:
               admins.insert(0, "subhandeomukti@gmail.com")
           manifest = {
               "versionCode": run_num,
-              "versionName": f"1.0.{run_num}",
-              "apkUrl": f"https://{owner}.github.io/{name}/downloads/SkripsiKu-v1.0.apk?v={run_num}",
-              "releaseUrl": f"https://github.com/{repo}/releases/download/v1.0.{run_num}/SkripsiKu-v1.0.apk",
+              "versionName": "1.1.0",
+              "apkUrl": f"https://{owner}.github.io/{name}/downloads/KALAM-v1.1.0.apk?v={run_num}",
+              "releaseUrl": f"https://github.com/{repo}/releases/download/v1.1.{run_num}/KALAM-v1.1.0.apk",
               "sha256": os.environ["SHA256"],
               "sizeBytes": int(os.environ["SIZE_BYTES"]),
-              "releaseNotes": f"Pembaruan otomatis Build #{run_num} dari GitHub Actions.",
+              "releaseNotes": f"Pembaruan KALAM v1.1.0 (Build #{run_num}) dengan Deo AI.",
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "adminEmails": admins,
           }
@@ -327,9 +327,9 @@ jobs:
       - name: Publish GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: SkripsiKu v1.0 (Build ${{ github.run_number }})
-          files: web/downloads/SkripsiKu-v1.0.apk
+          tag_name: v1.1.${{ github.run_number }}
+          name: KALAM v1.1.0 (Build ${{ github.run_number }})
+          files: web/downloads/KALAM-v1.1.0.apk
           generate_release_notes: true
 
       - name: Upload web portal artifact

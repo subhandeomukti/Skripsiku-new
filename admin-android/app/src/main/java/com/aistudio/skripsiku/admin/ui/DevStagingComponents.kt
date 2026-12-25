@@ -365,7 +365,7 @@ internal fun DevStagingDialogs(
             title = { Text("Promosikan ke Update All?", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "Build v${draft.latestVersionName.removeSuffix("-dev").ifBlank { "-" }} (Build ${draft.latestVersionCode}) akan dikirim ke semua pengguna aplikasi SkripsiKu Utama.",
+                    "Build v${draft.latestVersionName.removeSuffix("-dev").ifBlank { "-" }} (Build ${draft.latestVersionCode}) akan dikirim ke semua pengguna aplikasi KALAM Utama.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InkSecondary
                 )

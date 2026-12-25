@@ -27,10 +27,10 @@ import java.util.zip.ZipOutputStream
  * 2. PDF 16:9 Landscape (960 x 540 pt) sebagai fallback aman di web/HP tanpa kehilangan tata letak.
  */
 /**
- * Tema visual yang diekstrak dari file template .pptx milik pengguna (atau tema bawaan SkripsiKu).
+ * Tema visual yang diekstrak dari file template .pptx milik pengguna (atau tema bawaan KALAM).
  */
 data class PptxTemplateTheme(
-    val templateName: String = "Tema Bawaan SkripsiKu",
+    val templateName: String = "Tema Bawaan KALAM",
     val headerBgHex: String = "18312D",
     val headerTextHex: String = "FFFFFF",
     val accentHex: String = "2A7D68",
@@ -189,15 +189,15 @@ object SlideDeckExporter {
         theme: PptxTemplateTheme = PptxTemplateTheme.Default
     ): File {
         val outDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val safeName = sanitizeFilename(deckTitle.ifBlank { "SkripsiKu_Presentasi" })
+        val safeName = sanitizeFilename(deckTitle.ifBlank { "KALAM_Presentasi" })
         val outFile = File(outDir, "${safeName}_Slide.pptx")
         val normalizedSlides = slides.ifEmpty {
             listOf(
                 PresentationSlide(
                     slideNumber = 1,
                     layoutType = SlideTemplateStyle.TUJUAN_BELAJAR.name,
-                    title = deckTitle.ifBlank { "Presentasi Akademik SkripsiKu" },
-                    bullets = listOf(subtitleOrAuthor.ifBlank { "Materi Pembelajaran SkripsiKu" })
+                    title = deckTitle.ifBlank { "Presentasi Akademik KALAM" },
+                    bullets = listOf(subtitleOrAuthor.ifBlank { "Materi Pembelajaran KALAM" })
                 )
             )
         }
@@ -258,15 +258,15 @@ object SlideDeckExporter {
         theme: PptxTemplateTheme = PptxTemplateTheme.Default
     ): File {
         val outDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val safeName = sanitizeFilename(deckTitle.ifBlank { "SkripsiKu_Presentasi" })
+        val safeName = sanitizeFilename(deckTitle.ifBlank { "KALAM_Presentasi" })
         val outFile = File(outDir, "${safeName}_Slide.pdf")
         val normalizedSlides = slides.ifEmpty {
             listOf(
                 PresentationSlide(
                     slideNumber = 1,
                     layoutType = SlideTemplateStyle.TUJUAN_BELAJAR.name,
-                    title = deckTitle.ifBlank { "Presentasi Akademik SkripsiKu" },
-                    bullets = listOf(subtitleOrAuthor.ifBlank { "Materi Pembelajaran SkripsiKu" })
+                    title = deckTitle.ifBlank { "Presentasi Akademik KALAM" },
+                    bullets = listOf(subtitleOrAuthor.ifBlank { "Materi Pembelajaran KALAM" })
                 )
             )
         }
@@ -379,7 +379,7 @@ object SlideDeckExporter {
             textSize = 12f
         }
         canvas.drawText(footerCourse.take(75), 48f, PDF_SLIDE_H - 22f, footerPaint)
-        val slideNumLabel = "Slide $slideNumber / $totalSlides • SkripsiKu"
+        val slideNumLabel = "Slide $slideNumber / $totalSlides • KALAM"
         val w = footerPaint.measureText(slideNumLabel)
         canvas.drawText(slideNumLabel, PDF_SLIDE_W - 48f - w, PDF_SLIDE_H - 22f, footerPaint)
     }
@@ -391,7 +391,7 @@ object SlideDeckExporter {
     }
 
     private fun sanitizeFilename(raw: String): String =
-        raw.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").trim('_').take(44).ifBlank { "SkripsiKu_Slide" }
+        raw.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").trim('_').take(44).ifBlank { "KALAM_Slide" }
 
     private fun xmlEscape(text: String): String = text
         .replace("&", "&amp;")
@@ -424,13 +424,13 @@ $notes
 
     private fun buildCorePropsXml(title: String, author: String): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <dc:title>${xmlEscape(title.ifBlank { "Presentasi SkripsiKu" })}</dc:title>
-  <dc:creator>${xmlEscape(author.ifBlank { "SkripsiKu" })}</dc:creator>
+  <dc:title>${xmlEscape(title.ifBlank { "Presentasi KALAM" })}</dc:title>
+  <dc:creator>${xmlEscape(author.ifBlank { "KALAM" })}</dc:creator>
 </cp:coreProperties>"""
 
     private fun buildAppPropsXml(slideCount: Int): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
-  <Application>SkripsiKu Classroom Presenter</Application>
+  <Application>KALAM Classroom Presenter</Application>
   <Slides>$slideCount</Slides>
   <PresentationFormat>On-screen Show (16:9)</PresentationFormat>
 </Properties>"""
@@ -508,7 +508,7 @@ $notesRel
         }
         val tagText = xmlEscape(slide.parsedLayout.label.uppercase())
         val titleText = xmlEscape(slide.title.ifBlank { "Slide $slideNumber" })
-        val footerText = xmlEscape("${footerCourse.take(70)}  |  Slide $slideNumber / $totalSlides • SkripsiKu")
+        val footerText = xmlEscape("${footerCourse.take(70)}  |  Slide $slideNumber / $totalSlides • KALAM")
         return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
   <p:cSld>
@@ -657,7 +657,7 @@ $bulletsXml
 
     private fun buildThemeXml(theme: PptxTemplateTheme): String {
         val safeFont = xmlEscape(theme.fontFamily.ifBlank { "Calibri" })
-        val safeName = xmlEscape(theme.templateName.ifBlank { "SkripsiKuTheme" })
+        val safeName = xmlEscape(theme.templateName.ifBlank { "KALAMTheme" })
         return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="$safeName">
   <a:themeElements>
@@ -675,11 +675,11 @@ $bulletsXml
       <a:hlink><a:srgbClr val="2563EB"/></a:hlink>
       <a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
     </a:clrScheme>
-    <a:fontScheme name="SkripsiKuFonts">
+    <a:fontScheme name="KALAMFonts">
       <a:majorFont><a:latin typeface="$safeFont"/></a:majorFont>
       <a:minorFont><a:latin typeface="$safeFont"/></a:minorFont>
     </a:fontScheme>
-    <a:fmtScheme name="SkripsiKuFmt">
+    <a:fmtScheme name="KALAMFmt">
       <a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
       <a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
       <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>

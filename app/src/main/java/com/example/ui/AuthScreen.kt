@@ -51,6 +51,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +68,9 @@ import com.example.ui.theme.FrostedLightCard
 import com.example.ui.theme.GlassDarkCard
 import com.example.ui.theme.InkDarkTeal
 import com.example.ui.theme.InkMutedTeal
+import com.example.ui.theme.KalamEmeraldBlue
+import com.example.ui.theme.KalamGold
+import com.example.ui.theme.KalamIconBg
 import com.example.ui.theme.MintGlow
 import com.example.ui.theme.MistyBackground
 import com.example.ui.theme.TextMutedOnDark
@@ -103,9 +107,9 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF0B0C0D)),
+                    .size(92.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(KalamIconBg),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
@@ -120,16 +124,29 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             Text(
                 text = BuildConfig.APP_DISPLAY_NAME,
                 style = MaterialTheme.typography.displaySmall,
-                color = TextOnDark
+                fontWeight = FontWeight.ExtraBold,
+                color = KalamEmeraldBlue
             )
             Text(
-                text = "Studio Penulisan Skripsi, Makalah & Jurnal Ilmiah Baku (EYD V)",
+                text = stringResource(R.string.app_tagline),
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = TextMutedOnDark,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .widthIn(max = 420.dp)
-                    .padding(top = 6.dp)
+                    .padding(top = 4.dp)
+            )
+            Text(
+                text = stringResource(R.string.app_motto),
+                style = MaterialTheme.typography.labelLarge,
+                fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.Bold,
+                color = KalamGold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .padding(top = 4.dp)
             )
 
             Spacer(Modifier.height(20.dp))
@@ -180,16 +197,16 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Selamat datang di ${BuildConfig.APP_DISPLAY_NAME}! Semoga ruang tulis ini membantu mempermudah setiap makalah, jurnal, dan skripsimu. Gunakan dengan bijak dan terus berkarya.",
+                            text = stringResource(R.string.developer_message_body),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
-                            lineHeight = 21.sp
+                            lineHeight = 22.sp
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "— Subhan Deo Mukti, Pengembang",
+                            text = stringResource(R.string.developer_message_signature),
                             style = MaterialTheme.typography.labelMedium,
                             fontStyle = FontStyle.Italic,
                             fontWeight = FontWeight.Bold,

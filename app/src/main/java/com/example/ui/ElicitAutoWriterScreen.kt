@@ -336,7 +336,7 @@ fun ElicitAutoWriterScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Riset Otomatis · ${BuildConfig.APP_DISPLAY_NAME} AI",
+                        text = if (state.cleanTitle.isNotBlank()) state.cleanTitle else "Riset Otomatis · Deo AI",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextOnDark,

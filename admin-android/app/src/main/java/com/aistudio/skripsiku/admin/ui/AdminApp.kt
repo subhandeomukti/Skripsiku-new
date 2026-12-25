@@ -331,7 +331,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                             QuickActionSheetItem(
                                 icon = Icons.Rounded.Settings,
                                 title = "Update All APK & Maintenance Global",
-                                subtitle = "Sebarkan rilis terbaru ke pengguna SkripsiKu",
+                                subtitle = "Sebarkan rilis terbaru ke pengguna KALAM",
                                 onClick = {
                                     showQuickCreateSheet = false
                                     selectedTabIndex = AdminNavTab.SISTEM.ordinal
@@ -635,7 +635,7 @@ private fun SignedOutAdminScreen(
                             TextButton(
                                 onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("SHA-1 SkripsiKu Admin", appSha1))
+                                    cm?.setPrimaryClip(ClipData.newPlainText("SHA-1 KALAM Admin", appSha1))
                                     copiedSha1 = true
                                 },
                                 modifier = Modifier.testTag("copy_admin_sha1_button")

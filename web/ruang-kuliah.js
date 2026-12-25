@@ -142,7 +142,7 @@ function rawTextToSlides(raw, defaultStyle = "CAMPURAN") {
       index: 0,
       layout: defaultStyle,
       title: "Slide Pembuka",
-      bullets: ["Materi disusun di SkripsiKu Web"],
+      bullets: ["Materi disusun di KALAM Web"],
       speakerNotes: "",
       quizQuestion: ""
     }];
@@ -198,7 +198,7 @@ function buildSlideXml(slide, idx) {
   const bullets = [...(slide.bullets || [])];
   if (slide.quizQuestion) bullets.push(`Kuis: ${slide.quizQuestion}`);
   if (slide.speakerNotes) bullets.push(`Catatan: ${slide.speakerNotes}`);
-  if (!bullets.length) bullets.push("SkripsiKu Bahan Ajar");
+  if (!bullets.length) bullets.push("KALAM Bahan Ajar");
 
   const bulletParas = bullets
     .map(
@@ -231,7 +231,7 @@ function buildSlideXml(slide, idx) {
 function exportDeckToPptx(title, slides) {
   const safeSlides = slides.length
     ? slides
-    : [{ index: 0, title: title || "SkripsiKu", bullets: ["Tidak ada isi slide"], speakerNotes: "" }];
+    : [{ index: 0, title: title || "KALAM", bullets: ["Tidak ada isi slide"], speakerNotes: "" }];
 
   const slideOverrides = safeSlides
     .map(
@@ -297,7 +297,7 @@ function exportDeckToPptx(title, slides) {
     "application/vnd.openxmlformats-officedocument.presentationml.presentation"
   );
   const url = URL.createObjectURL(blob);
-  const safeName = (title || "SkripsiKu_Slide").replace(/[^a-zA-Z0-9_\-]+/g, "_").slice(0, 60);
+  const safeName = (title || "KALAM_Slide").replace(/[^a-zA-Z0-9_\-]+/g, "_").slice(0, 60);
   try {
     const a = document.createElement("a");
     a.href = url;
@@ -319,7 +319,7 @@ function exportDeckToPdfPrint(title, slides) {
   const container = $("printDeckContainer");
   const safeSlides = slides.length
     ? slides
-    : [{ index: 0, title: title || "SkripsiKu", bullets: ["Kosong"], speakerNotes: "" }];
+    : [{ index: 0, title: title || "KALAM", bullets: ["Kosong"], speakerNotes: "" }];
   container.innerHTML = safeSlides
     .map(
       (s, i) => `
@@ -384,7 +384,7 @@ function updateRoleUI() {
   $("hubGreetingTitle").textContent = `Halo, ${name}`;
   $("hubGreetingSub").textContent = isLecturerOrAdmin()
     ? "Susun naskah EYD V, gunakan Auto-Writer AI (10.000 kata/24 jam), kelola kelas live, dan ACC bimbingan mahasiswa."
-    : `Tulis makalah/jurnal/skripsi, riset DOI, gunakan ${APP_BRAND} AI, ekspor .DOCX/PDF, dan ikuti Ruang Kuliah real-time.`;
+    : `Tulis makalah/jurnal/skripsi, riset DOI, gunakan Deo AI, ekspor .DOCX/PDF, dan ikuti Ruang Kuliah real-time.`;
 
   if (!state.isAdmin && !$("tabPanelRbac").classList.contains("hidden")) {
     selectHubTab("ruang");

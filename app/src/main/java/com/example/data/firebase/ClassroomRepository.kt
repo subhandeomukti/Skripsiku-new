@@ -567,7 +567,7 @@ class ClassroomRepository(private val db: FirebaseFirestore) {
             val slidesJson = if (slides.isNotEmpty()) PresentationSlide.encodeList(slides).take(295_000) else "[]"
             val payload = hashMapOf<String, Any>(
                 "roomCode" to roomCode,
-                "title" to title.trim().ifBlank { "Kelas SkripsiKu" }.take(200),
+                "title" to title.trim().ifBlank { "Kelas KALAM" }.take(200),
                 "courseName" to courseName.trim().take(150),
                 "roomType" to roomType.name,
                 "hostUid" to hostUid.take(128),

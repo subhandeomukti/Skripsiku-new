@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "SkripsiKu"
+rootProject.name = "KALAM"
 
 include(":app")

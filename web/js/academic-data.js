@@ -302,7 +302,7 @@ export const BUILTIN_TEMPLATES = [
     name: "Makalah Akademik Standar (SN-Dikti)",
     category: "MAKALAH",
     description: "Template makalah umum perguruan tinggi Indonesia dengan format margin 4-3-3-3 cm, font Times New Roman 12 pt, spasi 1.5, dan struktur BAB I–III.",
-    creatorOrSource: "Tim SkripsiKu (Standar SN-Dikti)",
+    creatorOrSource: "Tim KALAM (Standar SN-Dikti)",
     institution: "Umum / Nasional",
     updatedLabel: "Desember 2026",
     popularityScore: 880,
@@ -329,7 +329,7 @@ export const BUILTIN_TEMPLATES = [
     name: "Skripsi Lengkap Standar SN-Dikti (4-3-3-3)",
     category: "SKRIPSI",
     description: "Struktur skripsi lengkap mulai dari Abstrak, Kata Pengantar, hingga BAB V Penutup dengan format baku margin 4-3-3-3 cm.",
-    creatorOrSource: "Tim SkripsiKu (Standar SN-Dikti)",
+    creatorOrSource: "Tim KALAM (Standar SN-Dikti)",
     institution: "Umum / Nasional",
     updatedLabel: "Desember 2026",
     popularityScore: 940,
@@ -410,7 +410,7 @@ export const BUILTIN_TEMPLATES = [
     name: "Proposal Penelitian (BAB I–III)",
     category: "PROPOSAL_PENELITIAN",
     description: "Template khusus seminar proposal penelitian kuantitatif maupun kualitatif meliputi Pendahuluan, Tinjauan Pustaka, dan Metode Penelitian.",
-    creatorOrSource: "Tim SkripsiKu",
+    creatorOrSource: "Tim KALAM",
     institution: "Umum / Nasional",
     updatedLabel: "Desember 2026",
     popularityScore: 820,
@@ -437,7 +437,7 @@ export const BUILTIN_TEMPLATES = [
     name: "Artikel Ilmiah Standar IMRaD (2 Kolom)",
     category: "ARTIKEL_ILMIAH",
     description: "Format artikel ilmiah dua kolom berbasis struktur IMRaD (Introduction, Methods, Results, and Discussion) siap kirim ke seminar atau jurnal nasional.",
-    creatorOrSource: "Tim SkripsiKu",
+    creatorOrSource: "Tim KALAM",
     institution: "Umum / Nasional",
     updatedLabel: "November 2026",
     popularityScore: 640,
@@ -464,7 +464,7 @@ export const BUILTIN_TEMPLATES = [
     name: "Laporan Studi Kasus / Esai Kritis",
     category: "LAINNYA",
     description: "Format ringkas untuk laporan praktikum, tugas studi kasus, review buku, atau esai kritis perkuliahan.",
-    creatorOrSource: "Tim SkripsiKu",
+    creatorOrSource: "Tim KALAM",
     institution: "Umum / Nasional",
     updatedLabel: "November 2026",
     popularityScore: 510,
@@ -1233,7 +1233,7 @@ export function exportDocumentToDocx(docObj, sections, refs) {
   ];
 
   const blob = buildStoredZip(entries, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-  const safeName = (docObj.title || "SkripsiKu_Naskah").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 55);
+  const safeName = (docObj.title || "KALAM_Naskah").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 55);
   downloadBlob(blob, `${safeName}.docx`);
 }
 
@@ -1294,7 +1294,7 @@ export function buildAcademicHtmlDocument(docObj, sections, refs) {
 
 export function exportDocumentToHtml(docObj, sections, refs) {
   const html = buildAcademicHtmlDocument(docObj, sections, refs);
-  const safeName = (docObj.title || "SkripsiKu_Naskah").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 55);
+  const safeName = (docObj.title || "KALAM_Naskah").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 55);
   downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `${safeName}.html`);
 }
 
@@ -1316,7 +1316,7 @@ export function exportDocumentToTxt(docObj, sections, refs) {
     lines.push("DAFTAR PUSTAKA");
     lines.push(buildBibliographyText(refs, docObj.citationStyle || "APA7"));
   }
-  const safeName = (docObj.title || "SkripsiKu_Naskah").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 55);
+  const safeName = (docObj.title || "KALAM_Naskah").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 55);
   downloadBlob(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }), `${safeName}.txt`);
 }
 

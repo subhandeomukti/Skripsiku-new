@@ -582,7 +582,7 @@ fun DevStagingTab(
                 ) {
                     Text("Promosikan ke Publik", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Text(
-                        "Jika pengujian Kalam (Dev) di Laptop sudah aman, kirim pembaruan ini ke Update All untuk semua pengguna SkripsiKu.",
+                        "Jika pengujian KALAM (Dev) di Laptop sudah aman, kirim pembaruan ini ke Update All untuk semua pengguna KALAM.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )

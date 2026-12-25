@@ -122,7 +122,7 @@ class AcademicSearchRepository {
         return runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SkripsiKu-Android/1.1 (mailto:support@skripsiku.app)")
+                .header("User-Agent", "KALAM-Android/1.1 (mailto:support@kalam.app)")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching emptyList()
@@ -205,7 +205,7 @@ class AcademicSearchRepository {
         return runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SkripsiKu-Android/1.1 (academic-research)")
+                .header("User-Agent", "KALAM-Android/1.1 (academic-research)")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching emptyList()
@@ -293,7 +293,7 @@ class AcademicSearchRepository {
         return runCatching {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SkripsiKu-Android/1.1 (mailto:support@skripsiku.app)")
+                .header("User-Agent", "KALAM-Android/1.1 (mailto:support@kalam.app)")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching emptyList()

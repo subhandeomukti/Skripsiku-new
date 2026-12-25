@@ -94,7 +94,7 @@ fun AdminAccountsTab(
                     }
                     Text(
                         "• Admin Lama (LEGACY): Otomatis mendapat AI Tak Terbatas.\n" +
-                            "• Admin Baru (NEW): Wajib memakai SkripsiKu 45 jam (bisa diubah Founder) untuk membuka AI Tak Terbatas.\n" +
+                            "• Admin Baru (NEW): Wajib memakai KALAM 45 jam (bisa diubah Founder) untuk membuka AI Tak Terbatas.\n" +
                             "• Founder dapat memindah peran atau mengoverride akses AI kapan saja.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.85f)
@@ -142,7 +142,7 @@ fun AdminAccountsTab(
                             OutlinedTextField(
                                 value = hoursInput,
                                 onValueChange = { hoursInput = it.filter(Char::isDigit).take(4) },
-                                label = { Text("Syarat Jam Pemakaian SkripsiKu (Default 45 Jam)") },
+                                label = { Text("Syarat Jam Pemakaian KALAM (Default 45 Jam)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("admin_required_hours_input")
                             )
@@ -312,7 +312,7 @@ fun AdminAccountsTab(
                                     .clip(RoundedCornerShape(50))
                             )
                             Text(
-                                text = "Pemakaian SkripsiKu: ${String.format(Locale.US, "%.2f", usageHours)} jam dari ${admin.requiredUsageHours} jam (${(progress * 100).toInt()}%)",
+                                text = "Pemakaian KALAM: ${String.format(Locale.US, "%.2f", usageHours)} jam dari ${admin.requiredUsageHours} jam (${(progress * 100).toInt()}%)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InkSecondary
                             )
@@ -377,7 +377,7 @@ private fun AdminRoleEditDialog(
                 OutlinedTextField(
                     value = hours,
                     onValueChange = { hours = it.filter(Char::isDigit).take(4) },
-                    label = { Text("Target Jam SkripsiKu") },
+                    label = { Text("Target Jam KALAM") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

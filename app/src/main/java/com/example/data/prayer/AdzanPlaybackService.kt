@@ -252,7 +252,7 @@ class AdzanPlaybackService : Service() {
     private fun acquireWakeLock() {
         releaseWakeLock()
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SkripsiKu:AdzanWakeLock").apply {
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KALAM:AdzanWakeLock").apply {
             setReferenceCounted(false)
             acquire(5 * 60 * 1000L)
         }

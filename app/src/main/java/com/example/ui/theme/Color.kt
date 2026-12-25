@@ -24,6 +24,13 @@ val AccentCobaltSoft = Color(0xFFEFF6FF)
 val SuccessGreen = Color(0xFF16A34A)
 val SuccessGreenSoft = Color(0xFFDCFCE7)
 
+// Official KALAM Brand Identity Palette (Biru Zamrud, Putih, Emas)
+val KalamEmeraldBlue = Color(0xFF00637A)
+val KalamIconBg = Color(0xFF016887)
+val KalamGold = Color(0xFFD9A726)
+val KalamGoldSoft = Color(0xFFFCF4DC)
+val KalamBannerBg = Color(0xFFF7F7F7)
+
 // Backward-compatible semantic aliases unified to the light monochrome editorial theme
 val TealDeepTop = CanvasLightTop
 val TealMid = CanvasLight

@@ -308,7 +308,7 @@ object PrayerScheduler {
         showPrayerNotification(
             context = context,
             notificationId = 4199,
-            title = "Tes Pengingat Sholat SkripsiKu",
+            title = "Tes Pengingat Sholat KALAM",
             body = "Notifikasi aktif untuk wilayah $city (metode KEMENAG RI). Istirahat sejenak dari menulis saat adzan tiba."
         )
     }

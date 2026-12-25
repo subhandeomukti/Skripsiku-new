@@ -243,7 +243,7 @@ class SkripsiAiViewModel(
         _pendingAttachments.value = emptyList()
         _streamState.value = SkripsiAiStreamState(
             isGenerating = true,
-            statusLabel = if (webSearch) "Mencari informasi di Google Search..." else "${BuildConfig.APP_DISPLAY_NAME} AI sedang berpikir..."
+            statusLabel = if (webSearch) "Mencari informasi di Google Search..." else "Deo AI sedang berpikir..."
         )
 
         streamJob = viewModelScope.launch {
@@ -318,7 +318,7 @@ class SkripsiAiViewModel(
                 Log.e("SkripsiAiVM", "Chat stream failed", e)
                 _streamState.value = SkripsiAiStreamState(
                     isGenerating = false,
-                    errorMessage = e.localizedMessage ?: "Gagal terhubung ke ${BuildConfig.APP_DISPLAY_NAME} AI."
+                    errorMessage = e.localizedMessage ?: "Gagal terhubung ke Deo AI."
                 )
             } finally {
                 streamJob = null

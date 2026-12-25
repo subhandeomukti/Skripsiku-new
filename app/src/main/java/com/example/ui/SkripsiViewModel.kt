@@ -328,7 +328,7 @@ class SkripsiViewModel(
                     }
                 }
                 _selectedDocId.value = docId
-                _bannerMessage.value = "Draf baru berhasil dibuat dari SkripsiKu AI."
+                _bannerMessage.value = "Draf baru berhasil dibuat dari Deo AI."
                 onCreated()
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal membuat draf baru dari AI.") }
         }

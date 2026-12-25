@@ -634,7 +634,7 @@ private fun TemplateDetailBottomSheet(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Susun dengan ${BuildConfig.APP_DISPLAY_NAME} AI", fontWeight = FontWeight.Bold)
+                    Text("Susun dengan Deo AI", fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -646,7 +646,7 @@ private fun TemplateDetailBottomSheet(
             ) {
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = com.example.ui.theme.InkPrimary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Tanya ${BuildConfig.APP_DISPLAY_NAME} AI tentang Template", color = com.example.ui.theme.InkPrimary)
+                Text("Tanya Deo AI tentang Template", color = com.example.ui.theme.InkPrimary)
             }
 
             TextButton(

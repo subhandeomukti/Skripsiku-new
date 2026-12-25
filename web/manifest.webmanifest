@@ -1,13 +1,13 @@
 {
-  "name": "SkripsiKu — Ruang Kuliah & Penulisan Akademik",
-  "short_name": "SkripsiKu",
-  "description": "Aplikasi SkripsiKu untuk Android (.APK), iPhone (Safari PWA), dan Laptop/Komputer: Ruang Kuliah Online, Generator PPT Bahan Ajar, Bank Materi 1–16, dan Penulisan EYD V.",
+  "name": "KALAM — Ruang Kuliah & Penulisan Akademik",
+  "short_name": "KALAM",
+  "description": "Aplikasi KALAM untuk Android (.APK), iPhone (Safari PWA), dan Laptop/Komputer: Ruang Kuliah Online, Generator PPT Bahan Ajar, Bank Materi 1–16, dan Penulisan EYD V.",
   "start_url": "./ruang-kuliah.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#18312D",
-  "theme_color": "#26433E",
+  "background_color": "#00637A",
+  "theme_color": "#00637A",
   "lang": "id",
   "icons": [
     {
@@ -40,7 +40,7 @@
     {
       "name": "Unduh APK Android",
       "short_name": "Unduh APK",
-      "description": "Unduh installer APK SkripsiKu terbaru untuk Android",
+      "description": "Unduh installer APK KALAM terbaru untuk Android",
       "url": "./#unduh",
       "icons": [
         {

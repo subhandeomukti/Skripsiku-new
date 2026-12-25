@@ -79,7 +79,7 @@ import com.example.ui.theme.TextOnDark
 
 /**
  * Fitur khusus Template Wajib Makalah Institut KH. Abu Zairi (Bondowoso).
- * Terhubung langsung dengan SkripsiKu AI untuk riset sumber asli & penulisan otomatis.
+ * Terhubung langsung dengan Deo AI untuk riset sumber asli & penulisan otomatis.
  */
 @Composable
 fun IazMakalahScreen(
@@ -175,7 +175,7 @@ fun IazMakalahScreen(
                 )
                 Text(
                     text = if (canUseAiWriter) {
-                        "Institut KH. Abu Zairi · Terhubung ${BuildConfig.APP_DISPLAY_NAME} AI"
+                        "Institut KH. Abu Zairi · Terhubung Deo AI"
                     } else {
                         "Institut KH. Abu Zairi · Template Resmi"
                     },
@@ -348,7 +348,7 @@ fun IazMakalahScreen(
                 }
             }
 
-            // Template & (khusus Founder/Admin) pengaturan SkripsiKu AI
+            // Template & (khusus Founder/Admin) pengaturan Deo AI
             item {
                 GlassDarkCard {
                     Row(
@@ -368,7 +368,7 @@ fun IazMakalahScreen(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (canUseAiWriter) "Pengaturan ${BuildConfig.APP_DISPLAY_NAME} AI" else "Pengaturan Template Makalah",
+                                text = if (canUseAiWriter) "Pengaturan Deo AI" else "Pengaturan Template Makalah",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = TextOnDark
@@ -474,7 +474,7 @@ fun IazMakalahScreen(
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
-                            Text("Buat dengan ${BuildConfig.APP_DISPLAY_NAME} AI", fontWeight = FontWeight.Bold)
+                            Text("Buat dengan Deo AI", fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(
@@ -521,7 +521,7 @@ fun IazMakalahScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "Fitur penulisan otomatis dengan ${BuildConfig.APP_DISPLAY_NAME} AI dibatasi hanya untuk Founder & Admin. Gunakan Salin Artikel ke Template untuk merapikan naskah milikmu sendiri.",
+                            text = "Fitur penulisan otomatis dengan Deo AI dibatasi hanya untuk Founder & Admin. Gunakan Salin Artikel ke Template untuk merapikan naskah milikmu sendiri.",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMutedOnDark
                         )

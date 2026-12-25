@@ -271,7 +271,7 @@ fun TemplatesTab(
                     Text("${rep.institution} • ${rep.category} • Status: ${rep.status}", style = MaterialTheme.typography.bodySmall, color = RoyalNavy, fontWeight = FontWeight.SemiBold)
                     Text(rep.reasonOrDetail, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = { onUpdateReport(rep.id, "DISETUJUI", "Disetujui via SkripsiKu Admin") }) { Text("Setujui", color = SuccessGreen) }
+                        TextButton(onClick = { onUpdateReport(rep.id, "DISETUJUI", "Disetujui via KALAM Admin") }) { Text("Setujui", color = SuccessGreen) }
                         TextButton(onClick = { onUpdateReport(rep.id, "PERLU_REVISI", "Mohon lengkapi pedoman resmi") }) { Text("Revisi", color = RoyalNavy) }
                         TextButton(onClick = { onUpdateReport(rep.id, "DITOLAK", "Belum memenuhi kriteria") }) { Text("Tolak", color = DangerCoral) }
                     }

@@ -1,6 +1,6 @@
 {
-  "name": "SkripsiKu",
-  "description": "Asisten penulisan Skripsi, Makalah, dan Artikel Jurnal Ilmiah Bahasa Indonesia baku (EYD V) dengan pencarian referensi DOI aktif, ekspor Word (.docx) & PDF, studio diagram, dan AI.",
+  "name": "KALAM",
+  "description": "Asisten penulisan Skripsi, Makalah, dan Artikel Jurnal Ilmiah Bahasa Indonesia baku (EYD V) dengan pencarian referensi DOI aktif, ekspor Word (.docx) & PDF, studio diagram, dan Deo AI.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

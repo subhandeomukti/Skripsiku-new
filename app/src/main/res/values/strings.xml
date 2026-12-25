@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SkripsiKu</string>
-    <string name="app_tagline">Asisten Skripsi, Makalah &amp; Jurnal EYD V</string>
+    <string name="app_name">KALAM</string>
+    <string name="app_tagline">Karya Akademik dan Literasi Mahasiswa IKHAZ</string>
+    <string name="app_motto">Tanpa laptop, tetap bisa berkarya.</string>
+    <string name="developer_message_body">Saya tahu, tidak semua mahasiswa punya laptop. Karena itu saya membuat KALAM, supaya kamu tetap bisa berkarya cukup dari genggaman. Jangan suka menunda tugas, ya. Sayangi ayah dan ibumu, dan berjuanglah selagi mereka masih bisa melihatmu memakai toga. Semoga aplikasi sederhana ini bermanfaat untukmu.</string>
+    <string name="developer_message_signature">— Subhan Deo Mukti, Pengembang</string>
     <string name="action_sign_in_google">Masuk dengan Google</string>
     <string name="action_sign_out">Keluar</string>
     <string name="nav_home">Beranda</string>
