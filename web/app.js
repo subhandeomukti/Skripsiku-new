@@ -187,7 +187,7 @@
     const absUrl = toAbsoluteUrl(url);
     downloadBtn.href = url;
     downloadBtn.setAttribute("download", cfg.defaultFileName || "KALAM-v1.1.0.apk");
-    directLinkText.textContent = absUrl;
+    if (directLinkText) directLinkText.textContent = absUrl;
     if (qrCaption) qrCaption.textContent = absUrl;
 
     statusBanner.className = "status-banner";
@@ -224,7 +224,7 @@
     if (ghFallback && url !== ghFallback && !localStorage.getItem(STORAGE_KEY)) {
       activeApkUrl = ghFallback;
       downloadBtn.href = ghFallback;
-      directLinkText.textContent = ghFallback;
+      if (directLinkText) directLinkText.textContent = ghFallback;
       if (qrCaption) qrCaption.textContent = ghFallback;
       statusBanner.className = "status-banner ready";
       statusText.textContent = "APK Android tersambung ke GitHub Releases terbaru.";
