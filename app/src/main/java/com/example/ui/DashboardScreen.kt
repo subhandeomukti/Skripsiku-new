@@ -15,14 +15,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -33,12 +37,14 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Mosque
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Stop
@@ -56,6 +62,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -77,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
@@ -167,6 +175,7 @@ fun DashboardScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
     var showAllDocs by remember { mutableStateOf(false) }
     var selectedMandatoryChoice by remember { mutableStateOf<MandatoryTemplateChoice?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -326,6 +335,15 @@ fun DashboardScreen(
                         onDismissRequest = { showOverflowMenu = false },
                         containerColor = SurfacePureWhite
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Isi / Edit Data Diri", fontWeight = FontWeight.SemiBold, color = InkPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = InkPrimary) },
+                            onClick = {
+                                showOverflowMenu = false
+                                showProfileSheet = true
+                            },
+                            modifier = Modifier.testTag("menu_edit_profile_button")
+                        )
                         DropdownMenuItem(
                             text = {
                                 Column {
@@ -498,101 +516,7 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Dark Hero Card (Matches Mockup)
-        item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = ObsidianBlack,
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(if (isDosenView) "dosen_hero_live_card" else "student_hero_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = if (isDosenView) {
-                                activeLiveRoomTitle.ifBlank { "Ruang Kuliah & Bimbingan" }
-                            } else {
-                                activeDoc?.title?.ifBlank { "Tanpa Judul" } ?: "Mulai Naskah Pertama"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (isDosenView) {
-                                "$liveRoomsCount ruang aktif, ${myTeachingDecks.size} PPT, $pendingGuidanceCount review"
-                            } else if (activeDoc != null) {
-                                val quotaText = if (isUnlimitedWordQuota) "Kuota Unlimited" else "${formatter.format(usedWords)}/${formatter.format(wordUsage.limitWords)} kata AI"
-                                "${formatter.format(activeDoc.wordCount)} / ${formatter.format(activeDoc.targetWords)} kata, $quotaText"
-                            } else {
-                                "Pilih template IAZ di bawah untuk mulai menulis"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFD1D5DB),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!isDosenView && adminAiProgressNote.isNotBlank()) {
-                            Text(
-                                text = adminAiProgressNote,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF93C5FD),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            if (isDosenView) {
-                                onOpenClassroomHubTab(ClassroomTab.RUANG)
-                            } else if (activeDoc != null) {
-                                onOpenEditor(activeDoc.id)
-                            } else {
-                                onOpenNewDoc(DocumentType.MAKALAH)
-                            }
-                        },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = ObsidianBlack
-                        ),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag(if (isDosenView) "dosen_hero_start_class_button" else "student_hero_continue_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isDosenView) Icons.Rounded.Videocam else Icons.Rounded.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = when {
-                                isDosenView -> "Mulai Kelas"
-                                activeDoc != null -> "Lanjut Menulis"
-                                else -> "Mulai Menulis"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Clean Pill Search Bar
+        // 2. Clean Pill Search Bar (Moved to very top right below header)
         item {
             MinimalistSearchBar(
                 query = query,
@@ -654,6 +578,107 @@ fun DashboardScreen(
                             title = deck.title,
                             subtitle = "P${deck.meetingNumber} · ${deck.courseName.ifBlank { "Bahan ajar" }} · ${deck.slideCount} slide",
                             onClick = { onOpenClassroomHubTab(ClassroomTab.MATERI) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Dark Identity / Biodata Card (Quick fill name, NIM/NIDN, prodi & kampus)
+        item {
+            val idLabel = if (isDosenView) "NIDN / NIP" else "NIM"
+            val hasName = !profile?.displayName.isNullOrBlank()
+            val hasNim = !profile?.nim.isNullOrBlank()
+            val hasProdi = !profile?.studyProgram.isNullOrBlank()
+            val hasCampus = !profile?.university.isNullOrBlank()
+            val isProfileComplete = hasName && hasNim && hasProdi && hasCampus
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = ObsidianBlack,
+                shadowElevation = 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable { showProfileSheet = true }
+                    .testTag("dashboard_profile_hero_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (hasName) {
+                                profile!!.displayName
+                            } else {
+                                "Lengkapi Nama & Data Diri"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val detailParts = buildList {
+                            if (hasNim) add("$idLabel: ${profile!!.nim}")
+                            if (hasProdi) add(profile!!.studyProgram)
+                            if (hasCampus) add(profile!!.university)
+                        }
+                        Text(
+                            text = if (detailParts.isNotEmpty()) {
+                                detailParts.joinToString(" · ")
+                            } else {
+                                "Isi nama lengkap, $idLabel, prodi & kampus agar otomatis masuk cover"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFFD1D5DB),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isDosenView && (liveRoomsCount > 0 || pendingGuidanceCount > 0)) {
+                            Text(
+                                text = "$liveRoomsCount ruang live · ${myTeachingDecks.size} PPT · $pendingGuidanceCount review",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF93C5FD),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else if (!isDosenView && adminAiProgressNote.isNotBlank()) {
+                            Text(
+                                text = adminAiProgressNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFF93C5FD),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { showProfileSheet = true },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = ObsidianBlack
+                        ),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("dashboard_edit_profile_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isProfileComplete) Icons.Rounded.Edit else Icons.Rounded.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isProfileComplete) "Edit Data Diri & Nama" else "Isi Nama & Data Diri",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
@@ -1232,6 +1257,165 @@ fun DashboardScreen(
             }
         }
     }
+
+    // Bottom Sheet: Quick Identity / Biodata Form (Mahasiswa & Dosen)
+    if (showProfileSheet) {
+        val idLabel = if (isDosenView) "NIDN / NIP" else "NIM"
+        var nameInput by remember(showProfileSheet, profile?.displayName) {
+            mutableStateOf(profile?.displayName.orEmpty())
+        }
+        var nimInput by remember(showProfileSheet, profile?.nim) {
+            mutableStateOf(profile?.nim.orEmpty())
+        }
+        var prodiInput by remember(showProfileSheet, profile?.studyProgram) {
+            mutableStateOf(profile?.studyProgram.orEmpty())
+        }
+        var campusInput by remember(showProfileSheet, profile?.university) {
+            mutableStateOf(profile?.university?.ifBlank { AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ } ?: AcademicTemplateCatalogHelper.INSTITUTION_STIS_IAZ)
+        }
+        var goalInput by remember(showProfileSheet, profile?.dailyWordGoal) {
+            mutableStateOf((profile?.dailyWordGoal ?: 500L).toString())
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { showProfileSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SurfacePureWhite
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentCobaltSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = "Data Diri",
+                            tint = AccentCobalt,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isDosenView) "Data Diri Dosen / Admin" else "Data Diri Mahasiswa",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = "Otomatis dipakai saat membuat cover & naskah baru",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("Nama Lengkap & Gelar") },
+                    placeholder = { Text(if (isDosenView) "Contoh: Dr. Ahmad, M.Sy." else "Contoh: Subhan Deo Mukti") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_name_input")
+                )
+
+                OutlinedTextField(
+                    value = nimInput,
+                    onValueChange = { nimInput = it },
+                    label = { Text(idLabel) },
+                    placeholder = { Text(if (isDosenView) "Nomor NIDN / NIP" else "Nomor Induk Mahasiswa") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_nim_input")
+                )
+
+                OutlinedTextField(
+                    value = prodiInput,
+                    onValueChange = { prodiInput = it },
+                    label = { Text("Program Studi / Fakultas") },
+                    placeholder = { Text("Contoh: Ekonomi Syariah") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_prodi_input")
+                )
+
+                OutlinedTextField(
+                    value = campusInput,
+                    onValueChange = { campusInput = it },
+                    label = { Text("Kampus / Institusi") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_campus_input")
+                )
+
+                OutlinedTextField(
+                    value = goalInput,
+                    onValueChange = { v -> goalInput = v.filter { it.isDigit() }.take(5) },
+                    label = { Text("Target Kata Harian") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_goal_input")
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        val goalVal = goalInput.toLongOrNull()?.coerceIn(100L, 50000L) ?: 500L
+                        onUpdateProfile(
+                            nameInput.trim().ifBlank { greetingName },
+                            campusInput.trim(),
+                            prodiInput.trim(),
+                            nimInput.trim(),
+                            goalVal
+                        )
+                        showProfileSheet = false
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianBlack,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("profile_save_button")
+                ) {
+                    Text(
+                        text = "Simpan Data Diri",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1333,17 +1517,17 @@ private fun MockupTemplateTile(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(logoBg)
-                    .border(1.dp, HairlineBorder, RoundedCornerShape(12.dp))
-                    .padding(4.dp),
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                    .padding(3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 logo()
@@ -1351,7 +1535,7 @@ private fun MockupTemplateTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary,
                     maxLines = 1,
