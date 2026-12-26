@@ -368,7 +368,7 @@ jobs:
           APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
           APP_VC="${{ github.run_number }}"
-          APP_VN="1.1.0"
+          APP_VN="1.1.${{ github.run_number }}"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
             if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
@@ -400,10 +400,13 @@ jobs:
           if [ "$NEEDS_APK_BUILD" = "true" ]; then
             TARGET_VC="$RUN_NUMBER"
             TARGET_TAG="v1.1.$RUN_NUMBER"
+            TARGET_VN="1.1.$RUN_NUMBER"
             cp app/build/outputs/apk/debug/app-debug.apk web/downloads/KALAM-v1.1.0.apk
           else
             TARGET_VC="$REUSE_VC"
             TARGET_TAG="$REUSE_TAG"
+            TARGET_VN="${TARGET_TAG#v}"
+            TARGET_VN="${TARGET_VN#V}"
             echo "Menggunakan ulang APK rilis terbaru ($TARGET_TAG, Build #$TARGET_VC)..."
             curl -fL "$REUSE_URL" -o web/downloads/KALAM-v1.1.0.apk
           fi
@@ -411,13 +414,15 @@ jobs:
           SIZE_BYTES=$(stat -c%s web/downloads/KALAM-v1.1.0.apk)
           echo "APK SHA-256: $SHA256 ($SIZE_BYTES bytes)"
           sed -i "s/versionCode: [0-9]\+/versionCode: $TARGET_VC/" web/download-config.js
+          sed -i -E "s/versionName: \"[^\"]+\"/versionName: \"$TARGET_VN\"/" web/download-config.js
           sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/KALAM-v1.1.0.apk?v=$TARGET_VC\"|" web/download-config.js
           sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
           sed -i -E "s/kalam-portal-v[0-9.]+/kalam-portal-b$RUN_NUMBER/" web/sw.js
-          TARGET_VC="$TARGET_VC" TARGET_TAG="$TARGET_TAG" SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
+          TARGET_VC="$TARGET_VC" TARGET_TAG="$TARGET_TAG" TARGET_VN="$TARGET_VN" SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
           import datetime, json, os
           run_num = int(os.environ["TARGET_VC"])
           tag_name = os.environ["TARGET_TAG"]
+          ver_name = os.environ["TARGET_VN"]
           repo = os.environ["REPO_FULL"]
           owner, name = repo.split("/", 1)
           raw_admins = os.environ.get("ADMIN_EMAILS_VAR", "").strip()
@@ -426,12 +431,12 @@ jobs:
               admins.insert(0, "subhandeomukti@gmail.com")
           manifest = {
               "versionCode": run_num,
-              "versionName": "1.1.0",
+              "versionName": ver_name,
               "apkUrl": f"https://{owner}.github.io/{name}/downloads/KALAM-v1.1.0.apk?v={run_num}",
               "releaseUrl": f"https://github.com/{repo}/releases/download/{tag_name}/KALAM-v1.1.0.apk",
               "sha256": os.environ["SHA256"],
               "sizeBytes": int(os.environ["SIZE_BYTES"]),
-              "releaseNotes": f"Pembaruan KALAM v1.1.0 (Build #{run_num}) dengan Deo AI.",
+              "releaseNotes": f"Pembaruan KALAM v{ver_name} (Build #{run_num}) dengan Deo AI.",
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "adminEmails": admins,
           }
@@ -445,7 +450,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.1.${{ github.run_number }}
-          name: KALAM v1.1.0 (Build ${{ github.run_number }})
+          name: KALAM v1.1.${{ github.run_number }} (Build ${{ github.run_number }})
           files: web/downloads/KALAM-v1.1.0.apk
           generate_release_notes: true
 

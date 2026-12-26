@@ -1,7 +1,7 @@
 // Konfigurasi tautan unduhan APK KALAM.
 window.SKRIPSIKU_CONFIG = {
   appName: "KALAM",
-  versionName: "1.1.0",
+  versionName: "1.1.2",
   versionCode: 2,
   packageId: "com.aistudio.skripsiku.mqzwrk",
   minAndroid: "Android 7.0 (API 24)",
