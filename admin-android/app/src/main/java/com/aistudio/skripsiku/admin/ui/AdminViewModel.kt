@@ -67,7 +67,16 @@ class AdminViewModel : ViewModel() {
             _authState.value = AdminAuthState.SignedOut
             return@AuthStateListener
         }
-        verifyAccess(user.uid, user.email.orEmpty().trim().lowercase(), user.displayName.orEmpty())
+        val rawPhoto = user.photoUrl?.toString().orEmpty()
+        val hiResPhoto = if (rawPhoto.contains("googleusercontent.com")) {
+            rawPhoto.replace(Regex("=s\\d+-c"), "=s512-c")
+        } else rawPhoto
+        verifyAccess(
+            uid = user.uid,
+            email = user.email.orEmpty().trim().lowercase(),
+            displayName = user.displayName.orEmpty(),
+            photoUrl = hiResPhoto
+        )
     }
 
     init {
@@ -80,7 +89,7 @@ class AdminViewModel : ViewModel() {
         super.onCleared()
     }
 
-    private fun verifyAccess(uid: String, email: String, displayName: String) {
+    private fun verifyAccess(uid: String, email: String, displayName: String, photoUrl: String) {
         _authState.value = AdminAuthState.Loading
         viewModelScope.launch {
             val isFounder = email == AdminConfig.FOUNDER_EMAIL
@@ -90,7 +99,8 @@ class AdminViewModel : ViewModel() {
                     uid = uid,
                     email = email,
                     displayName = displayName.ifBlank { email.substringBefore("@") },
-                    isFounder = isFounder
+                    isFounder = isFounder,
+                    photoUrl = photoUrl
                 )
                 startStreams(isFounder)
             } else {
@@ -191,6 +201,33 @@ class AdminViewModel : ViewModel() {
         performAction(if (active) "Dosen $email diaktifkan." else "Hak dosen $email dicabut.") { actor ->
             repo.setLecturerStatus(email, name, inst, active, reason, actor.uid, actor.email)
         }
+
+    fun deleteRevokedLecturer(email: String) =
+        performAction("Data dosen $email dihapus.") { _ ->
+            repo.deleteRevokedLecturer(email)
+        }
+
+    fun deleteRoleAuditLog(logId: String) =
+        performAction("Log audit dihapus.") { _ ->
+            repo.deleteRoleAuditLog(logId)
+        }
+
+    fun clearRoleAuditLogs() {
+        if (_authState.value !is AdminAuthState.Authorized) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val result = repo.clearAllRoleAuditLogs()
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    statusMessage = result.fold(
+                        onSuccess = { count -> if (count > 0) "$count log audit RBAC dibersihkan." else "Log audit sudah kosong." },
+                        onFailure = { err -> "Gagal: ${err.localizedMessage ?: "Tidak bisa membersihkan log."}" }
+                    )
+                )
+            }
+        }
+    }
 
     fun resetUserQuota(user: UserActivityRecord) =
         performAction("Kuota AI ${user.email} direset ke 0.") { actor ->

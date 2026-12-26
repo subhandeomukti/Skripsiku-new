@@ -213,6 +213,37 @@ class AdminRepository(private val db: FirebaseFirestore) {
         ).await()
     }
 
+    suspend fun deleteRevokedLecturer(targetEmail: String): Result<Unit> = runCatching {
+        val email = targetEmail.trim().lowercase()
+        require(email.contains("@") && email.contains(".")) { "Email dosen tidak valid." }
+        val ref = db.collection("lecturer_roles").document(email)
+        val snap = ref.get().await()
+        require(snap.exists()) { "Data dosen tidak ditemukan." }
+        val status = snap.getString("status").orEmpty()
+        require(status == "REVOKED") { "Cabut hak dosen terlebih dahulu sebelum menghapus." }
+        ref.delete().await()
+    }
+
+    suspend fun deleteRoleAuditLog(logId: String): Result<Unit> = runCatching {
+        val id = logId.trim()
+        require(id.isNotBlank()) { "ID log tidak valid." }
+        db.collection("role_audit_logs").document(id).delete().await()
+    }
+
+    suspend fun clearAllRoleAuditLogs(): Result<Int> = runCatching {
+        var totalDeleted = 0
+        while (true) {
+            val snap = db.collection("role_audit_logs").limit(400).get().await()
+            if (snap.isEmpty) break
+            val batch = db.batch()
+            snap.documents.forEach { doc -> batch.delete(doc.reference) }
+            batch.commit().await()
+            totalDeleted += snap.size()
+            if (snap.size() < 400) break
+        }
+        totalDeleted
+    }
+
     fun observeUserLogs(): Flow<List<UserActivityRecord>> = callbackFlow {
         val reg = db.collection("user_activity_logs")
             .orderBy("lastActiveAt", Query.Direction.DESCENDING)

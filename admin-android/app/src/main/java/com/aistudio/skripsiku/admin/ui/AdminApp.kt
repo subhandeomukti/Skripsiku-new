@@ -96,6 +96,7 @@ import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
+import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 
 private enum class AdminNavTab(val title: String, val icon: ImageVector) {
@@ -145,7 +146,7 @@ fun AdminApp(viewModel: AdminViewModel) {
         when (val state = authState) {
             AdminAuthState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = CopperLight)
+                    CircularProgressIndicator(color = InkPrimary)
                 }
             }
 
@@ -231,7 +232,10 @@ fun AdminApp(viewModel: AdminViewModel) {
                             AdminNavTab.DOSEN -> LecturersTab(
                                 ui = uiState,
                                 searchQuery = searchQuery,
-                                onSetLecturer = viewModel::updateLecturer
+                                onSetLecturer = viewModel::updateLecturer,
+                                onDeleteRevokedLecturer = viewModel::deleteRevokedLecturer,
+                                onDeleteAuditLog = viewModel::deleteRoleAuditLog,
+                                onClearAuditLogs = viewModel::clearRoleAuditLogs
                             )
                             AdminNavTab.PENGGUNA -> UsersTab(
                                 ui = uiState,
@@ -312,7 +316,7 @@ private fun AdminSubScreenTopBar(
                             .offset(x = (-10).dp, y = 10.dp)
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(CreamBadge)
+                            .background(DangerCoral)
                     )
                 }
             }
@@ -345,7 +349,7 @@ private fun SignedOutAdminScreen(
         ) {
             FrostCard(
                 modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, CopperLight.copy(alpha = 0.25f))
+                border = BorderStroke(1.dp, HairlineOutline)
             ) {
                 Column(
                     modifier = Modifier.padding(26.dp),
@@ -357,7 +361,7 @@ private fun SignedOutAdminScreen(
                             .size(96.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(LogoLightPlate)
-                            .border(1.dp, CopperLight.copy(alpha = 0.3f), RoundedCornerShape(24.dp))
+                            .border(1.dp, HairlineOutline, RoundedCornerShape(24.dp))
                             .padding(10.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -370,8 +374,9 @@ private fun SignedOutAdminScreen(
                     }
                     Text(
                         BuildConfig.APP_DISPLAY_NAME,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = PlayfairDisplayFamily,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = InkPrimary
                     )
                     Text(
@@ -429,9 +434,9 @@ private fun SignedOutAdminScreen(
                                 modifier = Modifier.testTag("copy_admin_sha1_button")
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin SHA-1", tint = CopperLight, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin SHA-1", tint = InkSecondary, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (copiedSha1) "SHA-1 Tersalin" else "Salin SHA-1 APK", color = CopperLight)
+                                    Text(if (copiedSha1) "SHA-1 Tersalin" else "Salin SHA-1 APK", color = InkPrimary)
                                 }
                             }
                         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
@@ -61,12 +63,17 @@ private fun formatTs(ts: com.google.firebase.Timestamp?): String {
 fun LecturersTab(
     ui: AdminDashboardUiState,
     searchQuery: String,
-    onSetLecturer: (String, String, String, Boolean, String) -> Unit
+    onSetLecturer: (String, String, String, Boolean, String) -> Unit,
+    onDeleteRevokedLecturer: (String) -> Unit,
+    onDeleteAuditLog: (String) -> Unit,
+    onClearAuditLogs: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var inst by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
+    var pendingDeleteLecturer by remember { mutableStateOf<LecturerRoleRecord?>(null) }
+    var confirmClearLogs by remember { mutableStateOf(false) }
 
     val filtered = if (searchQuery.isBlank()) ui.lecturers else ui.lecturers.filter {
         it.email.contains(searchQuery, ignoreCase = true) ||
@@ -134,24 +141,116 @@ fun LecturersTab(
                     }
                     Text(lec.email, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     if (lec.institution.isNotBlank()) Text(lec.institution, style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, true, "Diaktifkan ulang") }) { Text("Aktifkan", color = RoyalNavy) }
-                        TextButton(onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, false, "Dicabut dari list") }) { Text("Cabut", color = DangerCoral) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (lec.status == "ACTIVE") {
+                            TextButton(
+                                onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, false, "Dicabut dari list") },
+                                enabled = !ui.isBusy,
+                                modifier = Modifier.height(48.dp)
+                            ) { Text("Cabut", color = DangerCoral) }
+                        } else {
+                            TextButton(
+                                onClick = { onSetLecturer(lec.email, lec.displayName, lec.institution, true, "Diaktifkan ulang") },
+                                enabled = !ui.isBusy,
+                                modifier = Modifier.height(48.dp)
+                            ) { Text("Aktifkan", color = RoyalNavy) }
+                            TextButton(
+                                onClick = { pendingDeleteLecturer = lec },
+                                enabled = !ui.isBusy,
+                                modifier = Modifier.height(48.dp).testTag("delete_revoked_dosen_button")
+                            ) {
+                                Icon(Icons.Rounded.Delete, contentDescription = null, tint = DangerCoral)
+                                Text(" Hapus", color = DangerCoral)
+                            }
+                        }
                     }
                 }
             }
         }
         if (ui.auditLogs.isNotEmpty()) {
-            item { Text("Log Audit RBAC Terbaru", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Log Audit RBAC Terbaru",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { confirmClearLogs = true },
+                        enabled = !ui.isBusy,
+                        modifier = Modifier.height(48.dp).testTag("clear_audit_logs_button")
+                    ) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = DangerCoral)
+                        Text(" Bersihkan", color = DangerCoral)
+                    }
+                }
+            }
             items(ui.auditLogs.take(20), key = { it.id }) { log ->
                 FrostCard(containerColor = IceCard, border = null) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                        Text("${log.action} • ${log.targetEmail}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("${log.reason} (${formatTs(log.createdAt)})", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${log.action} • ${log.targetEmail}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${log.reason} (${formatTs(log.createdAt)})", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        }
+                        IconButton(
+                            onClick = { onDeleteAuditLog(log.id) },
+                            enabled = !ui.isBusy
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Hapus log audit", tint = DangerCoral)
+                        }
                     }
                 }
             }
         }
+    }
+
+    pendingDeleteLecturer?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteLecturer = null },
+            containerColor = PureCanvas,
+            title = { Text("Hapus Data Dosen?") },
+            text = { Text("Hapus permanen ${target.displayName.ifBlank { target.email }} (${target.email}) dari daftar hak dosen?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteLecturer = null
+                        onDeleteRevokedLecturer(target.email)
+                    }
+                ) { Text("Hapus", color = DangerCoral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteLecturer = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (confirmClearLogs) {
+        AlertDialog(
+            onDismissRequest = { confirmClearLogs = false },
+            containerColor = PureCanvas,
+            title = { Text("Bersihkan Log Audit?") },
+            text = { Text("Semua riwayat Log Audit RBAC akan dihapus permanen. Lanjutkan?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearLogs = false
+                        onClearAuditLogs()
+                    }
+                ) { Text("Bersihkan", color = DangerCoral, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearLogs = false }) { Text("Batal") }
+            }
+        )
     }
 }
 

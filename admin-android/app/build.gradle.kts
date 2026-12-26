@@ -91,5 +91,6 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
+  implementation(libs.coil.compose)
   debugImplementation(libs.androidx.compose.ui.tooling)
 }

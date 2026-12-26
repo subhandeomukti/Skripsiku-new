@@ -1,6 +1,5 @@
 package com.aistudio.skripsiku.admin.ui
 
-import com.aistudio.skripsiku.admin.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,25 +22,34 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,24 +57,26 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthState
-import com.aistudio.skripsiku.admin.ui.theme.ActiveRowBorder
-import com.aistudio.skripsiku.admin.ui.theme.ActiveRowFill
-import com.aistudio.skripsiku.admin.ui.theme.CopperDeep
-import com.aistudio.skripsiku.admin.ui.theme.CopperLight
-import com.aistudio.skripsiku.admin.ui.theme.CopperMid
-import com.aistudio.skripsiku.admin.ui.theme.CreamBadge
+import com.aistudio.skripsiku.admin.ui.theme.BronzeBadge
+import com.aistudio.skripsiku.admin.ui.theme.CharcoalCard
+import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
 import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
-import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
-import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
+import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
+import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
+import com.aistudio.skripsiku.admin.ui.theme.SandDeep
+import com.aistudio.skripsiku.admin.ui.theme.SandSurface
 
 @Composable
 fun FrostCard(
@@ -78,7 +89,8 @@ fun FrostCard(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         color = containerColor,
-        border = border
+        border = border,
+        shadowElevation = 0.dp
     ) {
         content()
     }
@@ -100,270 +112,388 @@ fun DashboardOverviewTab(
     val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
     val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
     val initials = rememberInitials(auth.displayName)
-    val workspaceSubtitle = if (auth.isFounder) {
-        "Founder workspace • ${BuildConfig.APP_DISPLAY_NAME}"
+    val roleLine = if (auth.isFounder) {
+        "FOUNDER  •  KALAM ADMIN  •  v${BuildConfig.VERSION_NAME}"
     } else {
-        "Admin workspace • ${BuildConfig.APP_DISPLAY_NAME}"
+        "CLOUD ADMIN  •  KALAM  •  v${BuildConfig.VERSION_NAME}"
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Subtle window-style brand indicator dots at top matching reference aesthetic
+        // 1. Editorial Hero Banner + Overlapping Gmail Profile Photo
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(216.dp)
+                ) {
+                    // Background banner photo (real Gmail profile photo if available)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(172.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(SandDeep, SandSurface, PureCanvas)
+                                )
+                            )
+                    ) {
+                        if (auth.photoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = auth.photoUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .blur(12.dp)
+                                    .alpha(0.55f)
+                            )
+                        }
+                        // Soft warm cream veil fading into the canvas below
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0x331A1715),
+                                            PureCanvas.copy(alpha = 0.25f),
+                                            PureCanvas.copy(alpha = 0.92f),
+                                            PureCanvas
+                                        )
+                                    )
+                                )
+                        )
+
+                        // Subtle editorial watermark at top-left
+                        Text(
+                            text = "Kalam\nAdmin",
+                            fontFamily = PlayfairDisplayFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 20.sp,
+                            lineHeight = 22.sp,
+                            color = InkPrimary.copy(alpha = 0.58f),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 20.dp, top = 16.dp)
+                        )
+
+                        // Top-right circular profile/more button
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 12.dp, end = 16.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenProfile)
+                                .testTag("home_card_profile")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = "Buka profil & tim",
+                                    tint = InkPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Overlapping circular Gmail avatar matching reference layout
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .size(96.dp)
+                            .shadow(10.dp, CircleShape, ambientColor = Color(0x331A1715), spotColor = Color(0x331A1715))
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .border(4.dp, Color.White, CircleShape)
+                            .clickable(onClick = onOpenProfile),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (auth.photoUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = auth.photoUrl,
+                                contentDescription = "Foto profil Gmail ${auth.displayName}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(SandSurface, SandDeep)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = initials,
+                                    fontFamily = PlayfairDisplayFamily,
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InkPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Serif Display Name + Warm Bronze Verified Badge
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 ) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFD97C63)))
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFDDBB6E)))
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF9BB488)))
-                }
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InkMuted
-                )
-            }
-            HorizontalDivider(color = HairlineOutline.copy(alpha = 0.75f))
-            Spacer(Modifier.height(14.dp))
-        }
-
-        // Profile Monogram Header matching mockup
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(onClick = onOpenProfile)
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(62.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(CopperLight.copy(alpha = 0.9f), CopperDeep)
-                            )
-                        )
-                        .border(1.dp, CopperLight.copy(alpha = 0.45f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initials,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = InkPrimary
-                    )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = auth.displayName.ifBlank { "Administrator" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontSize = 22.sp,
+                        fontFamily = PlayfairDisplayFamily,
                         fontWeight = FontWeight.Bold,
+                        fontSize = 27.sp,
+                        lineHeight = 32.sp,
                         color = InkPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
-                    Text(
-                        text = workspaceSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 13.sp,
-                        color = InkSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(LogoLightPlate)
-                        .padding(4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.admin_brand_logo),
-                        contentDescription = BuildConfig.APP_DISPLAY_NAME,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                    Icon(
+                        imageVector = Icons.Rounded.Verified,
+                        contentDescription = "Terverifikasi",
+                        tint = BronzeBadge,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(color = HairlineOutline.copy(alpha = 0.75f))
-            Spacer(Modifier.height(14.dp))
-        }
 
-        // WORKSPACE Section Header
-        item {
-            Text(
-                text = "WORKSPACE",
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.4.sp,
-                color = InkMuted,
-                modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
-            )
-        }
+                Spacer(Modifier.height(4.dp))
 
-        // Vertical Workspace Navigation Rows matching mockup
-        item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.Home,
-                label = "Ringkasan",
-                selected = true,
-                onClick = onOpenProfile,
-                testTag = "home_card_profile"
-            )
-        }
-
-        item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.AdminPanelSettings,
-                label = "Peran Admin",
-                badgeText = ui.admins.size.takeIf { it > 0 }?.toString(),
-                subtleBadge = true,
-                onClick = onOpenAdmins,
-                testTag = "home_card_admin"
-            )
-        }
-
-        item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.School,
-                label = "Hak Dosen",
-                badgeText = activeLecturers.takeIf { it > 0 }?.toString(),
-                subtleBadge = true,
-                onClick = onOpenDosen,
-                testTag = "home_card_dosen"
-            )
-        }
-
-        item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.Flag,
-                label = "Laporan Template",
-                badgeText = if (pendingReports > 0) pendingReports.toString() else null,
-                subtleBadge = false,
-                onClick = onOpenTemplates,
-                testTag = "home_card_templates"
-            )
-        }
-
-        item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.Group,
-                label = "Pengguna & Log",
-                badgeText = ui.userLogs.size.takeIf { it > 0 }?.toString(),
-                subtleBadge = true,
-                onClick = onOpenUsers,
-                testTag = "home_card_users"
-            )
-        }
-
-        if (auth.isFounder) {
-            item {
-                WorkspaceMenuRow(
-                    icon = Icons.Rounded.Science,
-                    label = "Server Tes (Founder)",
-                    onClick = onOpenDevStaging,
-                    testTag = "home_card_dev_staging"
+                Text(
+                    text = roleLine,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.6.sp,
+                    color = InkSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = auth.email,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkMuted,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 24.dp)
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                // Row of 5 circular quick-action buttons (echoing social icon row in reference)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularQuickAction(
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        label = "Admin",
+                        onClick = onOpenAdmins
+                    )
+                    CircularQuickAction(
+                        icon = Icons.Rounded.School,
+                        label = "Dosen",
+                        onClick = onOpenDosen
+                    )
+                    CircularQuickAction(
+                        icon = Icons.Rounded.Group,
+                        label = "Pengguna",
+                        onClick = onOpenUsers
+                    )
+                    CircularQuickAction(
+                        icon = Icons.Rounded.Flag,
+                        label = "Template",
+                        badgeCount = pendingReports,
+                        onClick = onOpenTemplates
+                    )
+                    CircularQuickAction(
+                        icon = Icons.Rounded.Settings,
+                        label = "Sistem",
+                        onClick = onOpenSystem
+                    )
+                }
             }
         }
 
+        // 2. Editorial Quick-Access Cards Row (matching the 4-card strip in reference)
         item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.Person,
-                label = "Profil & Tim",
-                onClick = onOpenProfile,
-                testTag = "home_card_team"
-            )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    EditorialShortcutCard(
+                        title = "Peran Admin",
+                        subtitle = "${ui.admins.size} akun aktif",
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        tintBg = Color(0xFFEEE4D6),
+                        onClick = onOpenAdmins,
+                        testTag = "home_card_admin",
+                        modifier = Modifier.weight(1f)
+                    )
+                    EditorialShortcutCard(
+                        title = "Hak Dosen",
+                        subtitle = "$activeLecturers aktif",
+                        icon = Icons.Rounded.School,
+                        tintBg = Color(0xFFE3EAEB),
+                        onClick = onOpenDosen,
+                        testTag = "home_card_dosen",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    EditorialShortcutCard(
+                        title = "Laporan Template",
+                        subtitle = if (pendingReports > 0) "$pendingReports menunggu" else "${ui.templates.size} terbit",
+                        icon = Icons.Rounded.Flag,
+                        tintBg = Color(0xFFF0E4DF),
+                        highlight = pendingReports > 0,
+                        onClick = onOpenTemplates,
+                        testTag = "home_card_templates",
+                        modifier = Modifier.weight(1f)
+                    )
+                    EditorialShortcutCard(
+                        title = "Pengguna & Log",
+                        subtitle = "${ui.userLogs.size} tercatat",
+                        icon = Icons.Rounded.Group,
+                        tintBg = Color(0xFFE9E6E1),
+                        onClick = onOpenUsers,
+                        testTag = "home_card_users",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
-        // Featured Copper-Champagne Banner Card matching "Material studies" card
+        // 3. Featured Dark Charcoal Banner Card (matching "FEATURED — My Latest Vlog")
         item {
-            Spacer(Modifier.height(12.dp))
-            Box(
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = CharcoalCard,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(CopperLight, CopperMid, Color(0xFF9C6949))
-                        )
-                    )
                     .clickable(onClick = onOpenSystem)
                     .testTag("home_card_system")
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = if (ui.maintenance.isMaintenance) "MODE MAINTENANCE" else "RILIS TERBARU",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
-                            color = OnCopperDark.copy(alpha = 0.72f)
-                        )
-                        Text(
-                            text = "Update & Sistem\nKALAM v${ui.updateConfig.latestVersionName.ifBlank { "1.1.0" }}",
-                            fontSize = 20.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = OnCopperDark
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (ui.maintenance.isMaintenance) DangerCoral else Color(0xFF3E352E)
                         ) {
                             Text(
-                                text = "Kelola",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = OnCopperDark
+                                text = if (ui.maintenance.isMaintenance) "MAINTENANCE" else "RILIS UTAMA",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.NorthEast,
-                                contentDescription = null,
-                                tint = OnCopperDark,
-                                modifier = Modifier.size(14.dp)
-                            )
+                        }
+                        Text(
+                            text = "Update &\nSistem KALAM",
+                            fontFamily = PlayfairDisplayFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                            lineHeight = 27.sp,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Versi aktif v${ui.updateConfig.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }} • Build ${ui.updateConfig.latestVersionCode}",
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = CharcoalCard,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Kelola Sistem",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CharcoalCard
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = CharcoalCard,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
 
-                    // Right emblem framed softly inside the bronze card
+                    // Right framed brand logo preview
                     Box(
                         modifier = Modifier
-                            .size(84.dp)
+                            .size(90.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(LogoLightPlate.copy(alpha = 0.94f))
-                            .border(1.dp, OnCopperDark.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
-                            .padding(8.dp),
+                            .background(Color.White.copy(alpha = 0.96f))
+                            .padding(10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -375,95 +505,397 @@ fun DashboardOverviewTab(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = HairlineOutline.copy(alpha = 0.75f))
-            Spacer(Modifier.height(8.dp))
         }
 
-        // Bottom Utility Rows ("Preferences" & "Sign out" matching mockup)
+        // 4. Secondary Overview Section (matching "Shop My Favorites" + "View All" dark pill)
         item {
-            WorkspaceMenuRow(
-                icon = Icons.Rounded.Tune,
-                label = "Preferensi & Sistem",
-                onClick = onOpenSystem,
-                testTag = "home_preferences_button"
-            )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Ringkasan Cepat",
+                        fontFamily = PlayfairDisplayFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                        color = InkPrimary
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = CharcoalCard,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenProfile)
+                            .testTag("home_card_team")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = "Profil & Tim",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SummaryStatTile(
+                        label = "Tim Admin",
+                        value = "${ui.admins.size} akun",
+                        icon = Icons.Rounded.Person,
+                        onClick = onOpenAdmins,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SummaryStatTile(
+                        label = "Dosen Aktif",
+                        value = "$activeLecturers / ${ui.lecturers.size}",
+                        icon = Icons.Rounded.School,
+                        onClick = onOpenDosen,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (auth.isFounder) {
+                        SummaryStatTile(
+                            label = "Server Tes",
+                            value = if (ui.devStaging.latestVersionCode > 0L) "B#${ui.devStaging.latestVersionCode}" else "Siap",
+                            icon = Icons.Rounded.Science,
+                            onClick = onOpenDevStaging,
+                            testTag = "home_card_dev_staging",
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        SummaryStatTile(
+                            label = "Template",
+                            value = "${ui.templates.size} item",
+                            icon = Icons.Rounded.Flag,
+                            onClick = onOpenTemplates,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
 
+        // 5. Soft Sand Bottom Action Bar (matching "Join my newsletter" card)
         item {
-            WorkspaceMenuRow(
-                icon = Icons.AutoMirrored.Rounded.Logout,
-                label = "Keluar",
-                onClick = onSignOut,
-                testTag = "home_sign_out_button"
-            )
-            Spacer(Modifier.height(16.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = SandSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = SandDeep.copy(alpha = 0.7f),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = null,
+                                tint = InkPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Sesi Admin Aktif",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = "Keluar atau ganti akun Google",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = InkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = CharcoalCard,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onSignOut)
+                            .testTag("home_sign_out_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            Text(
+                                text = "Keluar",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Subtle Editorial Footer
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = HairlineOutline)
+                    Text(
+                        text = BuildConfig.APP_DISPLAY_NAME,
+                        fontFamily = PlayfairDisplayFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = InkPrimary
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = HairlineOutline)
+                }
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} • Dikembangkan oleh Subhan Deo Mukti",
+                    fontSize = 11.sp,
+                    color = InkMuted,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun WorkspaceMenuRow(
+private fun CircularQuickAction(
     icon: ImageVector,
     label: String,
-    selected: Boolean = false,
-    badgeText: String? = null,
-    subtleBadge: Boolean = false,
-    onClick: () -> Unit,
-    testTag: String
+    badgeCount: Int = 0,
+    onClick: () -> Unit
 ) {
-    val bgColor = if (selected) ActiveRowFill else Color.Transparent
-    val border = if (selected) BorderStroke(1.dp, ActiveRowBorder) else null
-    val contentColor = if (selected) InkPrimary else InkPrimary.copy(alpha = 0.86f)
-    val iconColor = if (selected) InkPrimary else InkSecondary
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(modifier = Modifier.size(48.dp)) {
+            IconButton(
+                onClick = onClick,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(SandSurface)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = InkPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-4).dp, y = 4.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(DangerCoral)
+                        .border(1.5.dp, PureCanvas, CircleShape)
+                )
+            }
+        }
+    }
+}
 
+@Composable
+private fun EditorialShortcutCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    tintBg: Color,
+    highlight: Boolean = false,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = bgColor,
-        border = border,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+        shape = RoundedCornerShape(18.dp),
+        color = IceCard,
+        border = BorderStroke(1.dp, if (highlight) BronzeBadge else HairlineOutline),
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconColor,
-                modifier = Modifier.size(21.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium,
-                fontSize = 15.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (!badgeText.isNullOrBlank()) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (subtleBadge) IceCard else CreamBadge
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .background(tintBg)
+                    .padding(12.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = InkPrimary.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .size(30.dp)
+                        .align(Alignment.CenterStart)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .align(Alignment.BottomEnd)
+                        .clip(CircleShape)
+                        .background(InkPrimary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = badgeText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (subtleBadge) InkSecondary else OnCopperDark,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForwardIos,
+                        contentDescription = null,
+                        tint = InkPrimary,
+                        modifier = Modifier.size(11.dp)
                     )
                 }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = if (highlight) DangerCoral else InkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = InkSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryStatTile(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    testTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val baseModifier = modifier
+        .clip(RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = IceCard,
+        border = BorderStroke(1.dp, HairlineOutline),
+        modifier = if (testTag != null) baseModifier.testTag(testTag) else baseModifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = InkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = value,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(CharcoalCard),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
             }
         }
     }

@@ -876,6 +876,19 @@ test("lecturer_roles, teaching_decks, student_slides & role_audit_logs: strict R
       updatedAt: new Date(Date.now() - 1000),
     })
   );
+
+  // Student cannot delete audit logs or lecturer roles
+  await assertFails(studentDb.collection("role_audit_logs").doc("log_1").delete());
+  await assertFails(studentDb.collection("lecturer_roles").doc(dosenEmail).delete());
+
+  // Audit logs remain immutable on update even for owner/admin
+  await assertFails(
+    ownerDb.collection("role_audit_logs").doc("log_1").update({ reason: "Diubah" })
+  );
+
+  // Admin can clean up audit logs and delete revoked lecturer role
+  await assertSucceeds(ownerDb.collection("role_audit_logs").doc("log_1").delete());
+  await assertSucceeds(ownerDb.collection("lecturer_roles").doc(dosenEmail).delete());
 });
 
 test("class_rooms, participants, messages, slide_comments & guidance_submissions: live room control and ACC workflow", async () => {

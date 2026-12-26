@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,15 +52,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.data.AdminConfig
+import com.aistudio.skripsiku.admin.ui.theme.BronzeBadge
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
+import com.aistudio.skripsiku.admin.ui.theme.SandSurface
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
 import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
 import java.util.Locale
@@ -142,22 +147,43 @@ fun AdminProfileOverviewTab(
                         Surface(
                             shape = CircleShape,
                             color = Color.White,
-                            border = BorderStroke(2.dp, Color.White.copy(alpha = 0.8f)),
-                            modifier = Modifier.size(76.dp)
+                            border = BorderStroke(3.dp, Color.White.copy(alpha = 0.9f)),
+                            modifier = Modifier.size(80.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.admin_brand_logo),
-                                contentDescription = "Avatar ${auth.displayName}",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                            if (auth.photoUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = auth.photoUrl,
+                                    contentDescription = "Foto profil Gmail ${auth.displayName}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(id = R.drawable.admin_brand_logo),
+                                    contentDescription = "Avatar ${auth.displayName}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = auth.displayName,
+                                fontFamily = PlayfairDisplayFamily,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Verified,
+                                contentDescription = "Terverifikasi",
+                                tint = BronzeBadge,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        Text(
-                            text = auth.displayName,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
                         Text(
                             text = if (auth.isFounder) "Founder Utama • ${auth.email}" else "Admin ${BuildConfig.APP_DISPLAY_NAME.removeSuffix(" Admin")} • ${auth.email}",
                             style = MaterialTheme.typography.bodySmall,
@@ -216,7 +242,7 @@ fun AdminProfileOverviewTab(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
+                                    color = SandSurface,
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {

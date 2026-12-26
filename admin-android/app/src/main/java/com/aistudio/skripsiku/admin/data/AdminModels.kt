@@ -176,6 +176,7 @@ sealed interface AdminAuthState {
         val uid: String,
         val email: String,
         val displayName: String,
-        val isFounder: Boolean
+        val isFounder: Boolean,
+        val photoUrl: String = ""
     ) : AdminAuthState
 }
