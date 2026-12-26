@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -59,9 +60,10 @@ data class RemoteAppVersion(
             localCode: Int,
             localName: String
         ): Boolean {
-            if (remoteCode > localCode) return true
-            if (remoteCode < localCode) return false
-            return compareVersionNames(remoteName, localName) > 0
+            // Bandingkan ketat berdasarkan versionCode agar perbedaan format nama rilis
+            // (mis. tag GitHub "v1.1.108" vs versionName "1.1.0" pada build yang sama)
+            // tidak pernah memicu notifikasi update berulang.
+            return remoteCode > localCode
         }
 
         fun compareVersionNames(a: String, b: String): Int {
@@ -87,12 +89,14 @@ data class RemoteAppVersion(
 
 data class AdminSettings(
     val updateUrl: String = AdminDefaults.DEFAULT_VERSION_URL,
-    val extraAdminEmails: Set<String> = emptySet()
+    val extraAdminEmails: Set<String> = emptySet(),
+    val dismissedUpdateVersionCode: Int = 0
 )
 
 class AdminSettingsStore(private val context: Context) {
     private val keyUpdateUrl = stringPreferencesKey("update_version_url")
     private val keyExtraAdmins = stringSetPreferencesKey("extra_admin_emails")
+    private val keyDismissedUpdateVersion = intPreferencesKey("dismissed_update_version_code")
 
     val settingsFlow: Flow<AdminSettings> = context.adminDataStore.data.map { prefs ->
         val rawUrl = prefs[keyUpdateUrl]?.trim().orEmpty()
@@ -101,9 +105,11 @@ class AdminSettingsStore(private val context: Context) {
             .map { it.trim().lowercase() }
             .filter { it.isNotBlank() }
             .toSet()
+        val dismissedCode = (prefs[keyDismissedUpdateVersion] ?: 0).coerceAtLeast(0)
         AdminSettings(
             updateUrl = rawUrl.ifBlank { AdminDefaults.DEFAULT_VERSION_URL },
-            extraAdminEmails = extras
+            extraAdminEmails = extras,
+            dismissedUpdateVersionCode = dismissedCode
         )
     }
 
@@ -117,6 +123,12 @@ class AdminSettingsStore(private val context: Context) {
     suspend fun resetUpdateUrl() {
         context.adminDataStore.edit { prefs ->
             prefs.remove(keyUpdateUrl)
+        }
+    }
+
+    suspend fun saveDismissedUpdateVersionCode(versionCode: Int) {
+        context.adminDataStore.edit { prefs ->
+            prefs[keyDismissedUpdateVersion] = versionCode.coerceAtLeast(0)
         }
     }
 
@@ -336,16 +348,19 @@ class AppUpdateManager {
             if (candidates.isEmpty()) return null
             return candidates.maxWithOrNull(
                 Comparator { a, b ->
-                    val cmp = when {
-                        a.versionCode != b.versionCode -> a.versionCode.compareTo(b.versionCode)
-                        else -> RemoteAppVersion.compareVersionNames(a.versionName, b.versionName)
-                    }
-                    if (cmp != 0) cmp
-                    else {
-                        // Jika versi sama, prioritaskan yang memiliki sha256 terverifikasi
+                    if (a.versionCode != b.versionCode) {
+                        a.versionCode.compareTo(b.versionCode)
+                    } else {
+                        // Jika build/versionCode sama, prioritaskan manifest version.json
+                        // yang memiliki sha256 terverifikasi agar tag GitHub (mis. 1.1.108)
+                        // tidak menimpa versionName resmi (1.1.0).
                         val aScore = (if (a.sha256.isNotBlank()) 2 else 0) + (if (a.adminEmails.isNotEmpty()) 1 else 0)
                         val bScore = (if (b.sha256.isNotBlank()) 2 else 0) + (if (b.adminEmails.isNotEmpty()) 1 else 0)
-                        aScore.compareTo(bScore)
+                        if (aScore != bScore) {
+                            aScore.compareTo(bScore)
+                        } else {
+                            RemoteAppVersion.compareVersionNames(a.versionName, b.versionName)
+                        }
                     }
                 }
             )

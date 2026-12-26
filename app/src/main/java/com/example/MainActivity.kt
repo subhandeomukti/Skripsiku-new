@@ -408,9 +408,11 @@ private fun AuthenticatedSkripsiApp(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val updateManager = remember { AppUpdateManager() }
-    val adminSettings by remember(adminStore) {
+    val loadedAdminSettings by remember(adminStore) {
         adminStore.settingsFlow
-    }.collectAsStateWithLifecycle(initialValue = AdminSettings())
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val adminSettings = loadedAdminSettings ?: AdminSettings()
+    val isAdminSettingsLoaded = loadedAdminSettings != null
     val isCloudAdmin by remember(adminCloudRepo, userEmail, roleRefreshNonce) {
         adminCloudRepo.observeIsEmailCloudAdmin(userEmail)
     }.collectAsStateWithLifecycle(initialValue = false)
@@ -500,7 +502,8 @@ private fun AuthenticatedSkripsiApp(
     var isUpdatingCloudAdmin by remember { mutableStateOf(false) }
     var lastUpdateCheckElapsedMs by remember(currentUserId) { mutableLongStateOf(0L) }
     var lastUpdateCheckSucceeded by remember(currentUserId) { mutableStateOf(false) }
-    var dismissedUpdateVersionCode by remember(currentUserId) { mutableIntStateOf(0) }
+    var sessionDismissedUpdateCode by remember(currentUserId) { mutableIntStateOf(0) }
+    val dismissedUpdateVersionCode = maxOf(adminSettings.dismissedUpdateVersionCode, sessionDismissedUpdateCode)
 
     val cloudUpdateConfig by remember(adminCloudRepo) {
         adminCloudRepo.observeCloudUpdateConfig()
@@ -666,7 +669,13 @@ private fun AuthenticatedSkripsiApp(
     }
 
     // Jika Cloud Config (/app_config/update) membawa versi lebih baru, langsung tampilkan di semua HP secara real-time
-    LaunchedEffect(cloudUpdateConfig?.latestVersionCode, cloudUpdateConfig?.apkUrl, cloudUpdateConfig?.releaseUrl) {
+    LaunchedEffect(
+        cloudUpdateConfig?.latestVersionCode,
+        cloudUpdateConfig?.apkUrl,
+        cloudUpdateConfig?.releaseUrl,
+        isAdminSettingsLoaded
+    ) {
+        if (!isAdminSettingsLoaded) return@LaunchedEffect
         val cloudRemote = cloudUpdateConfig?.toRemoteAppVersionOrNull() ?: return@LaunchedEffect
         val currentChecked = (updateCheckState as? UpdateCheckUiState.Checked)?.version
         val isNewerThanChecked = currentChecked == null || cloudRemote.versionCode > currentChecked.versionCode
@@ -717,8 +726,10 @@ private fun AuthenticatedSkripsiApp(
         }
     }
 
-    LaunchedEffect(currentUserId, effectiveUpdateUrl) {
-        triggerUpdateCheck(showError = false)
+    LaunchedEffect(currentUserId, effectiveUpdateUrl, isAdminSettingsLoaded) {
+        if (isAdminSettingsLoaded) {
+            triggerUpdateCheck(showError = false)
+        }
     }
 
     // Catat login Gmail saat sesi masuk & pantau durasi pemakaian APK secara akurat saat layar aktif (ON_RESUME..ON_PAUSE)
@@ -1089,8 +1100,12 @@ private fun AuthenticatedSkripsiApp(
             },
             onOpenBrowserFallback = { url -> updateManager.openFallbackBrowserDownload(context, url) },
             onDismiss = {
-                dismissedUpdateVersionCode = latestVersion.versionCode
+                val codeToDismiss = latestVersion.versionCode
+                sessionDismissedUpdateCode = maxOf(sessionDismissedUpdateCode, codeToDismiss)
                 showUpdatePromptDialog = false
+                coroutineScope.launch {
+                    adminStore.saveDismissedUpdateVersionCode(codeToDismiss)
+                }
             }
         )
     }

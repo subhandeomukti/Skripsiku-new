@@ -25,14 +25,111 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect Android changes
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+          REPO_FULL: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, urllib.request
+
+          event = os.environ.get("EVENT_NAME", "")
+          before = os.environ.get("BEFORE_SHA", "")
+          current = os.environ.get("CURRENT_SHA", "")
+          repo = os.environ.get("REPO_FULL", "")
+          token = os.environ.get("GH_TOKEN", "")
+
+          def write_out(needs_build: bool, reason: str, reuse_tag: str = "", reuse_vc: str = "", reuse_url: str = ""):
+              print(f"needs_apk_build={str(needs_build).lower()} ({reason})")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                  f.write(f"needs_apk_build={str(needs_build).lower()}\n")
+                  f.write(f"reuse_tag={reuse_tag}\n")
+                  f.write(f"reuse_vc={reuse_vc}\n")
+                  f.write(f"reuse_url={reuse_url}\n")
+
+          if event == "workflow_dispatch":
+              write_out(True, "dipicu manual (workflow_dispatch)")
+              raise SystemExit(0)
+
+          if not before or set(before) == {"0"}:
+              write_out(True, "commit awal / sebelum tidak tersedia")
+              raise SystemExit(0)
+
+          diff = subprocess.run(
+              ["git", "diff", "--name-only", before, current],
+              capture_output=True, text=True
+          )
+          if diff.returncode != 0:
+              write_out(True, "gagal menjalankan git diff")
+              raise SystemExit(0)
+
+          changed = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+          android_prefixes = (
+              "app/",
+              "gradle/",
+              "build.gradle.kts",
+              "settings.gradle.kts",
+              "gradle.properties",
+              "gradlew",
+              "firebase.json",
+              "firestore.rules",
+              ".github/workflows/deploy-apk-web.yml",
+          )
+          android_changed = [p for p in changed if any(p == pref or p.startswith(pref) for pref in android_prefixes)]
+          if android_changed or not changed:
+              write_out(True, f"perubahan Android terdeteksi: {', '.join(android_changed[:5]) or 'kosong'}")
+              raise SystemExit(0)
+
+          # Tidak ada perubahan Android -> coba pakai ulang APK rilis terbaru agar versionCode tidak naik terus
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/releases/latest",
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "User-Agent": "KALAM-CI",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  rel = json.loads(resp.read().decode("utf-8"))
+              tag = str(rel.get("tag_name", "")).strip()
+              vc_match = re.search(r"(\d+)$", tag)
+              apk_url = ""
+              for asset in rel.get("assets", []):
+                  name = str(asset.get("name", ""))
+                  if name.endswith(".apk") and asset.get("browser_download_url"):
+                      apk_url = str(asset["browser_download_url"]).strip()
+                      break
+              if vc_match and apk_url:
+                  write_out(
+                      False,
+                      f"hanya perubahan non-Android ({len(changed)} file), pakai ulang rilis {tag}",
+                      reuse_tag=tag,
+                      reuse_vc=vc_match.group(1),
+                      reuse_url=apk_url,
+                  )
+              else:
+                  write_out(True, "rilis terbaru belum memiliki aset APK")
+          except Exception as exc:
+              write_out(True, f"tidak bisa mengambil rilis terbaru ({exc})")
+          PY
 
       - name: Set up JDK 21
+        if: steps.changes.outputs.needs_apk_build == 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
       - name: Accept Android SDK licenses
+        if: steps.changes.outputs.needs_apk_build == 'true'
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
@@ -48,11 +145,13 @@ jobs:
           fi
 
       - name: Setup Gradle
+        if: steps.changes.outputs.needs_apk_build == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.3.1
 
       - name: Restore cached CI signing keystore (fallback)
+        if: steps.changes.outputs.needs_apk_build == 'true'
         id: cache-keystore
         uses: actions/cache@v4
         with:
@@ -60,6 +159,7 @@ jobs:
           key: skripsiku-ci-debug-keystore-v1
 
       - name: Prepare signing keystore and environment
+        if: steps.changes.outputs.needs_apk_build == 'true'
         env:
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_B64_OR_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -263,6 +363,7 @@ jobs:
           fi
 
       - name: Build Android APK
+        if: steps.changes.outputs.needs_apk_build == 'true'
         env:
           APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
@@ -287,21 +388,36 @@ jobs:
 
       - name: Package APK into web/downloads and generate version.json
         env:
+          NEEDS_APK_BUILD: ${{ steps.changes.outputs.needs_apk_build }}
+          REUSE_TAG: ${{ steps.changes.outputs.reuse_tag }}
+          REUSE_VC: ${{ steps.changes.outputs.reuse_vc }}
+          REUSE_URL: ${{ steps.changes.outputs.reuse_url }}
           RUN_NUMBER: ${{ github.run_number }}
           REPO_FULL: ${{ github.repository }}
           ADMIN_EMAILS_VAR: ${{ vars.ADMIN_EMAILS }}
         run: |
           mkdir -p web/downloads
-          cp app/build/outputs/apk/debug/app-debug.apk web/downloads/KALAM-v1.1.0.apk
+          if [ "$NEEDS_APK_BUILD" = "true" ]; then
+            TARGET_VC="$RUN_NUMBER"
+            TARGET_TAG="v1.1.$RUN_NUMBER"
+            cp app/build/outputs/apk/debug/app-debug.apk web/downloads/KALAM-v1.1.0.apk
+          else
+            TARGET_VC="$REUSE_VC"
+            TARGET_TAG="$REUSE_TAG"
+            echo "Menggunakan ulang APK rilis terbaru ($TARGET_TAG, Build #$TARGET_VC)..."
+            curl -fL "$REUSE_URL" -o web/downloads/KALAM-v1.1.0.apk
+          fi
           SHA256=$(sha256sum web/downloads/KALAM-v1.1.0.apk | awk '{print $1}')
           SIZE_BYTES=$(stat -c%s web/downloads/KALAM-v1.1.0.apk)
           echo "APK SHA-256: $SHA256 ($SIZE_BYTES bytes)"
-          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/KALAM-v1.1.0.apk?v=$RUN_NUMBER\"|" web/download-config.js
+          sed -i "s/versionCode: [0-9]\+/versionCode: $TARGET_VC/" web/download-config.js
+          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/KALAM-v1.1.0.apk?v=$TARGET_VC\"|" web/download-config.js
           sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
           sed -i -E "s/kalam-portal-v[0-9.]+/kalam-portal-b$RUN_NUMBER/" web/sw.js
-          SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
+          TARGET_VC="$TARGET_VC" TARGET_TAG="$TARGET_TAG" SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
           import datetime, json, os
-          run_num = int(os.environ["RUN_NUMBER"])
+          run_num = int(os.environ["TARGET_VC"])
+          tag_name = os.environ["TARGET_TAG"]
           repo = os.environ["REPO_FULL"]
           owner, name = repo.split("/", 1)
           raw_admins = os.environ.get("ADMIN_EMAILS_VAR", "").strip()
@@ -312,7 +428,7 @@ jobs:
               "versionCode": run_num,
               "versionName": "1.1.0",
               "apkUrl": f"https://{owner}.github.io/{name}/downloads/KALAM-v1.1.0.apk?v={run_num}",
-              "releaseUrl": f"https://github.com/{repo}/releases/download/v1.1.{run_num}/KALAM-v1.1.0.apk",
+              "releaseUrl": f"https://github.com/{repo}/releases/download/{tag_name}/KALAM-v1.1.0.apk",
               "sha256": os.environ["SHA256"],
               "sizeBytes": int(os.environ["SIZE_BYTES"]),
               "releaseNotes": f"Pembaruan KALAM v1.1.0 (Build #{run_num}) dengan Deo AI.",
@@ -325,6 +441,7 @@ jobs:
           PY
 
       - name: Publish GitHub Release with APK
+        if: steps.changes.outputs.needs_apk_build == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.1.${{ github.run_number }}

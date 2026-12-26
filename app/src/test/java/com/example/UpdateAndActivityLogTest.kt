@@ -54,11 +54,13 @@ class UpdateAndActivityLogTest {
     }
 
     @Test
-    fun isVersionNewer_checksCodeAndSemanticVersionTiebreaker() {
-        assertTrue(RemoteAppVersion.isVersionNewer(20, "1.0.20", 19, "1.0.19"))
-        assertFalse(RemoteAppVersion.isVersionNewer(18, "1.0.18", 19, "1.0.19"))
-        // Same versionCode, newer semver
-        assertTrue(RemoteAppVersion.isVersionNewer(19, "1.0.20", 19, "1.0.19"))
+    fun isVersionNewer_comparesVersionCodeStrictlyToAvoidTagLoops() {
+        assertTrue(RemoteAppVersion.isVersionNewer(20, "1.1.0", 19, "1.1.0"))
+        assertFalse(RemoteAppVersion.isVersionNewer(18, "1.1.18", 19, "1.1.0"))
+        // Same versionCode with different tag/name format (e.g. GitHub tag v1.1.108 vs versionName 1.1.0)
+        // must NOT trigger a false infinite update loop.
+        assertFalse(RemoteAppVersion.isVersionNewer(108, "1.1.108", 108, "1.1.0"))
+        assertFalse(RemoteAppVersion.isVersionNewer(19, "1.0.20", 19, "1.0.19"))
         assertFalse(RemoteAppVersion.isVersionNewer(19, "1.0.19", 19, "1.0.19"))
         assertTrue(RemoteAppVersion.compareVersionNames("v1.0.12", "1.0.9") > 0)
     }
@@ -145,5 +147,33 @@ class UpdateAndActivityLogTest {
         val picked = AppUpdateManager.pickBestRemoteVersion(listOf(stalePages, freshReleaseNoHash, freshCloudWithHash))
         assertEquals(16, picked?.versionCode)
         assertEquals("beef1234", picked?.sha256)
+
+        // Equal build 108: verified version.json ("1.1.0" with sha256) must beat GitHub tag ("1.1.108" no sha256)
+        val manifest108 = RemoteAppVersion(
+            versionCode = 108,
+            versionName = "1.1.0",
+            apkUrl = "https://pages.dev/KALAM-v1.1.0.apk",
+            releaseUrl = "https://github.com/r/v1.1.108/KALAM-v1.1.0.apk",
+            sha256 = "abcd1234",
+            sizeBytes = 1000L,
+            releaseNotes = "",
+            publishedAt = "",
+            adminEmails = setOf("subhandeomukti@gmail.com")
+        )
+        val ghTag108 = RemoteAppVersion(
+            versionCode = 108,
+            versionName = "1.1.108",
+            apkUrl = "https://github.com/r/v1.1.108/KALAM-v1.1.0.apk",
+            releaseUrl = "https://github.com/r/v1.1.108/KALAM-v1.1.0.apk",
+            sha256 = "",
+            sizeBytes = 1000L,
+            releaseNotes = "",
+            publishedAt = "",
+            adminEmails = emptySet()
+        )
+        val picked108 = AppUpdateManager.pickBestRemoteVersion(listOf(ghTag108, manifest108))
+        assertEquals(108, picked108?.versionCode)
+        assertEquals("1.1.0", picked108?.versionName)
+        assertEquals("abcd1234", picked108?.sha256)
     }
 }
