@@ -1,4 +1,4 @@
-name: Build SkripsiKu Admin APK
+name: Build KALAM Admin APK
 
 on:
   push:
@@ -85,7 +85,7 @@ jobs:
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as sf:
-                  sf.write("### Status Keystore Permanen SkripsiKu Admin APK\n")
+                  sf.write("### Status Keystore Permanen KALAM Admin APK\n")
                   sf.write(f"- **SHA-1 Permanen**: `{ci_sha1}` *(tetap sama selamanya di semua build)*\n\n")
           PY
 
@@ -136,7 +136,7 @@ jobs:
                       for c in clients if isinstance(c, dict)
                   ]
                   if ADMIN_PKG in pkgs:
-                      print("google-services.json sudah ada di repositori dan valid untuk SkripsiKu Admin.")
+                      print("google-services.json sudah ada di repositori dan valid untuk KALAM Admin.")
                       sys.exit(0)
               except Exception as exc:
                   print(f"PERINGATAN: google-services.json yang ada tidak valid ({exc}), mencoba bangun ulang dari secret.")

@@ -4,6 +4,7 @@ import com.aistudio.skripsiku.admin.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,20 +17,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,33 +41,36 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthState
-import com.aistudio.skripsiku.admin.ui.theme.BannerOutline
+import com.aistudio.skripsiku.admin.ui.theme.ActiveRowBorder
+import com.aistudio.skripsiku.admin.ui.theme.ActiveRowFill
+import com.aistudio.skripsiku.admin.ui.theme.CopperDeep
+import com.aistudio.skripsiku.admin.ui.theme.CopperLight
+import com.aistudio.skripsiku.admin.ui.theme.CopperMid
+import com.aistudio.skripsiku.admin.ui.theme.CreamBadge
 import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
-import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
-import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
-import com.aistudio.skripsiku.admin.ui.theme.SearchPillBg
+import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
+import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 
 @Composable
 fun FrostCard(
     modifier: Modifier = Modifier,
-    containerColor: Color = PureCanvas,
+    containerColor: Color = IceCard,
     border: BorderStroke? = BorderStroke(1.dp, HairlineOutline),
     content: @Composable () -> Unit
 ) {
@@ -81,282 +88,380 @@ fun FrostCard(
 fun DashboardOverviewTab(
     ui: AdminDashboardUiState,
     auth: AdminAuthState.Authorized,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
     onOpenAdmins: () -> Unit,
     onOpenDosen: () -> Unit,
+    onOpenUsers: () -> Unit,
+    onOpenTemplates: () -> Unit,
     onOpenSystem: () -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenDevStaging: () -> Unit
+    onOpenDevStaging: () -> Unit,
+    onSignOut: () -> Unit
 ) {
-    val legacyAdmins = ui.admins.count { it.isLegacy }
-    val newAdmins = ui.admins.count { !it.isLegacy }
     val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
     val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
-
-    val adminProgressAvg = if (ui.admins.isEmpty()) 1f else {
-        ui.admins.map { adm ->
-            val sec = ui.userLogs.firstOrNull { it.email.equals(adm.email, ignoreCase = true) }?.totalUsageSeconds ?: 0L
-            adm.progressFraction(sec)
-        }.average().toFloat().coerceIn(0.15f, 1f)
+    val initials = rememberInitials(auth.displayName)
+    val workspaceSubtitle = if (auth.isFounder) {
+        "Founder workspace • ${BuildConfig.APP_DISPLAY_NAME}"
+    } else {
+        "Admin workspace • ${BuildConfig.APP_DISPLAY_NAME}"
     }
-    val lecturerRatio = if (ui.lecturers.isEmpty()) 0f else (activeLecturers.toFloat() / ui.lecturers.size.toFloat()).coerceIn(0f, 1f)
-    val devStagingRatio = if (ui.devStaging.latestVersionCode > 0L) 0.85f else 0.35f
-    val systemRatio = if (ui.updateConfig.latestVersionCode > 0L) 0.90f else 0.50f
-
-    val q = searchQuery.trim()
-    val matchingAdmins = if (q.isBlank()) emptyList() else ui.admins.filter { it.email.contains(q, ignoreCase = true) }.take(3)
-    val matchingLecturers = if (q.isBlank()) emptyList() else ui.lecturers.filter {
-        it.email.contains(q, ignoreCase = true) || it.displayName.contains(q, ignoreCase = true)
-    }.take(3)
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PureCanvas),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Greeting block matching Left Mockup
+        // Subtle window-style brand indicator dots at top matching reference aesthetic
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Halo ${auth.displayName}!",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = InkPrimary
-                )
-                Text(
-                    text = if (auth.isFounder) "Selamat Datang • Founder Utama" else "Selamat Datang • Admin ${BuildConfig.APP_DISPLAY_NAME.removeSuffix(" Admin")}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkSecondary
-                )
-            }
-        }
-
-        // Rounded Search Pill matching Left Mockup
-        item {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = SearchPillBg,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Cari", tint = InkSecondary, modifier = Modifier.size(20.dp))
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchChange,
-                        singleLine = true,
-                        cursorBrush = SolidColor(RoyalNavy),
-                        textStyle = TextStyle(color = InkPrimary, fontSize = 14.sp),
-                        decorationBox = { inner ->
-                            if (searchQuery.isEmpty()) {
-                                Text("Cari admin, dosen, atau pengguna...", color = InkMuted, fontSize = 14.sp)
-                            }
-                            inner()
-                        },
-                        modifier = Modifier.weight(1f).testTag("home_search_input")
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFD97C63)))
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFDDBB6E)))
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF9BB488)))
+                }
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkMuted
+                )
+            }
+            HorizontalDivider(color = HairlineOutline.copy(alpha = 0.75f))
+            Spacer(Modifier.height(14.dp))
+        }
+
+        // Profile Monogram Header matching mockup
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenProfile)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(CopperLight.copy(alpha = 0.9f), CopperDeep)
+                            )
+                        )
+                        .border(1.dp, CopperLight.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initials,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = auth.displayName.ifBlank { "Administrator" },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = workspaceSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 13.sp,
+                        color = InkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LogoLightPlate)
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.admin_brand_logo),
+                        contentDescription = BuildConfig.APP_DISPLAY_NAME,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(color = HairlineOutline.copy(alpha = 0.75f))
+            Spacer(Modifier.height(14.dp))
         }
 
-        // Welcome Banner Card with hairline outline matching Left Mockup
+        // WORKSPACE Section Header
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = PureCanvas,
-                border = BorderStroke(1.dp, BannerOutline.copy(alpha = 0.65f)),
+            Text(
+                text = "WORKSPACE",
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.4.sp,
+                color = InkMuted,
+                modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+            )
+        }
+
+        // Vertical Workspace Navigation Rows matching mockup
+        item {
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.Home,
+                label = "Ringkasan",
+                selected = true,
+                onClick = onOpenProfile,
+                testTag = "home_card_profile"
+            )
+        }
+
+        item {
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.AdminPanelSettings,
+                label = "Peran Admin",
+                badgeText = ui.admins.size.takeIf { it > 0 }?.toString(),
+                subtleBadge = true,
+                onClick = onOpenAdmins,
+                testTag = "home_card_admin"
+            )
+        }
+
+        item {
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.School,
+                label = "Hak Dosen",
+                badgeText = activeLecturers.takeIf { it > 0 }?.toString(),
+                subtleBadge = true,
+                onClick = onOpenDosen,
+                testTag = "home_card_dosen"
+            )
+        }
+
+        item {
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.Flag,
+                label = "Laporan Template",
+                badgeText = if (pendingReports > 0) pendingReports.toString() else null,
+                subtleBadge = false,
+                onClick = onOpenTemplates,
+                testTag = "home_card_templates"
+            )
+        }
+
+        item {
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.Group,
+                label = "Pengguna & Log",
+                badgeText = ui.userLogs.size.takeIf { it > 0 }?.toString(),
+                subtleBadge = true,
+                onClick = onOpenUsers,
+                testTag = "home_card_users"
+            )
+        }
+
+        if (auth.isFounder) {
+            item {
+                WorkspaceMenuRow(
+                    icon = Icons.Rounded.Science,
+                    label = "Server Tes (Founder)",
+                    onClick = onOpenDevStaging,
+                    testTag = "home_card_dev_staging"
+                )
+            }
+        }
+
+        item {
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.Person,
+                label = "Profil & Tim",
+                onClick = onOpenProfile,
+                testTag = "home_card_team"
+            )
+        }
+
+        // Featured Copper-Champagne Banner Card matching "Material studies" card
+        item {
+            Spacer(Modifier.height(12.dp))
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = if (auth.isFounder) onOpenDevStaging else onOpenAdmins)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(CopperLight, CopperMid, Color(0xFF9C6949))
+                        )
+                    )
+                    .clickable(onClick = onOpenSystem)
+                    .testTag("home_card_system")
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 20.dp, vertical = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("Selamat Datang!", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
                         Text(
-                            if (auth.isFounder) "Atur peran admin 45 jam, uji build Server Tes, & rilis aplikasi."
-                            else "Atur peran admin 45 jam, hak dosen, serta kelola aplikasi.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary
+                            text = if (ui.maintenance.isMaintenance) "MODE MAINTENANCE" else "RILIS TERBARU",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                            color = OnCopperDark.copy(alpha = 0.72f)
                         )
+                        Text(
+                            text = "Update & Sistem\nKALAM v${ui.updateConfig.latestVersionName.ifBlank { "1.1.0" }}",
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = OnCopperDark
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Kelola",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = OnCopperDark
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.NorthEast,
+                                contentDescription = null,
+                                tint = OnCopperDark,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
+
+                    // Right emblem framed softly inside the bronze card
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(IceCard),
+                            .size(84.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(LogoLightPlate.copy(alpha = 0.94f))
+                            .border(1.dp, OnCopperDark.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                            .padding(8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.admin_brand_logo),
-                            contentDescription = BuildConfig.APP_DISPLAY_NAME,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                            contentDescription = "Logo ${BuildConfig.APP_DISPLAY_NAME}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = HairlineOutline.copy(alpha = 0.75f))
+            Spacer(Modifier.height(8.dp))
         }
 
-        // Search Results Quick List when searching
-        if (q.isNotBlank()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Hasil Pencarian \"$q\"", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    if (matchingAdmins.isEmpty() && matchingLecturers.isEmpty()) {
-                        Text("Tidak ada kecocokan langsung di Admin/Dosen.", style = MaterialTheme.typography.bodySmall, color = InkSecondary)
-                    } else {
-                        matchingAdmins.forEach { a ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = IceCard,
-                                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAdmins)
-                            ) {
-                                Text("Admin: ${a.email} (${if (a.isLegacy) "Lama" else "Baru"})", modifier = Modifier.padding(12.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                        matchingLecturers.forEach { d ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = IceCard,
-                                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDosen)
-                            ) {
-                                Text("Dosen: ${d.displayName.ifBlank { d.email }} (${d.status})", modifier = Modifier.padding(12.dp), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // "Modul Utama" Section Header + 2x2 Grid Cards matching Left Mockup
+        // Bottom Utility Rows ("Preferences" & "Sign out" matching mockup)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Modul Utama", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InkPrimary)
-                Text(
-                    text = "Lihat Semua",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenProfile)
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                )
-            }
+            WorkspaceMenuRow(
+                icon = Icons.Rounded.Tune,
+                label = "Preferensi & Sistem",
+                onClick = onOpenSystem,
+                testTag = "home_preferences_button"
+            )
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (auth.isFounder) {
-                        ModuleGridCard(
-                            topNote = "Khusus Founder",
-                            title = "Server Tes",
-                            subtitle = if (ui.devStaging.latestVersionCode > 0L) {
-                                "v${ui.devStaging.latestVersionName} • Android & Win"
-                            } else {
-                                "Pratinjau & uji build dev"
-                            },
-                            progressLabel = "Status Tes",
-                            progressValueText = if (ui.devStaging.latestVersionCode > 0L) "Build ${ui.devStaging.latestVersionCode}" else "Siap",
-                            progress = devStagingRatio,
-                            icon = Icons.Rounded.Science,
-                            featuredNavy = true,
-                            onClick = onOpenDevStaging,
-                            modifier = Modifier.weight(1f).testTag("home_card_dev_staging")
-                        )
-                        ModuleGridCard(
-                            topNote = "${legacyAdmins} Lama • ${newAdmins} Baru",
-                            title = "Peran Admin",
-                            subtitle = "${ui.admins.size} akun terdaftar",
-                            progressLabel = "Target 45j",
-                            progressValueText = "${(adminProgressAvg * 100).toInt()}%",
-                            progress = adminProgressAvg,
-                            icon = Icons.Rounded.AdminPanelSettings,
-                            featuredNavy = false,
-                            onClick = onOpenAdmins,
-                            modifier = Modifier.weight(1f).testTag("home_card_admin")
-                        )
-                    } else {
-                        ModuleGridCard(
-                            topNote = "${legacyAdmins} Lama • ${newAdmins} Baru",
-                            title = "Peran Admin",
-                            subtitle = "${ui.admins.size} akun terdaftar",
-                            progressLabel = "Target 45j",
-                            progressValueText = "${(adminProgressAvg * 100).toInt()}%",
-                            progress = adminProgressAvg,
-                            icon = Icons.Rounded.AdminPanelSettings,
-                            featuredNavy = true,
-                            onClick = onOpenAdmins,
-                            modifier = Modifier.weight(1f).testTag("home_card_admin")
-                        )
-                        ModuleGridCard(
-                            topNote = "${ui.admins.size} tim admin",
-                            title = "Profil & Tim",
-                            subtitle = "Folder & status peran",
-                            progressLabel = "Akses",
-                            progressValueText = "Admin",
-                            progress = 0.75f,
-                            icon = Icons.Rounded.AdminPanelSettings,
-                            featuredNavy = false,
-                            onClick = onOpenProfile,
-                            modifier = Modifier.weight(1f).testTag("home_card_profile")
-                        )
-                    }
-                }
+            WorkspaceMenuRow(
+                icon = Icons.AutoMirrored.Rounded.Logout,
+                label = "Keluar",
+                onClick = onSignOut,
+                testTag = "home_sign_out_button"
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+@Composable
+private fun WorkspaceMenuRow(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean = false,
+    badgeText: String? = null,
+    subtleBadge: Boolean = false,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val bgColor = if (selected) ActiveRowFill else Color.Transparent
+    val border = if (selected) BorderStroke(1.dp, ActiveRowBorder) else null
+    val contentColor = if (selected) InkPrimary else InkPrimary.copy(alpha = 0.86f)
+    val iconColor = if (selected) InkPrimary else InkSecondary
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor,
+        border = border,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconColor,
+                modifier = Modifier.size(21.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!badgeText.isNullOrBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (subtleBadge) IceCard else CreamBadge
                 ) {
-                    ModuleGridCard(
-                        topNote = "${ui.lecturers.size} total dosen",
-                        title = "Hak Dosen",
-                        subtitle = "$activeLecturers dosen aktif",
-                        progressLabel = "Aktif",
-                        progressValueText = "${(lecturerRatio * 100).toInt()}%",
-                        progress = lecturerRatio.coerceAtLeast(0.08f),
-                        icon = Icons.Rounded.School,
-                        featuredNavy = false,
-                        onClick = onOpenDosen,
-                        modifier = Modifier.weight(1f).testTag("home_card_dosen")
-                    )
-                    ModuleGridCard(
-                        topNote = "$pendingReports laporan baru",
-                        title = "Sistem & APK",
-                        subtitle = "v${ui.updateConfig.latestVersionName.ifBlank { "1.0" }} • ${ui.userLogs.size} user",
-                        progressLabel = "Status",
-                        progressValueText = if (ui.maintenance.isMaintenance) "Maint" else "Normal",
-                        progress = systemRatio,
-                        icon = Icons.Rounded.Settings,
-                        featuredNavy = false,
-                        onClick = onOpenSystem,
-                        modifier = Modifier.weight(1f).testTag("home_card_system")
+                    Text(
+                        text = badgeText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (subtleBadge) InkSecondary else OnCopperDark,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -364,107 +469,11 @@ fun DashboardOverviewTab(
     }
 }
 
-@Composable
-private fun ModuleGridCard(
-    topNote: String,
-    title: String,
-    subtitle: String,
-    progressLabel: String,
-    progressValueText: String,
-    progress: Float,
-    icon: ImageVector,
-    featuredNavy: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bgColor = if (featuredNavy) RoyalNavy else IceCard
-    val titleColor = if (featuredNavy) Color.White else InkPrimary
-    val mutedColor = if (featuredNavy) Color.White.copy(alpha = 0.72f) else InkSecondary
-    val barColor = if (featuredNavy) Color.White else RoyalNavy
-    val trackColor = if (featuredNavy) Color.White.copy(alpha = 0.25f) else Color(0xFFD5DFED)
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = bgColor,
-        modifier = modifier
-            .height(166.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = topNote,
-                    fontSize = 11.sp,
-                    color = mutedColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    Icons.Rounded.MoreVert,
-                    contentDescription = null,
-                    tint = mutedColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (featuredNavy) Color.White.copy(alpha = 0.16f) else Color.White,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(icon, contentDescription = title, tint = if (featuredNavy) Color.White else RoyalNavy, modifier = Modifier.size(18.dp))
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = titleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = subtitle,
-                        fontSize = 11.sp,
-                        color = mutedColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(progressLabel, fontSize = 11.sp, color = mutedColor)
-                    Text(progressValueText, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = titleColor)
-                }
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0.05f, 1f) },
-                    color = barColor,
-                    trackColor = trackColor,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(50))
-                )
-            }
-        }
+private fun rememberInitials(name: String): String {
+    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return when {
+        parts.isEmpty() -> "KA"
+        parts.size == 1 -> parts[0].take(2).uppercase()
+        else -> "${parts[0].first()}${parts[1].first()}".uppercase()
     }
 }
