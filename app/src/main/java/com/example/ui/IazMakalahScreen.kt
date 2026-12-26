@@ -246,11 +246,12 @@ fun IazMakalahScreen(
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(10.dp))
-                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                        val selectedLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedLogo)
                         if (logoBmp != null) {
                             Image(
                                 bitmap = logoBmp,
-                                contentDescription = "Logo Resmi Institut Kiai Haji Abu Zairi",
+                                contentDescription = "Logo Resmi ${selectedLogo.fullName}",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.size(92.dp)
                             )
@@ -286,6 +287,17 @@ fun IazMakalahScreen(
                             lineHeight = 14.sp
                         )
                     }
+                }
+            }
+
+            // Switcher logo kampus (Institut ↔ STIS AZA)
+            item {
+                FrostedLightCard(padding = 12.dp) {
+                    CampusLogoSwitcher(
+                        showLabel = true,
+                        showSubtitle = true,
+                        modifier = Modifier.testTag("iaz_makalah_logo_switcher")
+                    )
                 }
             }
 

@@ -19,4 +19,10 @@
     <string name="admin_gmail_logs_no_match">Tidak ada log Gmail yang cocok dengan pencarian.</string>
     <string name="admin_reset_quota_button">Reset Kuota AI</string>
     <string name="admin_reset_quota_dialog_title">Reset Kuota AI Pengguna?</string>
+    <string name="campus_logo_picker_label">Logo Kampus</string>
+    <string name="campus_logo_picker_hint">Pilih logo yang tampil di aplikasi &amp; ekspor PDF/DOCX</string>
+    <string name="campus_logo_institut_short">Institut</string>
+    <string name="campus_logo_institut_sub">IKHAS Abu Zairi</string>
+    <string name="campus_logo_stis_short">STIS AZA</string>
+    <string name="campus_logo_stis_sub">Abu Zairi Bondowoso</string>
 </resources>

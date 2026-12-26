@@ -202,7 +202,8 @@ fun DashboardScreen(
     val latestDeck = myTeachingDecks.firstOrNull()
     val formatter = remember { NumberFormat.getNumberInstance(Locale("id", "ID")) }
     val usedWords = wordUsage.effectiveUsedWords(nowMillis)
-    val iazLogoBitmap = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+    val selectedCampusLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+    val iazLogoBitmap = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedCampusLogo)
 
     val filteredDocs = remember(docs, query) {
         if (query.isBlank()) docs
@@ -826,6 +827,11 @@ fun DashboardScreen(
                     }
                 }
 
+                CampusLogoSwitcher(
+                    showLabel = false,
+                    modifier = Modifier.testTag("dashboard_campus_logo_switcher")
+                )
+
                 // Row 1: Makalah Wajib & Jurnal Baitul Hikmah
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -839,7 +845,7 @@ fun DashboardScreen(
                             if (iazLogoBitmap != null) {
                                 Image(
                                     bitmap = iazLogoBitmap,
-                                    contentDescription = "Logo Makalah Wajib IAZ",
+                                    contentDescription = "Logo ${selectedCampusLogo.fullName}",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -886,7 +892,7 @@ fun DashboardScreen(
                                 )
                             )
                         },
-                        logo = { IazLogoBadge(iazLogoBitmap) },
+                        logo = { IazLogoBadge(iazLogoBitmap, selectedCampusLogo.fullName) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_wajib_laporan_pkm")
@@ -903,7 +909,7 @@ fun DashboardScreen(
                                 )
                             )
                         },
-                        logo = { IazLogoBadge(iazLogoBitmap) },
+                        logo = { IazLogoBadge(iazLogoBitmap, selectedCampusLogo.fullName) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_wajib_proposal_skripsi")
@@ -927,7 +933,7 @@ fun DashboardScreen(
                                 )
                             )
                         },
-                        logo = { IazLogoBadge(iazLogoBitmap) },
+                        logo = { IazLogoBadge(iazLogoBitmap, selectedCampusLogo.fullName) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_wajib_proposal_penelitian")
@@ -944,7 +950,7 @@ fun DashboardScreen(
                                 )
                             )
                         },
-                        logo = { IazLogoBadge(iazLogoBitmap) },
+                        logo = { IazLogoBadge(iazLogoBitmap, selectedCampusLogo.fullName) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("dashboard_wajib_proposal_pkm")
@@ -987,7 +993,7 @@ fun DashboardScreen(
                             title = "Lap. Penelitian",
                             subtitle = "STIS / LP2M",
                             onClick = onOpenLaporanPenelitian,
-                            logo = { IazLogoBadge(iazLogoBitmap) },
+                            logo = { IazLogoBadge(iazLogoBitmap, selectedCampusLogo.fullName) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("dashboard_laporan_penelitian_card")
@@ -1176,7 +1182,7 @@ fun DashboardScreen(
                         if (choice.isDosenOnly) {
                             Icon(Icons.Rounded.LibraryBooks, contentDescription = null, tint = AccentCobalt, modifier = Modifier.size(22.dp))
                         } else {
-                            IazLogoBadge(iazLogoBitmap)
+                            IazLogoBadge(iazLogoBitmap, selectedCampusLogo.fullName)
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -1384,6 +1390,12 @@ fun DashboardScreen(
                         .testTag("profile_goal_input")
                 )
 
+                CampusLogoSwitcher(
+                    showLabel = true,
+                    showSubtitle = true,
+                    modifier = Modifier.testTag("profile_campus_logo_switcher")
+                )
+
                 Spacer(Modifier.height(4.dp))
 
                 Button(
@@ -1420,11 +1432,14 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun IazLogoBadge(logoBitmap: androidx.compose.ui.graphics.ImageBitmap?) {
+private fun IazLogoBadge(
+    logoBitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    logoDescription: String = "Logo Kampus"
+) {
     if (logoBitmap != null) {
         Image(
             bitmap = logoBitmap,
-            contentDescription = "Logo Institut KH. Abu Zairi",
+            contentDescription = "Logo $logoDescription",
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )

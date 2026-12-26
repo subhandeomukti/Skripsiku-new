@@ -5,18 +5,62 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Penyedia logo resmi Institut KH. Abu Zairi yang tahan terhadap sinkronisasi repositori:
- * membaca drawable `img_iaz_makalah_logo` bila tersedia, lalu selalu memiliki cadangan PNG
- * valid yang tertanam langsung di Kotlin agar build APK dari GitHub tidak pernah kehilangan logo.
+ * Pilihan logo resmi kampus yang bisa digonta-ganti oleh pengguna di seluruh aplikasi & ekspor.
+ */
+enum class CampusLogoVariant(
+    val key: String,
+    val shortLabel: String,
+    val subtitle: String,
+    val fullName: String,
+    val drawableName: String
+) {
+    INSTITUT(
+        key = "INSTITUT",
+        shortLabel = "Institut",
+        subtitle = "IKHAS Abu Zairi",
+        fullName = "Institut KH. Abu Zairi",
+        drawableName = "img_iaz_makalah_logo"
+    ),
+    STIS(
+        key = "STIS",
+        shortLabel = "STIS AZA",
+        subtitle = "Abu Zairi Bondowoso",
+        fullName = "STIS Abu Zairi Bondowoso",
+        drawableName = "img_stis_abu_zairi_logo"
+    );
+
+    companion object {
+        fun fromKey(raw: String?): CampusLogoVariant =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: INSTITUT
+    }
+}
+
+/**
+ * Penyedia logo resmi kampus (Institut KH. Abu Zairi & STIS AZA) yang tahan terhadap sinkronisasi repositori:
+ * membaca drawable sesuai pilihan pengguna yang tersimpan di perangkat, dengan cadangan PNG valid
+ * untuk logo Institut yang tertanam langsung di Kotlin agar build APK tidak pernah kehilangan logo.
  */
 object IazMakalahLogoProvider {
+
+    private const val PREFS_NAME = "skripsiku_campus_logo_prefs"
+    private const val KEY_SELECTED_LOGO = "selected_campus_logo"
+
+    @Volatile
+    private var prefsLoaded = false
+    private val _selectedVariant = MutableStateFlow(CampusLogoVariant.INSTITUT)
+    val selectedVariant: StateFlow<CampusLogoVariant> = _selectedVariant.asStateFlow()
 
     private const val PART_1 =
         "iVBORw0KGgoAAAANSUhEUgAAAPAAAAEgCAMAAAC9wg47AAABU1BMVEX///+2/7Zt222S223b/9tttklJtiRJ2yRJtklttm1t20lJ20nb/7a227aS25KS" +
@@ -169,47 +213,103 @@ object IazMakalahLogoProvider {
         }.getOrDefault(ByteArray(0))
     }
 
-    @Suppress("DiscouragedApi")
-    fun loadPngBytes(context: Context): ByteArray {
-        val resId = context.resources.getIdentifier("img_iaz_makalah_logo", "drawable", context.packageName)
-        if (resId != 0) {
-            val rawRes = runCatching {
-                context.resources.openRawResource(resId).use { it.readBytes() }
-            }.getOrNull()
-            if (rawRes != null && rawRes.size > 8 &&
-                rawRes[0] == 0x89.toByte() && rawRes[1] == 0x50.toByte()
-            ) {
-                return rawRes
+    private fun ensureLoaded(context: Context) {
+        if (prefsLoaded) return
+        synchronized(this) {
+            if (!prefsLoaded) {
+                val appCtx = context.applicationContext ?: context
+                val stored = runCatching {
+                    appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .getString(KEY_SELECTED_LOGO, CampusLogoVariant.INSTITUT.key)
+                }.getOrNull()
+                _selectedVariant.value = CampusLogoVariant.fromKey(stored)
+                prefsLoaded = true
             }
+        }
+    }
+
+    fun getSelectedVariant(context: Context): CampusLogoVariant {
+        ensureLoaded(context)
+        return _selectedVariant.value
+    }
+
+    fun setSelectedVariant(context: Context, variant: CampusLogoVariant) {
+        val appCtx = context.applicationContext ?: context
+        synchronized(this) {
+            prefsLoaded = true
+            _selectedVariant.value = variant
             runCatching {
-                BitmapFactory.decodeResource(context.resources, resId)
-            }.getOrNull()?.let { bmp ->
-                val out = ByteArrayOutputStream()
-                if (bmp.compress(Bitmap.CompressFormat.PNG, 95, out) && out.size() > 0) {
-                    return out.toByteArray()
-                }
+                appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SELECTED_LOGO, variant.key)
+                    .apply()
             }
+        }
+    }
+
+    @Suppress("DiscouragedApi")
+    private fun loadDrawablePngBytes(context: Context, drawableName: String): ByteArray? {
+        val resId = context.resources.getIdentifier(drawableName, "drawable", context.packageName)
+        if (resId == 0) return null
+        val rawRes = runCatching {
+            context.resources.openRawResource(resId).use { it.readBytes() }
+        }.getOrNull()
+        if (rawRes != null && rawRes.size > 8 &&
+            rawRes[0] == 0x89.toByte() && rawRes[1] == 0x50.toByte()
+        ) {
+            return rawRes
+        }
+        return runCatching {
+            BitmapFactory.decodeResource(context.resources, resId)
+        }.getOrNull()?.let { bmp ->
+            val out = ByteArrayOutputStream()
+            if (bmp.compress(Bitmap.CompressFormat.PNG, 95, out) && out.size() > 0) {
+                out.toByteArray()
+            } else {
+                null
+            }
+        }
+    }
+
+    fun loadPngBytes(context: Context, variant: CampusLogoVariant? = null): ByteArray {
+        val target = variant ?: getSelectedVariant(context)
+        loadDrawablePngBytes(context, target.drawableName)?.let { return it }
+        if (target != CampusLogoVariant.INSTITUT) {
+            loadDrawablePngBytes(context, CampusLogoVariant.INSTITUT.drawableName)?.let { return it }
         }
         return embeddedPngBytes
     }
 
-    fun loadBitmap(context: Context): Bitmap? = runCatching {
-        val bytes = loadPngBytes(context)
+    fun loadBitmap(context: Context, variant: CampusLogoVariant? = null): Bitmap? = runCatching {
+        val bytes = loadPngBytes(context, variant)
         if (bytes.isEmpty()) null else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
 
-    fun loadBase64DataUrl(context: Context): String {
-        val bytes = loadPngBytes(context)
+    fun loadBase64DataUrl(context: Context, variant: CampusLogoVariant? = null): String {
+        val bytes = loadPngBytes(context, variant)
         if (bytes.isEmpty()) return ""
         val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
         return "data:image/png;base64,$b64"
     }
 
     @Composable
-    fun rememberIazMakalahLogoBitmap(): ImageBitmap? {
+    fun rememberCampusLogoVariant(): CampusLogoVariant {
         val context = LocalContext.current
-        return remember(context) {
-            runCatching { loadBitmap(context)?.asImageBitmap() }.getOrNull()
+        remember(context) {
+            ensureLoaded(context)
+            true
+        }
+        val current by selectedVariant.collectAsState()
+        return current
+    }
+
+    @Composable
+    fun rememberIazMakalahLogoBitmap(variant: CampusLogoVariant? = null): ImageBitmap? {
+        val context = LocalContext.current
+        val selected = rememberCampusLogoVariant()
+        val target = variant ?: selected
+        return remember(context, target) {
+            runCatching { loadBitmap(context, target)?.asImageBitmap() }.getOrNull()
         }
     }
 }

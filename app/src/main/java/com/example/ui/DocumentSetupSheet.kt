@@ -287,11 +287,12 @@ fun DocumentSetupScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                            val selectedLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+                            val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedLogo)
                             if (logoBmp != null) {
                                 Image(
                                     bitmap = logoBmp,
-                                    contentDescription = "Logo Institut KH. Abu Zairi",
+                                    contentDescription = "Logo ${selectedLogo.fullName}",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(48.dp)
                                 )
@@ -442,11 +443,12 @@ fun DocumentSetupScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                            val selectedLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+                            val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedLogo)
                             if (logoBmp != null) {
                                 Image(
                                     bitmap = logoBmp,
-                                    contentDescription = "Logo Institusi Template Akademik",
+                                    contentDescription = "Logo ${selectedLogo.fullName}",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(48.dp)
                                 )
@@ -839,6 +841,12 @@ fun DocumentSetupScreen(
                 SetupField("Tahun", year) { year = it }
 
                 if (docType == DocumentType.MAKALAH || docType == DocumentType.SKRIPSI) {
+                    Spacer(Modifier.height(8.dp))
+                    CampusLogoSwitcher(
+                        showLabel = true,
+                        showSubtitle = true,
+                        modifier = Modifier.testTag("setup_campus_logo_switcher")
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text("Posisi Logo Kampus", style = MaterialTheme.typography.labelLarge, color = InkDarkTeal)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

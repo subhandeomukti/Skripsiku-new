@@ -9,6 +9,7 @@ import com.example.data.model.DefaultTemplates
 import com.example.data.model.DocumentSection
 import com.example.data.model.DocumentType
 import com.example.data.model.IazMakalahHelper
+import com.example.data.model.CampusLogoVariant
 import com.example.data.model.IazMakalahLogoProvider
 import com.example.data.model.MakalahQualityChecker
 import com.example.data.model.MakalahStructureHelper
@@ -194,6 +195,26 @@ class MakalahPedomanTest {
         val bitmap = IazMakalahLogoProvider.loadBitmap(context)
         assertNotNull("Logo bitmap must decode cleanly", bitmap)
         assertTrue("Logo dimensions must be positive", bitmap!!.width > 0 && bitmap.height > 0)
+    }
+
+    @Test
+    fun logoProviderSwitchesBetweenInstitutAndStis() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val orig = IazMakalahLogoProvider.getSelectedVariant(context)
+        try {
+            IazMakalahLogoProvider.setSelectedVariant(context, CampusLogoVariant.STIS)
+            assertEquals(CampusLogoVariant.STIS, IazMakalahLogoProvider.getSelectedVariant(context))
+            val stisBytes = IazMakalahLogoProvider.loadPngBytes(context)
+            assertTrue("STIS logo PNG signature header must match", stisBytes.size > 100 && stisBytes[0] == 0x89.toByte() && stisBytes[1] == 'P'.code.toByte())
+
+            IazMakalahLogoProvider.setSelectedVariant(context, CampusLogoVariant.INSTITUT)
+            assertEquals(CampusLogoVariant.INSTITUT, IazMakalahLogoProvider.getSelectedVariant(context))
+            val institutBytes = IazMakalahLogoProvider.loadPngBytes(context)
+            assertTrue("Institut logo PNG signature header must match", institutBytes.size > 100 && institutBytes[0] == 0x89.toByte() && institutBytes[1] == 'P'.code.toByte())
+            assertFalse("STIS and Institut logo bytes must differ", stisBytes.contentEquals(institutBytes))
+        } finally {
+            IazMakalahLogoProvider.setSelectedVariant(context, orig)
+        }
     }
 
     @Test

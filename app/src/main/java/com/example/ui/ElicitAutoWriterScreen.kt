@@ -500,11 +500,12 @@ fun ElicitAutoWriterScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                    val selectedLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+                                    val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedLogo)
                                     if (logoBmp != null) {
                                         Image(
                                             bitmap = logoBmp,
-                                            contentDescription = "Logo Institut KH. Abu Zairi Bondowoso",
+                                            contentDescription = "Logo ${selectedLogo.fullName}",
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier.size(44.dp)
                                         )
@@ -536,6 +537,11 @@ fun ElicitAutoWriterScreen(
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(8.dp))
+                            CampusLogoSwitcher(
+                                showLabel = false,
+                                modifier = Modifier.testTag("elicit_catalog_logo_switcher")
+                            )
                         }
                         if (isLaporanPenelitianSelected) {
                             Spacer(Modifier.height(8.dp))
@@ -549,11 +555,12 @@ fun ElicitAutoWriterScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                    val selectedLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+                                    val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedLogo)
                                     if (logoBmp != null) {
                                         Image(
                                             bitmap = logoBmp,
-                                            contentDescription = "Logo STIS Abu Zairi Bondowoso",
+                                            contentDescription = "Logo ${selectedLogo.fullName}",
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier.size(44.dp)
                                         )
@@ -573,6 +580,11 @@ fun ElicitAutoWriterScreen(
                                     }
                                 }
                             }
+                            Spacer(Modifier.height(8.dp))
+                            CampusLogoSwitcher(
+                                showLabel = false,
+                                modifier = Modifier.testTag("elicit_laporan_logo_switcher")
+                            )
                         }
                         if (docType == DocumentType.MAKALAH) {
                             Spacer(Modifier.height(6.dp))
@@ -616,11 +628,12 @@ fun ElicitAutoWriterScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap()
+                                        val selectedLogo = IazMakalahLogoProvider.rememberCampusLogoVariant()
+                                        val logoBmp = IazMakalahLogoProvider.rememberIazMakalahLogoBitmap(selectedLogo)
                                         if (logoBmp != null) {
                                             Image(
                                                 bitmap = logoBmp,
-                                                contentDescription = "Logo Institut KH. Abu Zairi",
+                                                contentDescription = "Logo ${selectedLogo.fullName}",
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier.size(44.dp)
                                             )
@@ -640,6 +653,11 @@ fun ElicitAutoWriterScreen(
                                         }
                                     }
                                 }
+                                Spacer(Modifier.height(8.dp))
+                                CampusLogoSwitcher(
+                                    showLabel = false,
+                                    modifier = Modifier.testTag("elicit_makalah_logo_switcher")
+                                )
                             }
                         }
                         if (docType == DocumentType.JURNAL) {
