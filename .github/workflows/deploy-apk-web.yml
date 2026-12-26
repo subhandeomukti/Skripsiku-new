@@ -7,6 +7,9 @@ on:
       - "admin-android/**"
       - ".github/workflows/build-admin-apk.yml"
       - ".github/workflows/build-dev-staging.yml"
+      - "firestore.rules"
+      - "firebase.json"
+      - "firestore.test.js"
   workflow_dispatch:
 
 permissions:
@@ -78,9 +81,6 @@ jobs:
               "settings.gradle.kts",
               "gradle.properties",
               "gradlew",
-              "firebase.json",
-              "firestore.rules",
-              ".github/workflows/deploy-apk-web.yml",
           )
           android_changed = [p for p in changed if any(p == pref or p.startswith(pref) for pref in android_prefixes)]
           if android_changed or not changed:
@@ -102,11 +102,19 @@ jobs:
               tag = str(rel.get("tag_name", "")).strip()
               vc_match = re.search(r"(\d+)$", tag)
               apk_url = ""
+              legacy_apk_url = ""
               for asset in rel.get("assets", []):
                   name = str(asset.get("name", ""))
-                  if name.endswith(".apk") and asset.get("browser_download_url"):
-                      apk_url = str(asset["browser_download_url"]).strip()
-                      break
+                  url = str(asset.get("browser_download_url", "")).strip()
+                  if name.endswith(".apk") and url:
+                      if name == "KALAM-v1.1.0.apk":
+                          if not legacy_apk_url:
+                              legacy_apk_url = url
+                      else:
+                          apk_url = url
+                          break
+              if not apk_url:
+                  apk_url = legacy_apk_url
               if vc_match and apk_url:
                   write_out(
                       False,
@@ -401,28 +409,40 @@ jobs:
             TARGET_VC="$RUN_NUMBER"
             TARGET_TAG="v1.1.$RUN_NUMBER"
             TARGET_VN="1.1.$RUN_NUMBER"
-            cp app/build/outputs/apk/debug/app-debug.apk web/downloads/KALAM-v1.1.0.apk
+            VERSIONED_FILE="KALAM-v$TARGET_VN.apk"
+            RELEASE_ASSET_NAME="$VERSIONED_FILE"
+            RELEASE_URL="https://github.com/$REPO_FULL/releases/download/$TARGET_TAG/$VERSIONED_FILE"
+            cp app/build/outputs/apk/debug/app-debug.apk "web/downloads/$VERSIONED_FILE"
+            cp "web/downloads/$VERSIONED_FILE" web/downloads/KALAM-v1.1.0.apk
           else
             TARGET_VC="$REUSE_VC"
             TARGET_TAG="$REUSE_TAG"
             TARGET_VN="${TARGET_TAG#v}"
             TARGET_VN="${TARGET_VN#V}"
+            VERSIONED_FILE="KALAM-v$TARGET_VN.apk"
+            RELEASE_ASSET_NAME=$(basename "${REUSE_URL%%\?*}")
+            RELEASE_URL="$REUSE_URL"
             echo "Menggunakan ulang APK rilis terbaru ($TARGET_TAG, Build #$TARGET_VC)..."
-            curl -fL "$REUSE_URL" -o web/downloads/KALAM-v1.1.0.apk
+            curl -fL "$REUSE_URL" -o "web/downloads/$VERSIONED_FILE"
+            cp "web/downloads/$VERSIONED_FILE" web/downloads/KALAM-v1.1.0.apk
           fi
-          SHA256=$(sha256sum web/downloads/KALAM-v1.1.0.apk | awk '{print $1}')
-          SIZE_BYTES=$(stat -c%s web/downloads/KALAM-v1.1.0.apk)
-          echo "APK SHA-256: $SHA256 ($SIZE_BYTES bytes)"
+          echo "VERSIONED_FILE=$VERSIONED_FILE" >> "$GITHUB_ENV"
+          SHA256=$(sha256sum "web/downloads/$VERSIONED_FILE" | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s "web/downloads/$VERSIONED_FILE")
+          echo "APK File: $VERSIONED_FILE | SHA-256: $SHA256 ($SIZE_BYTES bytes)"
           sed -i "s/versionCode: [0-9]\+/versionCode: $TARGET_VC/" web/download-config.js
           sed -i -E "s/versionName: \"[^\"]+\"/versionName: \"$TARGET_VN\"/" web/download-config.js
-          sed -i "s|apkUrl: \"\"|apkUrl: \"./downloads/KALAM-v1.1.0.apk?v=$TARGET_VC\"|" web/download-config.js
-          sed -i "s/sha256: \"\"/sha256: \"$SHA256\"/" web/download-config.js
+          sed -i -E "s|defaultFileName: \"[^\"]*\"|defaultFileName: \"$RELEASE_ASSET_NAME\"|" web/download-config.js
+          sed -i -E "s|apkUrl: \"[^\"]*\"|apkUrl: \"./downloads/$VERSIONED_FILE?v=$TARGET_VC\"|" web/download-config.js
+          sed -i -E "s/sha256: \"[^\"]*\"/sha256: \"$SHA256\"/" web/download-config.js
           sed -i -E "s/kalam-portal-v[0-9.]+/kalam-portal-b$RUN_NUMBER/" web/sw.js
-          TARGET_VC="$TARGET_VC" TARGET_TAG="$TARGET_TAG" TARGET_VN="$TARGET_VN" SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
+          TARGET_VC="$TARGET_VC" TARGET_TAG="$TARGET_TAG" TARGET_VN="$TARGET_VN" VERSIONED_FILE="$VERSIONED_FILE" RELEASE_URL="$RELEASE_URL" SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
           import datetime, json, os
           run_num = int(os.environ["TARGET_VC"])
           tag_name = os.environ["TARGET_TAG"]
           ver_name = os.environ["TARGET_VN"]
+          versioned_file = os.environ["VERSIONED_FILE"]
+          release_url = os.environ["RELEASE_URL"]
           repo = os.environ["REPO_FULL"]
           owner, name = repo.split("/", 1)
           raw_admins = os.environ.get("ADMIN_EMAILS_VAR", "").strip()
@@ -432,8 +452,8 @@ jobs:
           manifest = {
               "versionCode": run_num,
               "versionName": ver_name,
-              "apkUrl": f"https://{owner}.github.io/{name}/downloads/KALAM-v1.1.0.apk?v={run_num}",
-              "releaseUrl": f"https://github.com/{repo}/releases/download/{tag_name}/KALAM-v1.1.0.apk",
+              "apkUrl": f"https://{owner}.github.io/{name}/downloads/{versioned_file}?v={run_num}",
+              "releaseUrl": release_url,
               "sha256": os.environ["SHA256"],
               "sizeBytes": int(os.environ["SIZE_BYTES"]),
               "releaseNotes": f"Pembaruan KALAM v{ver_name} (Build #{run_num}) dengan Deo AI.",
@@ -451,7 +471,9 @@ jobs:
         with:
           tag_name: v1.1.${{ github.run_number }}
           name: KALAM v1.1.${{ github.run_number }} (Build ${{ github.run_number }})
-          files: web/downloads/KALAM-v1.1.0.apk
+          files: |
+            web/downloads/${{ env.VERSIONED_FILE }}
+            web/downloads/KALAM-v1.1.0.apk
           generate_release_notes: true
 
       - name: Upload web portal artifact
