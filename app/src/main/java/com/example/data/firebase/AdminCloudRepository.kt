@@ -121,15 +121,25 @@ data class CloudMaintenanceConfig(
     val updatedByEmail: String = ""
 )
 
+@Keep
+@IgnoreExtraProperties
+data class CloudFounderMessage(
+    val active: Boolean = false,
+    val message: String = "",
+    val updatedByEmail: String = ""
+)
+
 /**
  * Repositori sinkronisasi daftar Gmail admin di Cloud Firestore (`/app_admins/{adminEmail}`),
- * konfigurasi pembaruan APK global (`/app_config/update`), serta mode maintenance server (`/app_config/maintenance`).
+ * konfigurasi pembaruan APK global (`/app_config/update`), mode maintenance server (`/app_config/maintenance`),
+ * serta kata-kata singkat live dari Founder (`/app_config/founder_message`).
  */
 class AdminCloudRepository(private val db: FirebaseFirestore) {
 
     private fun adminsCollection() = db.collection("app_admins")
     private fun updateConfigDoc() = db.collection("app_config").document("update")
     private fun maintenanceConfigDoc() = db.collection("app_config").document("maintenance")
+    private fun founderMessageDoc() = db.collection("app_config").document("founder_message")
 
     fun observeIsEmailCloudAdmin(email: String): Flow<Boolean> {
         val normalized = email.trim().lowercase()
@@ -289,6 +299,41 @@ class AdminCloudRepository(private val db: FirebaseFirestore) {
                     updatedByEmail = snap.getString("updatedByEmail").orEmpty().trim().lowercase()
                 )
                 trySend(cfg)
+            }
+            awaitClose { reg.remove() }
+        }.catch { err ->
+            if (err is CancellationException) throw err
+            handleFirestoreError(err, OperationType.GET, path)
+            emit(null)
+        }
+    }
+
+    fun observeCloudFounderMessage(): Flow<CloudFounderMessage?> {
+        val path = "app_config/founder_message"
+        return callbackFlow {
+            val reg = founderMessageDoc().addSnapshotListener { snap, err ->
+                if (err != null) {
+                    handleFirestoreError(err, OperationType.GET, path)
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                if (snap == null || !snap.exists()) {
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                val active = snap.getBoolean("active") ?: false
+                val message = snap.getString("message").orEmpty().trim().take(240)
+                if (!active || message.isBlank()) {
+                    trySend(null)
+                    return@addSnapshotListener
+                }
+                trySend(
+                    CloudFounderMessage(
+                        active = true,
+                        message = message,
+                        updatedByEmail = snap.getString("updatedByEmail").orEmpty().trim().lowercase()
+                    )
+                )
             }
             awaitClose { reg.remove() }
         }.catch { err ->

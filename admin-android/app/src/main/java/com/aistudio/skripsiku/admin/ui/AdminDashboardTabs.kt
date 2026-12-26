@@ -37,11 +37,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
@@ -399,6 +402,8 @@ fun SystemTab(
     ui: AdminDashboardUiState,
     isFounder: Boolean,
     onSaveMaintenance: (Boolean, String) -> Unit,
+    onSaveFounderMessage: (Boolean, String) -> Unit,
+    onClearFounderMessage: () -> Unit,
     onSaveUpdate: (UpdateConfig) -> Unit,
     onUpdateAll: () -> Unit,
     onSetJumpscare: (Boolean) -> Unit
@@ -406,11 +411,13 @@ fun SystemTab(
     if (!isFounder) {
         Column(modifier = Modifier.fillMaxSize().background(PureCanvas).padding(16.dp)) {
             SectionCard(title = "Khusus Founder") {
-                Text("Kontrol pemeliharaan global, Update APK, dan Jumpscare hanya dapat diubah oleh akun Founder.")
+                Text("Kontrol kata-kata Founder, pemeliharaan global, Update APK, dan Jumpscare hanya dapat diubah oleh akun Founder.")
             }
         }
         return
     }
+    var founderMsgOn by remember { mutableStateOf(ui.founderMessage.active) }
+    var founderMsgText by remember { mutableStateOf(ui.founderMessage.message) }
     var maintOn by remember { mutableStateOf(ui.maintenance.isMaintenance) }
     var maintMsg by remember { mutableStateOf(ui.maintenance.maintenanceMessage) }
     var verCode by remember { mutableStateOf(ui.updateConfig.latestVersionCode.toString()) }
@@ -418,6 +425,10 @@ fun SystemTab(
     var apkUrl by remember { mutableStateOf(ui.updateConfig.apkUrl) }
     var notes by remember { mutableStateOf(ui.updateConfig.releaseNotes) }
 
+    LaunchedEffect(ui.founderMessage.active, ui.founderMessage.message) {
+        founderMsgOn = ui.founderMessage.active
+        founderMsgText = ui.founderMessage.message
+    }
     LaunchedEffect(ui.maintenance.isMaintenance, ui.maintenance.maintenanceMessage) {
         maintOn = ui.maintenance.isMaintenance
         maintMsg = ui.maintenance.maintenanceMessage
@@ -436,6 +447,96 @@ fun SystemTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            SectionCard(title = "Kata-kata Founder (Live)") {
+                Text(
+                    text = "Tampil kecil & rapi di beranda semua pengguna aplikasi utama secara langsung tanpa perlu update APK.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InkSecondary
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (founderMsgOn) "Tampilkan di Aplikasi Utama" else "Disembunyikan",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Switch(
+                        checked = founderMsgOn,
+                        onCheckedChange = { founderMsgOn = it },
+                        modifier = Modifier.testTag("founder_message_active_switch")
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = founderMsgText,
+                    onValueChange = { if (it.length <= 240) founderMsgText = it },
+                    label = { Text("Tulis pesan singkat (${founderMsgText.length}/240)") },
+                    placeholder = { Text("Contoh: Semangat menulis hari ini, jangan tunda revisi ya.") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("founder_message_input")
+                )
+                if (founderMsgText.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Pratinjau di aplikasi utama:", style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        color = PureCanvas,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, RoyalNavy.copy(alpha = 0.14f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text(
+                                text = founderMsgText.trim(),
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp,
+                                color = RoyalNavy,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "— Pesan Founder",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InkSecondary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = { onSaveFounderMessage(founderMsgOn, founderMsgText) },
+                        enabled = !ui.isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("save_founder_message_button")
+                    ) {
+                        Text(if (ui.isBusy) "Menyimpan..." else "Simpan & Tayangkan", maxLines = 1)
+                    }
+                    if (ui.founderMessage.exists) {
+                        OutlinedButton(
+                            onClick = onClearFounderMessage,
+                            enabled = !ui.isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, DangerCoral.copy(alpha = 0.5f)),
+                            modifier = Modifier.height(48.dp).testTag("clear_founder_message_button")
+                        ) {
+                            Text("Hapus", color = DangerCoral)
+                        }
+                    }
+                }
+            }
+        }
         item {
             SectionCard(title = "Pemeliharaan Global") {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

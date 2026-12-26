@@ -739,6 +739,62 @@ test("app_config/dev_staging: strictly Founder-only read and write (regular admi
   await assertFails(studentDb.collection("app_config").doc("dev_staging").get());
 });
 
+test("app_config/founder_message: Founder-only write/delete; signed-in users can read live message", async () => {
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const secondAdminDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, { email: SECOND_ADMIN_EMAIL, email_verified: true }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, { email: USER_EMAIL, email_verified: true }).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).set({
+      email: SECOND_ADMIN_EMAIL,
+      addedByUid: OWNER_UID,
+      addedByEmail: OWNER_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  const msgDoc = {
+    active: true,
+    message: "Semangat menulis hari ini, jangan tunda revisi!",
+    updatedByUid: OWNER_UID,
+    updatedByEmail: OWNER_EMAIL,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  // Non-founder and unauth cannot write
+  await assertFails(unauthDb.collection("app_config").doc("founder_message").set(msgDoc));
+  await assertFails(studentDb.collection("app_config").doc("founder_message").set({ ...msgDoc, updatedByUid: USER_UID, updatedByEmail: USER_EMAIL }));
+  await assertFails(secondAdminDb.collection("app_config").doc("founder_message").set({ ...msgDoc, updatedByUid: SECOND_ADMIN_UID, updatedByEmail: SECOND_ADMIN_EMAIL }));
+  await assertFails(unauthDb.collection("app_config").doc("founder_message").get());
+
+  // Founder creates and rejects overly long message (>240 chars)
+  await assertFails(ownerDb.collection("app_config").doc("founder_message").set({ ...msgDoc, message: "x".repeat(241) }));
+  await assertSucceeds(ownerDb.collection("app_config").doc("founder_message").set(msgDoc));
+
+  // Signed-in users can read founder_message, cannot list app_config
+  await assertSucceeds(studentDb.collection("app_config").doc("founder_message").get());
+  await assertSucceeds(secondAdminDb.collection("app_config").doc("founder_message").get());
+  await assertFails(studentDb.collection("app_config").get());
+
+  // Non-founder cannot update or delete
+  await assertFails(secondAdminDb.collection("app_config").doc("founder_message").update({ message: "Palsu", updatedByUid: SECOND_ADMIN_UID, updatedByEmail: SECOND_ADMIN_EMAIL, updatedAt: new Date(Date.now() - 1000) }));
+  await assertFails(studentDb.collection("app_config").doc("founder_message").delete());
+
+  // Founder can update and delete
+  await assertSucceeds(
+    ownerDb.collection("app_config").doc("founder_message").update({
+      active: false,
+      message: "Tetap semangat ya!",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(ownerDb.collection("app_config").doc("founder_message").delete());
+});
+
 test("lecturer_roles, teaching_decks, student_slides & role_audit_logs: strict RBAC & isolation", async () => {
   const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
   const dosenUid = "dosen_uid_1";

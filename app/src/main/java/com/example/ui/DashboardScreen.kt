@@ -142,6 +142,7 @@ fun DashboardScreen(
     isAdmin: Boolean = false,
     isFounder: Boolean = false,
     userRole: UserRole = UserRole.MAHASISWA,
+    founderMessage: String = "",
     hasAppUpdate: Boolean = false,
     latestVersionName: String? = null,
     onOpenAppUpdate: () -> Unit = {},
@@ -430,6 +431,52 @@ fun DashboardScreen(
                                 onSignOut()
                             },
                             modifier = Modifier.testTag("sign_out_button")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Conditional subtle live message from Founder (small, non-intrusive, expandable on tap)
+        if (founderMessage.isNotBlank()) {
+            item {
+                var expanded by remember(founderMessage) { mutableStateOf(false) }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFFAF6F0),
+                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { expanded = !expanded }
+                        .testTag("dashboard_founder_message_strip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_founder_crown),
+                            contentDescription = "Pesan Founder",
+                            modifier = Modifier
+                                .padding(top = if (expanded) 2.dp else 0.dp)
+                                .size(15.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = founderMessage.trim(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InkPrimary,
+                                maxLines = if (expanded) 10 else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "Founder",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AmberGold
                         )
                     }
                 }

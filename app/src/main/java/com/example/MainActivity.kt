@@ -511,6 +511,9 @@ private fun AuthenticatedSkripsiApp(
     val cloudMaintenanceConfig by remember(adminCloudRepo) {
         adminCloudRepo.observeCloudMaintenanceConfig()
     }.collectAsStateWithLifecycle(initialValue = null)
+    val cloudFounderMessage by remember(adminCloudRepo) {
+        adminCloudRepo.observeCloudFounderMessage()
+    }.collectAsStateWithLifecycle(initialValue = null)
 
     val effectiveUpdateUrl = remember(cloudUpdateConfig?.updateUrl, adminSettings.updateUrl) {
         val cloudUrl = cloudUpdateConfig?.updateUrl?.trim().orEmpty()
@@ -2238,6 +2241,7 @@ private fun AuthenticatedSkripsiApp(
                                     isAdmin = isAdmin,
                                     isFounder = isPrimaryOwnerAdmin,
                                     userRole = userRole,
+                                    founderMessage = cloudFounderMessage?.takeIf { it.active }?.message.orEmpty(),
                                     hasAppUpdate = hasAppUpdate,
                                     latestVersionName = latestVersion?.versionName,
                                     onOpenAppUpdate = { showUpdatePromptDialog = true },

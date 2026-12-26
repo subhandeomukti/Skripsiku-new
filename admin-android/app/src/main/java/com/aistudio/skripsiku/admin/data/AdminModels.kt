@@ -121,6 +121,13 @@ data class MaintenanceConfig(
     val exists: Boolean = false
 )
 
+data class FounderMessageConfig(
+    val active: Boolean = false,
+    val message: String = "",
+    val updatedByEmail: String = "",
+    val exists: Boolean = false
+)
+
 data class UpdateConfig(
     val updateUrl: String = AdminConfig.DEFAULT_VERSION_URL,
     val latestVersionCode: Long = 0L,

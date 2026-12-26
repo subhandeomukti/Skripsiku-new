@@ -420,6 +420,66 @@ class AdminRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun observeFounderMessage(): Flow<FounderMessageConfig> = callbackFlow {
+        val reg = db.collection("app_config").document("founder_message").addSnapshotListener { snap, err ->
+            if (err != null) {
+                trySend(FounderMessageConfig())
+                return@addSnapshotListener
+            }
+            if (snap != null && snap.exists()) {
+                trySend(
+                    FounderMessageConfig(
+                        active = snap.getBoolean("active") ?: false,
+                        message = snap.getString("message").orEmpty(),
+                        updatedByEmail = snap.getString("updatedByEmail").orEmpty(),
+                        exists = true
+                    )
+                )
+            } else {
+                trySend(FounderMessageConfig(exists = false))
+            }
+        }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun saveFounderMessage(
+        active: Boolean,
+        message: String,
+        actorUid: String,
+        actorEmail: String
+    ): Result<Unit> = runCatching {
+        val cleanMsg = message.trim().take(240)
+        val effectiveActive = active && cleanMsg.isNotBlank()
+        val ref = db.collection("app_config").document("founder_message")
+        val snap = ref.get().await()
+        if (snap.exists()) {
+            ref.update(
+                mapOf(
+                    "active" to effectiveActive,
+                    "message" to cleanMsg,
+                    "updatedByUid" to actorUid,
+                    "updatedByEmail" to actorEmail.lowercase(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            ref.set(
+                mapOf(
+                    "active" to effectiveActive,
+                    "message" to cleanMsg,
+                    "updatedByUid" to actorUid,
+                    "updatedByEmail" to actorEmail.lowercase(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
+    suspend fun clearFounderMessage(): Result<Unit> = runCatching {
+        db.collection("app_config").document("founder_message").delete().await()
+    }
+
     fun observeUpdateConfig(): Flow<UpdateConfig> = callbackFlow {
         val reg = db.collection("app_config").document("update").addSnapshotListener { snap, err ->
             if (err != null) {

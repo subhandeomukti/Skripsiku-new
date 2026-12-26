@@ -9,6 +9,7 @@ import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.AdminRecord
 import com.aistudio.skripsiku.admin.data.AdminRepository
 import com.aistudio.skripsiku.admin.data.DevStagingConfig
+import com.aistudio.skripsiku.admin.data.FounderMessageConfig
 import com.aistudio.skripsiku.admin.data.JumpscareConfig
 import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.LibraryTemplateRecord
@@ -38,6 +39,7 @@ data class AdminDashboardUiState(
     val reports: List<TemplateReportRecord> = emptyList(),
     val templates: List<LibraryTemplateRecord> = emptyList(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),
+    val founderMessage: FounderMessageConfig = FounderMessageConfig(),
     val updateConfig: UpdateConfig = UpdateConfig(),
     val devStaging: DevStagingConfig = DevStagingConfig(),
     val jumpscare: JumpscareConfig = JumpscareConfig(),
@@ -142,6 +144,9 @@ class AdminViewModel : ViewModel() {
             }
             streamJobs += viewModelScope.launch {
                 repo.observeDevStagingConfig().collect { cfg -> _uiState.update { it.copy(devStaging = cfg) } }
+            }
+            streamJobs += viewModelScope.launch {
+                repo.observeFounderMessage().collect { cfg -> _uiState.update { it.copy(founderMessage = cfg) } }
             }
             refreshDevStagingSilently()
         }
@@ -273,6 +278,24 @@ class AdminViewModel : ViewModel() {
         performAction(if (enabled) "Mode pemeliharaan diaktifkan." else "Mode pemeliharaan dimatikan.") { actor ->
             require(actor.isFounder) { "Hanya Founder yang dapat mengubah pemeliharaan." }
             repo.saveMaintenance(enabled, message, actor.uid, actor.email)
+        }
+
+    fun saveFounderMessage(active: Boolean, message: String) =
+        performAction(
+            if (active && message.trim().isNotBlank()) {
+                "Kata-kata Founder tayang di aplikasi utama."
+            } else {
+                "Kata-kata Founder disembunyikan."
+            }
+        ) { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat mengubah kata-kata Founder." }
+            repo.saveFounderMessage(active, message, actor.uid, actor.email)
+        }
+
+    fun clearFounderMessage() =
+        performAction("Kata-kata Founder dihapus dari aplikasi utama.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat menghapus kata-kata Founder." }
+            repo.clearFounderMessage()
         }
 
     fun saveUpdateConfig(cfg: UpdateConfig) =
