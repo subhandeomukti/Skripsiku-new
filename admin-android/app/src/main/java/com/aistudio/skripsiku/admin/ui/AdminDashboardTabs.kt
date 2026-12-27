@@ -2,6 +2,7 @@ package com.aistudio.skripsiku.admin.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
@@ -34,12 +37,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,13 +54,20 @@ import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
+import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
+import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
+import com.aistudio.skripsiku.admin.ui.theme.SandSurface
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
+import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenBorder
+import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenDot
+import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenSoft
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private fun formatTs(ts: com.google.firebase.Timestamp?): String {
     val date = ts?.toDate() ?: return "-"
@@ -279,6 +291,14 @@ fun UsersTab(
         it.email.contains(searchQuery, ignoreCase = true) ||
             it.displayName.contains(searchQuery, ignoreCase = true)
     }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    val onlineCount = filtered.count { it.isRecentlyActive(nowMillis) }
 
     LazyColumn(
         modifier = Modifier
@@ -287,11 +307,125 @@ fun UsersTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (onlineCount > 0) SuccessGreenSoft else SandSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (onlineCount > 0) SuccessGreenBorder else HairlineOutline
+                    ),
+                    modifier = Modifier.testTag("users_online_summary_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (onlineCount > 0) SuccessGreenDot else InkMuted.copy(alpha = 0.45f))
+                        )
+                        Text(
+                            text = "$onlineCount online",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (onlineCount > 0) SuccessGreen else InkSecondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = SandSurface,
+                    border = BorderStroke(1.dp, HairlineOutline)
+                ) {
+                    Text(
+                        text = "${filtered.size} pengguna",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = InkSecondary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
         items(filtered, key = { it.userId }) { u ->
             val usageHours = u.totalUsageSeconds / 3600.0
-            FrostCard(containerColor = PureCanvas) {
+            val isOnline = u.isRecentlyActive(nowMillis)
+            val statusLabel = u.formatRelativeStatus(nowMillis)
+            FrostCard(
+                containerColor = if (isOnline) SuccessGreenSoft.copy(alpha = 0.45f) else PureCanvas,
+                border = BorderStroke(
+                    width = if (isOnline) 1.25.dp else 1.dp,
+                    color = if (isOnline) SuccessGreenBorder else HairlineOutline
+                ),
+                modifier = Modifier.testTag("user_log_card_${u.userId}")
+            ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(u.displayName.ifBlank { u.email }, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isOnline) SuccessGreenDot else InkMuted.copy(alpha = 0.35f))
+                                    .testTag("user_log_dot_${u.userId}")
+                            )
+                            Text(
+                                text = u.displayName.ifBlank { u.email },
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isOnline) SuccessGreenSoft else SandSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isOnline) SuccessGreenBorder else HairlineOutline
+                            ),
+                            modifier = Modifier.testTag("user_log_online_badge_${u.userId}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (isOnline) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(SuccessGreenDot)
+                                    )
+                                }
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isOnline) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isOnline) SuccessGreen else InkSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                     Text(u.email, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     Text(
                         "${u.deviceModel} • ${u.appVersion} • Login: ${u.loginCount}x • Pakai: ${String.format(Locale.US, "%.1f", usageHours)} jam",

@@ -73,6 +73,9 @@ val InkSecondary = Color(0xFF6B5F55)
 val InkMuted = Color(0xFF918479)
 
 val SuccessGreen = Color(0xFF1F7A4D)
+val SuccessGreenDot = Color(0xFF22C55E)
+val SuccessGreenSoft = Color(0xFFE7F6EE)
+val SuccessGreenBorder = Color(0xFF8CD4AE)
 val WarningAmber = Color(0xFFB4690E)
 val DangerCoral = Color(0xFFB9382C)
 

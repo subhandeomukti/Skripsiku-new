@@ -81,7 +81,28 @@ data class UserActivityRecord(
     val aiQuotaResetCount: Long = 0L,
     val aiQuotaResetByEmail: String = "",
     val lastActiveAt: Timestamp? = null
-)
+) {
+    fun isRecentlyActive(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val ms = lastActiveAt?.toDate()?.time ?: return false
+        val diffSec = ((nowMillis - ms) / 1000L).coerceAtLeast(0L)
+        return diffSec < ONLINE_WINDOW_SECONDS
+    }
+
+    fun formatRelativeStatus(nowMillis: Long = System.currentTimeMillis()): String {
+        val ms = lastActiveAt?.toDate()?.time ?: return "Belum tercatat"
+        val diffSec = ((nowMillis - ms) / 1000L).coerceAtLeast(0L)
+        return when {
+            diffSec < ONLINE_WINDOW_SECONDS -> "Online"
+            diffSec < 3600L -> "${diffSec / 60L} mnt lalu"
+            diffSec < 86400L -> "${diffSec / 3600L} jam lalu"
+            else -> "${diffSec / 86400L} hr lalu"
+        }
+    }
+
+    companion object {
+        const val ONLINE_WINDOW_SECONDS = 90L
+    }
+}
 
 data class UserDocSummary(
     val id: String = "",

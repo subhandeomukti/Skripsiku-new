@@ -44,6 +44,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -77,6 +82,7 @@ import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.SandDeep
 import com.aistudio.skripsiku.admin.ui.theme.SandSurface
+import kotlinx.coroutines.delay
 
 @Composable
 fun FrostCard(
@@ -111,6 +117,14 @@ fun DashboardOverviewTab(
 ) {
     val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
     val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    val onlineUsers = ui.userLogs.count { it.isRecentlyActive(nowMillis) }
     val initials = rememberInitials(auth.displayName)
     val roleLine = if (auth.isFounder) {
         "FOUNDER  •  KALAM ADMIN  •  v${BuildConfig.VERSION_NAME}"
@@ -391,7 +405,7 @@ fun DashboardOverviewTab(
                     )
                     EditorialShortcutCard(
                         title = "Pengguna & Log",
-                        subtitle = "${ui.userLogs.size} tercatat",
+                        subtitle = if (onlineUsers > 0) "$onlineUsers online • ${ui.userLogs.size} total" else "${ui.userLogs.size} tercatat",
                         icon = Icons.Rounded.Group,
                         tintBg = Color(0xFFE9E6E1),
                         onClick = onOpenUsers,
