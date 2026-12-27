@@ -289,7 +289,7 @@ function renderDocumentsGrid() {
     const isAct = d.id === studio.activeDocId;
     const pct = d.sectionCount ? Math.round(((d.completedSections || 0) / d.sectionCount) * 100) : 0;
     return `
-      <article class="item-card" style="${isAct ? "border:2px solid #1B8A6B;" : ""}">
+      <article class="item-card" style="${isAct ? "border:1.5px solid rgba(255,255,255,0.45);" : ""}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <span class="badge-pill">${escapeHtml(d.docType)} • ${escapeHtml(d.citationStyle || "APA7")}</span>
           <span class="item-meta">${isAct ? "AKTIF • " : ""}${pct}% selesai</span>
@@ -370,7 +370,7 @@ function renderReferences() {
           </div>
           <h4>${escapeHtml(r.title)}</h4>
           <div class="item-meta">${escapeHtml(r.authors)} • ${escapeHtml(r.journalName || "-")}</div>
-          <div style="font-size:0.8rem;background:rgba(14,45,41,0.06);padding:8px 10px;border-radius:10px">${escapeHtml(formatBibliographyEntry(r, style, i + 1))}</div>
+          <div style="font-size:0.8rem;background:rgba(255,255,255,0.06);color:#E4E4E7;padding:8px 10px;border-radius:10px">${escapeHtml(formatBibliographyEntry(r, style, i + 1))}</div>
           <div class="cta-row">
             <button type="button" class="btn-secondary btn-sm" data-sk-copy-cite="${escapeHtml(r.id)}">Salin Sitasi</button>
             <button type="button" class="btn-secondary btn-sm" data-sk-insert-cite="${escapeHtml(r.id)}">Sisip ke Editor</button>

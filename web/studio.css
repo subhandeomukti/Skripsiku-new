@@ -1,4 +1,4 @@
-/* ---- Full SkripsiKu Cross-Platform App Shell (Laptop + iPhone/iPad + Android Web) ---- */
+/* ---- Full KALAM Cross-Platform App Shell (Minimalist Monochrome Dark) ---- */
 .sk-app-layout {
   display: flex;
   flex-direction: column;
@@ -32,17 +32,18 @@
   align-items: center;
   gap: 10px;
   text-align: left;
-  transition: background 0.16s ease, color 0.16s ease;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 .sk-nav-btn:hover {
-  background: rgba(232, 240, 237, 0.12);
+  background: rgba(255, 255, 255, 0.08);
   color: #FFFFFF;
 }
 .sk-nav-btn.active {
-  background: var(--frosted-light);
-  color: var(--ink-dark);
+  background: linear-gradient(135deg, #4B4B50 0%, #8E8E95 100%);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.28);
   font-weight: 700;
-  box-shadow: 0 6px 18px rgba(6, 20, 17, 0.22);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34);
 }
 .sk-nav-icon {
   width: 22px;
@@ -60,11 +61,11 @@
   width: min(calc(100% - 16px), 520px);
   padding: 5px;
   border-radius: 26px;
-  background: rgba(248, 251, 250, 0.96);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 14px 36px rgba(6, 20, 17, 0.38);
-  border: 1px solid rgba(14, 45, 41, 0.1);
+  background: rgba(26, 26, 29, 0.94);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
@@ -87,8 +88,8 @@
   white-space: nowrap;
 }
 .sk-dock-btn.active {
-  background: var(--dock-active);
-  color: #FFFFFF;
+  background: #F5F5F7;
+  color: #141416;
 }
 .sk-dock-btn .ico {
   font-size: 1rem;
@@ -103,22 +104,23 @@
 .sk-tile {
   padding: 14px 16px;
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(14, 45, 41, 0.1);
-  color: var(--ink-dark);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #F5F5F7;
   text-align: left;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-height: 82px;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
 }
 .sk-tile:hover {
   transform: translateY(-1px);
-  box-shadow: 0 10px 24px rgba(8, 22, 19, 0.12);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.22);
 }
-.sk-tile-title { font-size: 0.92rem; font-weight: 800; color: var(--ink-dark); }
+.sk-tile-title { font-size: 0.92rem; font-weight: 800; color: #FFFFFF; }
 .sk-tile-sub { font-size: 0.76rem; color: var(--ink-muted); line-height: 1.35; }
 
 .sk-stats-grid {
@@ -130,12 +132,12 @@
 .sk-stat-card {
   padding: 14px 16px;
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(14, 45, 41, 0.1);
-  color: var(--ink-dark);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #F5F5F7;
 }
-.sk-stat-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
-.sk-stat-value { font-size: 1.35rem; font-weight: 800; color: var(--ink-dark); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.sk-stat-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #8E8E93; }
+.sk-stat-value { font-size: 1.35rem; font-weight: 800; color: #FFFFFF; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
 /* ---- Editor Split Layout ---- */
 .sk-editor-grid {
@@ -156,9 +158,9 @@
   min-height: 44px;
   padding: 9px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(14, 45, 41, 0.12);
-  background: rgba(255, 255, 255, 0.78);
-  color: var(--ink-dark);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #F5F5F7;
   text-align: left;
   cursor: pointer;
   display: flex;
@@ -169,18 +171,18 @@
   font-weight: 600;
 }
 .sk-section-item.active {
-  background: #0E2D29;
+  background: linear-gradient(135deg, #4B4B50 0%, #8E8E95 100%);
   color: #FFFFFF;
-  border-color: #0E2D29;
+  border-color: rgba(255, 255, 255, 0.32);
 }
 .sk-editor-textarea {
   width: 100%;
   min-height: 320px;
   padding: 16px;
   border-radius: 16px;
-  border: 1.5px solid rgba(14, 45, 41, 0.2);
-  background: #FFFFFF;
-  color: #0E2D29;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #141416;
+  color: #F5F5F7;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.7;
@@ -200,7 +202,8 @@
   -webkit-overflow-scrolling: touch;
   padding: 12px;
   border-radius: 16px;
-  background: rgba(14, 45, 41, 0.06);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -216,21 +219,22 @@
 }
 .sk-ai-bubble.user {
   align-self: flex-end;
-  background: #0E2D29;
+  background: linear-gradient(135deg, #4B4B50 0%, #7C7C84 100%);
   color: #FFFFFF;
   border-bottom-right-radius: 4px;
 }
 .sk-ai-bubble.model {
   align-self: flex-start;
-  background: #FFFFFF;
-  color: #0E2D29;
-  border: 1px solid rgba(14, 45, 41, 0.1);
+  background: #242428;
+  color: #F5F5F7;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-bottom-left-radius: 4px;
 }
 
 /* ---- Diagram Canvas ---- */
 .sk-diagram-preview {
-  background: #18312D;
+  background: #141416;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 18px;
   padding: 14px;
   overflow-x: auto;
@@ -254,15 +258,15 @@
 .sk-prayer-card {
   padding: 16px;
   border-radius: var(--radius-lg);
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(14, 45, 41, 0.1);
-  color: var(--ink-dark);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #F5F5F7;
   text-align: center;
 }
 .sk-prayer-card.next {
-  background: linear-gradient(135deg, #0E2D29 0%, #1B8A6B 100%);
+  background: linear-gradient(135deg, #4B4B50 0%, #9A9AA1 100%);
   color: #FFFFFF;
-  border-color: transparent;
+  border-color: rgba(255, 255, 255, 0.34);
 }
 .sk-prayer-time {
   font-family: "JetBrains Mono", monospace;
@@ -291,10 +295,10 @@
     width: 248px;
     flex-shrink: 0;
     padding: 18px 14px;
-    background: rgba(24, 49, 45, 0.78);
+    background: rgba(22, 22, 25, 0.88);
     border-right: 1px solid var(--glass-border);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
     position: sticky;
     top: 0;
     height: 100vh;

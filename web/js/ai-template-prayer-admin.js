@@ -399,17 +399,17 @@ function renderTemplates() {
       "BAITUL_HIKMAH_IAZ"
     ]);
     const wajibBadge = mandatoryIazIds.has(String(t.campusTemplate || "").toUpperCase())
-      ? `<span class="badge-pill" style="background:rgba(22,101,52,0.14);color:#166534">Wajib IAZ</span>`
+      ? `<span class="badge-pill" style="background:rgba(255,255,255,0.12);color:#E4E4E7">Wajib IAZ</span>`
       : "";
     const dosenBadge = isDosenOnlyTemplate(t)
-      ? `<span class="badge-pill" style="background:rgba(37,99,235,0.14);color:#1D4ED8">Khusus Dosen</span>`
+      ? `<span class="badge-pill" style="background:rgba(255,255,255,0.16);color:#FFFFFF">Khusus Dosen</span>`
       : "";
     const previewBlock = (t.rulesSummary || t.previewLines || t.sectionsSummary)
       ? `<details style="margin-top:4px;font-size:0.8rem;color:var(--ink-muted)">
-          <summary style="cursor:pointer;font-weight:700;color:#1B8A6B;min-height:36px;display:flex;align-items:center">Lihat Struktur &amp; Aturan</summary>
+          <summary style="cursor:pointer;font-weight:700;color:#E4E4E7;min-height:36px;display:flex;align-items:center">Lihat Struktur &amp; Aturan</summary>
           ${t.sectionsSummary ? `<div style="margin:6px 0"><strong>Struktur:</strong> ${escapeHtml(t.sectionsSummary)}</div>` : ""}
           ${t.rulesSummary ? `<div style="margin:6px 0"><strong>Aturan:</strong> ${escapeHtml(t.rulesSummary)}</div>` : ""}
-          ${t.previewLines ? `<pre style="margin:6px 0 0;padding:8px 10px;border-radius:10px;background:rgba(14,45,41,0.06);white-space:pre-wrap;font-family:'JetBrains Mono',monospace;font-size:0.74rem;line-height:1.45">${escapeHtml(t.previewLines)}</pre>` : ""}
+          ${t.previewLines ? `<pre style="margin:6px 0 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.06);color:#E4E4E7;white-space:pre-wrap;font-family:'JetBrains Mono',monospace;font-size:0.74rem;line-height:1.45">${escapeHtml(t.previewLines)}</pre>` : ""}
         </details>`
       : "";
     return `
