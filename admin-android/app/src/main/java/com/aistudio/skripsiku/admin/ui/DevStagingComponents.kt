@@ -40,6 +40,7 @@ import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
@@ -143,7 +144,7 @@ internal fun StagingDownloadCard(
             ) {
                 Button(
                     onClick = onInstallAndroid,
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -216,7 +217,7 @@ internal fun LaptopDevCard(
             ) {
                 Button(
                     onClick = onOpenBrowser,
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -280,7 +281,7 @@ internal fun DevStagingDialogs(
     if (showUpdatePreview) {
         AlertDialog(
             onDismissRequest = onDismissUpdatePreview,
-            containerColor = PureCanvas,
+            containerColor = IceCard,
             title = {
                 Text(
                     "Pratinjau: Update Tersedia v${draft.latestVersionName.ifBlank { "1.0-dev" }}",
@@ -294,7 +295,7 @@ internal fun DevStagingDialogs(
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )
-                    Surface(shape = RoundedCornerShape(12.dp), color = IceCard, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(12.dp), color = PureCanvas, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = draft.releaseNotes.ifBlank { "Pembaruan performa, fitur terbaru, dan perbaikan bug." },
                             style = MaterialTheme.typography.bodySmall,
@@ -310,7 +311,7 @@ internal fun DevStagingDialogs(
                         onDismissUpdatePreview()
                         onDownloadPreviewApk(draft.mainApkUrl)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy)
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark)
                 ) {
                     Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -326,7 +327,7 @@ internal fun DevStagingDialogs(
     if (showMaintPreview) {
         AlertDialog(
             onDismissRequest = onDismissMaintPreview,
-            containerColor = PureCanvas,
+            containerColor = IceCard,
             title = { Text("Pratinjau: Mode Pemeliharaan", fontWeight = FontWeight.Bold) },
             text = {
                 Surface(
@@ -351,7 +352,7 @@ internal fun DevStagingDialogs(
                 }
             },
             confirmButton = {
-                Button(onClick = onDismissMaintPreview, colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy)) {
+                Button(onClick = onDismissMaintPreview, colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark)) {
                     Text("Selesai")
                 }
             }
@@ -361,7 +362,7 @@ internal fun DevStagingDialogs(
     if (showPromoteConfirm) {
         AlertDialog(
             onDismissRequest = onDismissPromoteConfirm,
-            containerColor = PureCanvas,
+            containerColor = IceCard,
             title = { Text("Promosikan ke Update All?", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -373,7 +374,7 @@ internal fun DevStagingDialogs(
             confirmButton = {
                 Button(
                     onClick = onConfirmPromote,
-                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = OnCopperDark)
                 ) { Text("Ya, Promosikan") }
             },
             dismissButton = {

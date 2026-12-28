@@ -61,11 +61,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.DevStagingConfig
+import com.aistudio.skripsiku.admin.ui.theme.CharcoalCard
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
+import com.aistudio.skripsiku.admin.ui.theme.GoldBorderStrong
 import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
@@ -208,7 +211,8 @@ fun DevStagingTab(
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = RoyalNavy,
+                color = CharcoalCard,
+                border = BorderStroke(1.dp, GoldBorderStrong),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -217,15 +221,16 @@ fun DevStagingTab(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.16f)
+                        color = RoyalNavy.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, GoldBorderStrong)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Rounded.Science, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Text("KHUSUS FOUNDER • LINK PERMANEN", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Rounded.Science, contentDescription = null, tint = RoyalNavy, modifier = Modifier.size(14.dp))
+                            Text("KHUSUS FOUNDER • LINK PERMANEN", color = RoyalNavy, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -266,7 +271,7 @@ fun DevStagingTab(
                         Button(
                             onClick = onFetchDevBuild,
                             enabled = !ui.isBusy,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = RoyalNavy),
+                            colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1.3f)
@@ -274,7 +279,7 @@ fun DevStagingTab(
                                 .testTag("fetch_dev_staging_button")
                         ) {
                             if (ui.isBusy) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = RoyalNavy)
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = OnCopperDark)
                                 Spacer(Modifier.width(6.dp))
                             } else {
                                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -284,16 +289,16 @@ fun DevStagingTab(
                         }
                         OutlinedButton(
                             onClick = { openUrl(AdminConfig.DEFAULT_DEV_WORKFLOW_URL, "GitHub Actions Build Tes") },
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.dp, GoldBorderStrong),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("open_dev_workflow_button")
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Build Baru", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                            Text("Build Baru", color = InkPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
@@ -555,7 +560,7 @@ fun DevStagingTab(
                                 Button(
                                     onClick = { onSaveDevConfig(buildDraftConfig()) },
                                     enabled = !ui.isBusy,
-                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -573,7 +578,7 @@ fun DevStagingTab(
 
         item {
             FrostCard(
-                containerColor = PureCanvas,
+                containerColor = IceCard,
                 border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.55f))
             ) {
                 Column(
@@ -589,7 +594,7 @@ fun DevStagingTab(
                     Button(
                         onClick = { showPromoteConfirm = true },
                         enabled = !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen),
+                        colors = ButtonDefaults.buttonColors(containerColor = SuccessGreen, contentColor = OnCopperDark),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()

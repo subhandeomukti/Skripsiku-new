@@ -3,27 +3,30 @@ package com.aistudio.skripsiku.admin.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import com.aistudio.skripsiku.admin.BuildConfig
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,10 +36,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
@@ -80,27 +85,33 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthHelper
 import com.aistudio.skripsiku.admin.data.AdminAuthState
-import com.aistudio.skripsiku.admin.ui.theme.CopperLight
-import com.aistudio.skripsiku.admin.ui.theme.CopperMid
-import com.aistudio.skripsiku.admin.ui.theme.CreamBadge
+import com.aistudio.skripsiku.admin.ui.theme.CharcoalBase
+import com.aistudio.skripsiku.admin.ui.theme.CharcoalElevated
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
 import com.aistudio.skripsiku.admin.ui.theme.EspressoBgBottom
 import com.aistudio.skripsiku.admin.ui.theme.EspressoBgMid
 import com.aistudio.skripsiku.admin.ui.theme.EspressoBgTop
+import com.aistudio.skripsiku.admin.ui.theme.GoldBright
+import com.aistudio.skripsiku.admin.ui.theme.GoldLine
+import com.aistudio.skripsiku.admin.ui.theme.GoldMain
+import com.aistudio.skripsiku.admin.ui.theme.GoldSubtle
 import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
-import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
+import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 
 private enum class AdminNavTab(val title: String, val icon: ImageVector) {
     HOME("KALAM Admin", Icons.Rounded.Home),
+    KELOLA("Kelola Sistem", Icons.Rounded.Layers),
     ADMIN("Peran Admin", Icons.Rounded.AssignmentTurnedIn),
     PROFIL("Profil & Tim", Icons.Rounded.Person),
     DOSEN("Hak Dosen", Icons.Rounded.School),
@@ -133,6 +144,11 @@ fun AdminApp(viewModel: AdminViewModel) {
         selectedTabIndex = AdminNavTab.HOME.ordinal
     }
 
+    val showFloatingNav = currentTab == AdminNavTab.HOME ||
+        currentTab == AdminNavTab.KELOLA ||
+        currentTab == AdminNavTab.TEMPLATE ||
+        currentTab == AdminNavTab.SISTEM
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -146,7 +162,7 @@ fun AdminApp(viewModel: AdminViewModel) {
         when (val state = authState) {
             AdminAuthState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = InkPrimary)
+                    CircularProgressIndicator(color = GoldMain)
                 }
             }
 
@@ -171,7 +187,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                             Text("${state.email}\n${stringResource(R.string.access_denied_desc)}", textAlign = TextAlign.Center, color = InkSecondary)
                             Button(
                                 onClick = { viewModel.signOut(context) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CopperMid, contentColor = OnCopperDark),
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldMain, contentColor = OnCopperDark),
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
                                 Text(stringResource(R.string.sign_out), fontWeight = FontWeight.Bold)
@@ -182,97 +198,304 @@ fun AdminApp(viewModel: AdminViewModel) {
             }
 
             is AdminAuthState.Authorized -> {
-                Scaffold(
-                    containerColor = Color.Transparent,
-                    contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        if (currentTab != AdminNavTab.HOME) {
-                            AdminSubScreenTopBar(
-                                title = currentTab.title,
-                                pendingReports = uiState.reports.count { it.status == "MENUNGGU" },
-                                onBack = { selectedTabIndex = AdminNavTab.HOME.ordinal },
-                                onNotifications = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Scaffold(
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+                        snackbarHost = {
+                            Box(modifier = Modifier.padding(bottom = if (showFloatingNav) 76.dp else 0.dp)) {
+                                SnackbarHost(snackbarHostState)
+                            }
+                        },
+                        topBar = {
+                            if (currentTab != AdminNavTab.HOME) {
+                                AdminSubScreenTopBar(
+                                    title = currentTab.title,
+                                    pendingReports = uiState.reports.count { it.status == "MENUNGGU" },
+                                    onBack = { selectedTabIndex = AdminNavTab.HOME.ordinal },
+                                    onNotifications = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal }
+                                )
+                            }
+                        }
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            when (currentTab) {
+                                AdminNavTab.HOME -> DashboardOverviewTab(
+                                    ui = uiState,
+                                    auth = state,
+                                    onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
+                                    onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
+                                    onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
+                                    onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
+                                    onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
+                                    onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal },
+                                    onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
+                                    onOpenManageAll = { selectedTabIndex = AdminNavTab.KELOLA.ordinal },
+                                    onSignOut = { viewModel.signOut(context) }
+                                )
+                                AdminNavTab.KELOLA -> ManageHubTab(
+                                    ui = uiState,
+                                    isFounder = state.isFounder,
+                                    onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
+                                    onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
+                                    onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
+                                    onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
+                                    onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
+                                    onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal },
+                                    onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal }
+                                )
+                                AdminNavTab.ADMIN -> AdminAccountsTab(
+                                    ui = uiState,
+                                    isFounder = state.isFounder,
+                                    searchQuery = searchQuery,
+                                    onSaveAdminRole = viewModel::saveAdminRole,
+                                    onRemoveAdmin = viewModel::removeAdmin
+                                )
+                                AdminNavTab.PROFIL -> AdminProfileOverviewTab(
+                                    ui = uiState,
+                                    auth = state,
+                                    onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
+                                    onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
+                                    onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
+                                    onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
+                                    onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
+                                    onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
+                                    onSignOut = { viewModel.signOut(context) }
+                                )
+                                AdminNavTab.DOSEN -> LecturersTab(
+                                    ui = uiState,
+                                    searchQuery = searchQuery,
+                                    onSetLecturer = viewModel::updateLecturer,
+                                    onDeleteRevokedLecturer = viewModel::deleteRevokedLecturer,
+                                    onDeleteAuditLog = viewModel::deleteRoleAuditLog,
+                                    onClearAuditLogs = viewModel::clearRoleAuditLogs
+                                )
+                                AdminNavTab.PENGGUNA -> UsersTab(
+                                    ui = uiState,
+                                    isFounder = state.isFounder,
+                                    searchQuery = searchQuery,
+                                    onResetQuota = viewModel::resetUserQuota,
+                                    onInspectDocs = viewModel::inspectUserDocuments,
+                                    onCloseInspect = viewModel::closeInspectedUser,
+                                    onDeleteLog = viewModel::deleteUserLog
+                                )
+                                AdminNavTab.TEMPLATE -> TemplatesTab(
+                                    ui = uiState,
+                                    searchQuery = searchQuery,
+                                    onUpdateReport = viewModel::updateReportStatus,
+                                    onDeleteTemplate = viewModel::deleteTemplate
+                                )
+                                AdminNavTab.SISTEM -> SystemTab(
+                                    ui = uiState,
+                                    isFounder = state.isFounder,
+                                    onSaveMaintenance = viewModel::saveMaintenance,
+                                    onSaveFounderMessage = viewModel::saveFounderMessage,
+                                    onClearFounderMessage = viewModel::clearFounderMessage,
+                                    onSaveUpdate = viewModel::saveUpdateConfig,
+                                    onUpdateAll = viewModel::broadcastUpdateAll,
+                                    onSetJumpscare = viewModel::setJumpscareActive
+                                )
+                                AdminNavTab.DEV_STAGING -> DevStagingTab(
+                                    ui = uiState,
+                                    isFounder = state.isFounder,
+                                    onAutoRefreshDevBuild = viewModel::refreshDevStagingSilently,
+                                    onFetchDevBuild = viewModel::fetchDevStagingBuild,
+                                    onSaveDevConfig = viewModel::saveDevStagingConfig,
+                                    onPromoteToProduction = viewModel::promoteStagingToProduction,
+                                    onStatusMessage = viewModel::showStatus
+                                )
+                            }
+                        }
+                    }
+
+                    if (showFloatingNav) {
+                        FloatingGoldBottomBar(
+                            currentTab = currentTab,
+                            onSelectTab = { selectedTabIndex = it.ordinal },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingGoldBottomBar(
+    currentTab: AdminNavTab,
+    onSelectTab: (AdminNavTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val navItems = listOf(
+        Triple(AdminNavTab.HOME, "Beranda", Icons.Rounded.Home),
+        Triple(AdminNavTab.KELOLA, "Kelola", Icons.Rounded.Layers),
+        Triple(AdminNavTab.TEMPLATE, "Laporan", Icons.Rounded.Flag),
+        Triple(AdminNavTab.SISTEM, "Atur", Icons.Rounded.Settings)
+    )
+    Surface(
+        shape = CircleShape,
+        color = CharcoalElevated.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, GoldMain.copy(alpha = 0.28f)),
+        shadowElevation = 14.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            navItems.forEach { (tab, label, icon) ->
+                val selected = currentTab == tab
+                Surface(
+                    shape = CircleShape,
+                    color = if (selected) GoldSubtle else Color.Transparent,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .clickable { onSelectTab(tab) }
+                        .testTag("bottom_nav_${tab.name.lowercase()}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = if (selected) 16.dp else 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = if (selected) GoldMain else InkSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        if (selected) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GoldBright,
+                                maxLines = 1
                             )
                         }
                     }
-                ) { innerPadding ->
-                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                        when (currentTab) {
-                            AdminNavTab.HOME -> DashboardOverviewTab(
-                                ui = uiState,
-                                auth = state,
-                                onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
-                                onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
-                                onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
-                                onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
-                                onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
-                                onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal },
-                                onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
-                                onSignOut = { viewModel.signOut(context) }
-                            )
-                            AdminNavTab.ADMIN -> AdminAccountsTab(
-                                ui = uiState,
-                                isFounder = state.isFounder,
-                                searchQuery = searchQuery,
-                                onSaveAdminRole = viewModel::saveAdminRole,
-                                onRemoveAdmin = viewModel::removeAdmin
-                            )
-                            AdminNavTab.PROFIL -> AdminProfileOverviewTab(
-                                ui = uiState,
-                                auth = state,
-                                onOpenAdmins = { selectedTabIndex = AdminNavTab.ADMIN.ordinal },
-                                onOpenDosen = { selectedTabIndex = AdminNavTab.DOSEN.ordinal },
-                                onOpenUsers = { selectedTabIndex = AdminNavTab.PENGGUNA.ordinal },
-                                onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
-                                onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
-                                onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
-                                onSignOut = { viewModel.signOut(context) }
-                            )
-                            AdminNavTab.DOSEN -> LecturersTab(
-                                ui = uiState,
-                                searchQuery = searchQuery,
-                                onSetLecturer = viewModel::updateLecturer,
-                                onDeleteRevokedLecturer = viewModel::deleteRevokedLecturer,
-                                onDeleteAuditLog = viewModel::deleteRoleAuditLog,
-                                onClearAuditLogs = viewModel::clearRoleAuditLogs
-                            )
-                            AdminNavTab.PENGGUNA -> UsersTab(
-                                ui = uiState,
-                                isFounder = state.isFounder,
-                                searchQuery = searchQuery,
-                                onResetQuota = viewModel::resetUserQuota,
-                                onInspectDocs = viewModel::inspectUserDocuments,
-                                onCloseInspect = viewModel::closeInspectedUser,
-                                onDeleteLog = viewModel::deleteUserLog
-                            )
-                            AdminNavTab.TEMPLATE -> TemplatesTab(
-                                ui = uiState,
-                                searchQuery = searchQuery,
-                                onUpdateReport = viewModel::updateReportStatus,
-                                onDeleteTemplate = viewModel::deleteTemplate
-                            )
-                            AdminNavTab.SISTEM -> SystemTab(
-                                ui = uiState,
-                                isFounder = state.isFounder,
-                                onSaveMaintenance = viewModel::saveMaintenance,
-                                onSaveFounderMessage = viewModel::saveFounderMessage,
-                                onClearFounderMessage = viewModel::clearFounderMessage,
-                                onSaveUpdate = viewModel::saveUpdateConfig,
-                                onUpdateAll = viewModel::broadcastUpdateAll,
-                                onSetJumpscare = viewModel::setJumpscareActive
-                            )
-                            AdminNavTab.DEV_STAGING -> DevStagingTab(
-                                ui = uiState,
-                                isFounder = state.isFounder,
-                                onAutoRefreshDevBuild = viewModel::refreshDevStagingSilently,
-                                onFetchDevBuild = viewModel::fetchDevStagingBuild,
-                                onSaveDevConfig = viewModel::saveDevStagingConfig,
-                                onPromoteToProduction = viewModel::promoteStagingToProduction,
-                                onStatusMessage = viewModel::showStatus
-                            )
-                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageHubTab(
+    ui: AdminDashboardUiState,
+    isFounder: Boolean,
+    onOpenAdmins: () -> Unit,
+    onOpenDosen: () -> Unit,
+    onOpenUsers: () -> Unit,
+    onOpenTemplates: () -> Unit,
+    onOpenSystem: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenDevStaging: () -> Unit
+) {
+    val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
+    val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
+    val modules = buildList {
+        add(Triple(Icons.Rounded.AdminPanelSettings, "Peran Admin" to "${ui.admins.size} akun aktif", onOpenAdmins))
+        add(Triple(Icons.Rounded.School, "Hak Dosen" to "$activeLecturers aktif", onOpenDosen))
+        add(Triple(Icons.Rounded.Group, "Pengguna & Log" to "${ui.userLogs.size} tercatat", onOpenUsers))
+        add(Triple(Icons.Rounded.Flag, "Laporan Template" to (if (pendingReports > 0) "$pendingReports menunggu" else "${ui.templates.size} terbit"), onOpenTemplates))
+        add(Triple(Icons.Rounded.Settings, "Sistem & Kata Founder" to "v${ui.updateConfig.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }} • Build ${ui.updateConfig.latestVersionCode}", onOpenSystem))
+        add(Triple(Icons.Rounded.Person, "Profil & Tim" to "Ringkasan akun admin", onOpenProfile))
+        if (isFounder) {
+            add(Triple(Icons.Rounded.Science, "Server Tes (Founder)" to if (ui.devStaging.latestVersionCode > 0L) "Build #${ui.devStaging.latestVersionCode}" else "Pratinjau dev staging", onOpenDevStaging))
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureCanvas),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "PUSAT KONTROL",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.8.sp,
+                    color = GoldMain
+                )
+                Text(
+                    text = "Kelola Sistem",
+                    fontFamily = PlayfairDisplayFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 28.sp,
+                    color = InkPrimary
+                )
+            }
+        }
+        items(modules.size) { index ->
+            val (icon, meta, onClick) = modules[index]
+            val (title, subtitle) = meta
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = CharcoalElevated,
+                border = BorderStroke(1.dp, GoldLine),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable(onClick = onClick)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(GoldSubtle)
+                            .border(1.dp, GoldMain.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = GoldMain,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.5.sp,
+                            color = InkSecondary
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = GoldMain.copy(alpha = 0.75f),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -286,7 +509,7 @@ private fun AdminSubScreenTopBar(
     onBack: () -> Unit,
     onNotifications: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().background(CharcoalBase)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -303,13 +526,14 @@ private fun AdminSubScreenTopBar(
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontFamily = PlayfairDisplayFamily,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = InkPrimary
             )
             Box {
                 IconButton(onClick = onNotifications, modifier = Modifier.testTag("header_notifications_button")) {
-                    Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi laporan", tint = InkPrimary)
+                    Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi laporan", tint = GoldMain)
                 }
                 if (pendingReports > 0) {
                     Box(
@@ -318,12 +542,12 @@ private fun AdminSubScreenTopBar(
                             .offset(x = (-10).dp, y = 10.dp)
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(DangerCoral)
+                            .background(GoldBright)
                     )
                 }
             }
         }
-        HorizontalDivider(color = HairlineOutline.copy(alpha = 0.7f))
+        HorizontalDivider(color = HairlineOutline)
     }
 }
 
@@ -351,7 +575,7 @@ private fun SignedOutAdminScreen(
         ) {
             FrostCard(
                 modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, HairlineOutline)
+                border = BorderStroke(1.dp, GoldMain.copy(alpha = 0.35f))
             ) {
                 Column(
                     modifier = Modifier.padding(26.dp),
@@ -363,7 +587,7 @@ private fun SignedOutAdminScreen(
                             .size(96.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(LogoLightPlate)
-                            .border(1.dp, HairlineOutline, RoundedCornerShape(24.dp))
+                            .border(2.dp, GoldMain.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
                             .padding(10.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -407,7 +631,7 @@ private fun SignedOutAdminScreen(
                     Button(
                         onClick = onSignIn,
                         enabled = !uiState.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = CopperMid, contentColor = OnCopperDark),
+                        colors = ButtonDefaults.buttonColors(containerColor = GoldMain, contentColor = OnCopperDark),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("google_sign_in_button")
                     ) {
@@ -436,9 +660,9 @@ private fun SignedOutAdminScreen(
                                 modifier = Modifier.testTag("copy_admin_sha1_button")
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin SHA-1", tint = InkSecondary, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin SHA-1", tint = GoldMain, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (copiedSha1) "SHA-1 Tersalin" else "Salin SHA-1 APK", color = InkPrimary)
+                                    Text(if (copiedSha1) "SHA-1 Tersalin" else "Salin SHA-1 APK", color = GoldBright)
                                 }
                             }
                         }

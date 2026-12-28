@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalam Admin — Luxury Dark & Champagne Gold</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Playfair Display (Serif Mewah) & Plus Jakarta Sans (UI Nyaman & Bersih) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        charcoal: {
+                            base: '#1C1B1B',      /* Latar utama matte hangat */
+                            elevated: '#242322',  /* Permukaan kartu nyaman di mata */
+                            soft: '#2C2A28',      /* Hover / tombol */
+                            line: 'rgba(201, 168, 106, 0.16)', /* Garis aksen halus */
+                        },
+                        gold: {
+                            DEFAULT: '#C9A86A',   /* Champagne gold utama */
+                            bright: '#E2C688',    /* Sorotan emas lembut */
+                            muted: '#9A8152',     /* Emas kalem untuk teks sekunder */
+                            subtle: 'rgba(201, 168, 106, 0.10)',
+                        },
+                        ivory: '#F3EFE6',         /* Teks utama putih gading lembut */
+                        warmgray: '#A39E93',      /* Teks sekunder ramah mata */
+                        emeraldsoft: '#5FB88F',   /* Indikator status optimal */
+                    },
+                    fontFamily: {
+                        serif: ['"Playfair Display"', 'Georgia', 'serif'],
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Sembunyikan scrollbar agar bersih di dalam frame */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Tekstur garis vertikal tipis ala editorial */
+        .editorial-lines {
+            background-image: linear-gradient(to right, rgba(201, 168, 106, 0.03) 1px, transparent 1px);
+            background-size: 25% 100%;
+        }
+
+        /* Bayangan frame HP realistis */
+        .phone-frame-shadow {
+            box-shadow:
+                0 0 0 9px #141313,
+                0 0 0 11px #2F2D2A,
+                0 35px 70px -15px rgba(0, 0, 0, 0.85),
+                0 0 60px rgba(201, 168, 106, 0.06);
+        }
+
+        /* Efek kartu kaca gelap lembut */
+        .glass-dark {
+            background: rgba(36, 35, 34, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+
+        /* Efek teks gradasi champagne gold */
+        .text-gold-grad {
+            background: linear-gradient(135deg, #E2C688 0%, #C9A86A 55%, #A68A55 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Animasi halus */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .animate-fade { animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .animate-sheet { animation: slideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    </style>
+</head>
+<body class="bg-[#121111] text-ivory font-sans antialiased min-h-screen flex items-center justify-center p-0 sm:p-6 lg:p-10 selection:bg-gold selection:text-charcoal-base">
+
+    <!-- Cahaya latar ambient halus -->
+    <div class="fixed inset-0 pointer-events-none overflow-hidden">
+        <div class="absolute -top-48 -left-48 w-[520px] h-[520px] bg-gold/[0.045] rounded-full blur-[140px]"></div>
+        <div class="absolute -bottom-48 -right-48 w-[520px] h-[520px] bg-gold/[0.04] rounded-full blur-[140px]"></div>
+    </div>
+
+    <!-- Container Utama -->
+    <div class="relative z-10 w-full max-w-6xl flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-14">
+
+        <!-- =================================================
+             PANEL INFO DESKTOP (Peningkatan & Palet Warna)
+             ================================================= -->
+        <aside class="hidden lg:flex flex-col w-80 space-y-5 shrink-0">
+            <div>
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/10 border border-gold/25 text-gold text-[10px] font-semibold uppercase tracking-[0.22em] mb-3">
+                    <i class="fa-solid fa-sparkles text-[9px]"></i>
+                    <span>Edisi Kenyamanan Harian</span>
+                </div>
+                <h1 class="font-serif text-4xl font-semibold text-ivory leading-tight">
+                    Kalam Admin
+                </h1>
+                <p class="text-xs text-warmgray leading-relaxed mt-2">
+                    Didesain ulang agar <span class="text-ivory font-medium">nyaman &amp; bikin betah</span> untuk sesi admin panjang. Kontras lembut matte charcoal dipadukan aksen champagne gold yang tenang.
+                </p>
+            </div>
+
+            <!-- Daftar Peningkatan UX -->
+            <div class="bg-charcoal-elevated/80 border border-charcoal-line rounded-2xl p-4 space-y-2.5">
+                <div class="text-[11px] font-semibold uppercase tracking-widest text-ivory border-b border-charcoal-line pb-2">
+                    Yang Ditingkatkan
+                </div>
+                <ul class="space-y-2 text-[11.5px] text-warmgray">
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-circle-check text-gold text-[11px] mt-0.5"></i>
+                        <span>Tipografi nyaman: <strong class="text-ivory">Playfair Display</strong> &amp; <strong class="text-ivory">Plus Jakarta Sans</strong></span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-circle-check text-gold text-[11px] mt-0.5"></i>
+                        <span>Status sistem langsung &amp; sapaan dinamis sesuai waktu</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-circle-check text-gold text-[11px] mt-0.5"></i>
+                        <span>Kartu <strong class="text-ivory">Bento Grid 2×2</strong> dengan grafik tren mini</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-circle-check text-gold text-[11px] mt-0.5"></i>
+                        <span>Umpan <strong class="text-ivory">Aktivitas Terkini</strong> &amp; navigasi bawah melayang</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Palet Warna Interaktif (Klik untuk Salin) -->
+            <div class="bg-charcoal-elevated/80 border border-charcoal-line rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between border-b border-charcoal-line pb-2">
+                    <span class="text-[11px] font-semibold uppercase tracking-widest text-ivory">Palet Warna</span>
+                    <span class="text-[10px] text-warmgray">Klik salin</span>
+                </div>
+                <div id="palette-container" class="space-y-2"></div>
+            </div>
+        </aside>
+
+        <!-- =================================================
+             FRAME SMARTPHONE UTAMA
+             ================================================= -->
+        <main class="w-full sm:w-[412px] h-screen sm:h-[868px] bg-charcoal-base sm:rounded-[46px] phone-frame-shadow relative flex flex-col overflow-hidden editorial-lines">
+
+            <!-- Status Bar Mobile -->
+            <div class="flex items-center justify-between px-6 pt-3 pb-1.5 text-[11px] font-medium text-ivory/85 bg-charcoal-base/80 backdrop-blur-md z-30 shrink-0 select-none">
+                <div class="flex items-center gap-1.5">
+                    <span id="live-clock">17:28</span>
+                    <span class="w-1 h-1 rounded-full bg-gold/60"></span>
+                    <span class="text-[9.5px] text-warmgray">WIB</span>
+                </div>
+                <div class="hidden sm:block w-24 h-5 bg-[#0e0d0d] rounded-full"></div>
+                <div class="flex items-center gap-2 text-[10px]">
+                    <i class="fa-solid fa-wifi text-ivory/80"></i>
+                    <i class="fa-solid fa-signal text-ivory/80"></i>
+                    <div class="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gold/10 border border-gold/25 text-gold text-[9px]">
+                        <i class="fa-solid fa-bolt text-[8px]"></i>
+                        <span>96%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Area Konten Scrollable -->
+            <div id="main-scroll" class="flex-1 overflow-y-auto no-scrollbar pb-28 relative">
+
+                <!-- =========================================
+                     TAB 1: BERANDA (UTAMA)
+                     ========================================= -->
+                <div id="tab-beranda" class="tab-view animate-fade">
+
+                    <!-- Hero Header Atmosferik -->
+                    <header class="relative px-5 pt-4 pb-6 overflow-hidden">
+                        <!-- Ambient gold glow halus di belakang header -->
+                        <div class="absolute -top-12 right-0 w-64 h-64 bg-gold/[0.09] rounded-full blur-[65px] pointer-events-none"></div>
+                        <!-- Garis segitiga editorial halus -->
+                        <svg class="absolute -right-10 -top-4 w-52 h-52 opacity-20 pointer-events-none" viewBox="0 0 200 200" fill="none">
+                            <polygon points="180,20 180,180 40,100" stroke="#C9A86A" stroke-width="1.2"/>
+                        </svg>
+
+                        <!-- Bar Atas: Brand & Tombol Notifikasi/Menu -->
+                        <div class="relative z-10 flex items-center justify-between mb-5">
+                            <div>
+                                <p id="greeting-text" class="text-[11px] text-gold font-medium tracking-wide">Selamat Sore</p>
+                                <h2 class="font-serif text-[22px] leading-tight text-ivory font-semibold">Kalam Admin</h2>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button onclick="showToast('Semua sistem terpantau aman')" aria-label="Notifikasi"
+                                    class="relative w-10 h-10 rounded-full glass-dark border border-charcoal-line flex items-center justify-center text-ivory hover:text-gold hover:border-gold/40 active:scale-95 transition-all">
+                                    <i class="fa-regular fa-bell text-sm"></i>
+                                    <span class="absolute top-2.5 right-2.5 w-1.5 h-1.5 rounded-full bg-gold-bright"></span>
+                                </button>
+                                <button onclick="openSheet('menu')" aria-label="Menu"
+                                    class="w-10 h-10 rounded-full glass-dark border border-charcoal-line flex items-center justify-center text-gold hover:bg-gold/10 hover:border-gold/40 active:scale-95 transition-all">
+                                    <i class="fa-solid fa-ellipsis text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Kartu Profil Founder yang Rapi & Hangat -->
+                        <div class="relative z-10 flex items-center gap-4 p-4 rounded-3xl bg-charcoal-elevated/90 border border-charcoal-line shadow-lg shadow-black/25">
+                            <!-- Avatar + Cincin Emas + Status Online -->
+                            <div class="relative shrink-0">
+                                <div class="w-[68px] h-[68px] rounded-full p-[2px] bg-gradient-to-br from-gold-bright via-gold to-gold-muted shadow-md shadow-black/40">
+                                    <img src="https://placehold.co/160x160/242322/E2C688?text=SDM"
+                                         onerror="this.src='https://placehold.co/160x160/1C1B1B/C9A86A?text=SDM'"
+                                         alt="Subhan deo Mukti"
+                                         class="w-full h-full rounded-full object-cover border-2 border-charcoal-elevated">
+                                </div>
+                                <span class="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-emeraldsoft border-2 border-charcoal-elevated" title="Online"></span>
+                            </div>
+
+                            <!-- Info Profil -->
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <h1 class="font-serif text-[21px] text-ivory font-semibold truncate leading-tight">
+                                        Subhan deo Mukti
+                                    </h1>
+                                    <i class="fa-solid fa-circle-check text-gold text-[13px] shrink-0" title="Founder Terverifikasi"></i>
+                                </div>
+                                <p class="text-[9.5px] uppercase tracking-[0.16em] text-gold font-semibold mt-1 truncate">
+                                    FOUNDER • KALAM ADMIN • v1.1.0
+                                </p>
+                                <p class="text-[11px] text-warmgray mt-0.5 truncate">
+                                    subhandeomukti@gmail.com
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Live System Status Pill -->
+                        <div class="relative z-10 mt-3 flex items-center justify-between px-4 py-2 rounded-full bg-charcoal-elevated/70 border border-emeraldsoft/25">
+                            <div class="flex items-center gap-2">
+                                <span class="relative flex h-2 w-2">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emeraldsoft opacity-60"></span>
+                                    <span class="relative inline-flex rounded-full h-2 w-2 bg-emeraldsoft"></span>
+                                </span>
+                                <span class="text-[11px] text-ivory/90 font-medium">Sistem Optimal</span>
+                                <span class="text-[10px] text-warmgray">• 99.9% Uptime</span>
+                            </div>
+                            <span class="text-[10px] text-gold font-medium">Build 116</span>
+                        </div>
+                    </header>
+
+                    <!-- Quick Action Pills (Horizontal Scroll) -->
+                    <section class="px-5 mb-5">
+                        <div class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                            <button onclick="openSheet('peran')" class="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-full glass-dark border border-gold/30 text-ivory text-[11.5px] font-medium hover:border-gold active:scale-95 transition-all">
+                                <i class="fa-solid fa-user-shield text-gold text-xs"></i>
+                                <span>Peran Admin</span>
+                            </button>
+                            <button onclick="openSheet('dosen')" class="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-full glass-dark border border-charcoal-line text-ivory text-[11.5px] font-medium hover:border-gold/50 active:scale-95 transition-all">
+                                <i class="fa-solid fa-graduation-cap text-gold text-xs"></i>
+                                <span>Hak Dosen</span>
+                            </button>
+                            <button onclick="openSheet('pengguna')" class="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-full glass-dark border border-charcoal-line text-ivory text-[11.5px] font-medium hover:border-gold/50 active:scale-95 transition-all">
+                                <i class="fa-solid fa-users text-gold text-xs"></i>
+                                <span>Pengguna &amp; Log</span>
+                            </button>
+                            <button onclick="openSheet('laporan')" class="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-full glass-dark border border-charcoal-line text-ivory text-[11.5px] font-medium hover:border-gold/50 active:scale-95 transition-all">
+                                <i class="fa-solid fa-flag text-gold text-xs"></i>
+                                <span>Laporan</span>
+                            </button>
+                            <button onclick="switchTab('pengaturan')" class="shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-full glass-dark border border-charcoal-line text-ivory text-[11.5px] font-medium hover:border-gold/50 active:scale-95 transition-all">
+                                <i class="fa-solid fa-sliders text-gold text-xs"></i>
+                                <span>Pengaturan</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- 2x2 Bento Grid Modules -->
+                    <section class="px-5 mb-6">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-serif text-[19px] text-ivory font-medium">Modul Inti</h3>
+                            <button onclick="switchTab('kelola')" class="text-[11px] text-gold hover:text-gold-bright font-medium flex items-center gap-1">
+                                <span>Kelola Semua</span>
+                                <i class="fa-solid fa-chevron-right text-[9px]"></i>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3.5">
+
+                            <!-- Card 1: Peran Admin -->
+                            <button onclick="openSheet('peran')" class="text-left p-4 rounded-3xl bg-charcoal-elevated border border-charcoal-line hover:border-gold/55 active:scale-[0.98] transition-all group shadow-lg shadow-black/20 flex flex-col justify-between min-h-[146px]">
+                                <div class="flex items-center justify-between w-full">
+                                    <div class="w-10 h-10 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold group-hover:bg-gold group-hover:text-charcoal-base transition-colors">
+                                        <i class="fa-solid fa-user-shield text-[15px]"></i>
+                                    </div>
+                                    <svg class="w-12 h-6 text-gold/70" viewBox="0 0 50 24" fill="none">
+                                        <path d="M2 18 L14 14 L26 16 L38 7 L48 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </div>
+                                <div class="mt-4">
+                                    <h4 class="text-[13.5px] font-semibold text-ivory leading-snug">Peran Admin</h4>
+                                    <div class="flex items-center justify-between mt-1.5">
+                                        <span class="text-[11px] text-warmgray">3 akun aktif</span>
+                                        <span class="text-[9.5px] text-emeraldsoft font-medium">+100%</span>
+                                    </div>
+                                </div>
+                            </button>
+
+                            <!-- Card 2: Hak Dosen -->
+                            <button onclick="openSheet('dosen')" class="text-left p-4 rounded-3xl bg-charcoal-elevated border border-charcoal-line hover:border-gold/55 active:scale-[0.98] transition-all group shadow-lg shadow-black/20 flex flex-col justify-between min-h-[146px]">
+                                <div class="flex items-center justify-between w-full">
+                                    <div class="w-10 h-10 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold group-hover:bg-gold group-hover:text-charcoal-base transition-colors">
+                                        <i class="fa-solid fa-graduation-cap text-[15px]"></i>
+                                    </div>
+                                    <svg class="w-12 h-6 text-gold/70" viewBox="0 0 50 24" fill="none">
+                                        <path d="M2 16 L16 16 L28 11 L38 11 L48 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </div>
+                                <div class="mt-4">
+                                    <h4 class="text-[13.5px] font-semibold text-ivory leading-snug">Hak Dosen</h4>
+                                    <div class="flex items-center justify-between mt-1.5">
+                                        <span class="text-[11px] text-warmgray">2 aktif</span>
+                                        <span class="text-[9.5px] text-gold font-medium">Verified</span>
+                                    </div>
+                                </div>
+                            </button>
+
+                            <!-- Card 3: Laporan Template -->
+                            <button onclick="openSheet('laporan')" class="text-left p-4 rounded-3xl bg-charcoal-elevated border border-charcoal-line hover:border-gold/55 active:scale-[0.98] transition-all group shadow-lg shadow-black/20 flex flex-col justify-between min-h-[146px]">
+                                <div class="flex items-center justify-between w-full">
+                                    <div class="w-10 h-10 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold group-hover:bg-gold group-hover:text-charcoal-base transition-colors">
+                                        <i class="fa-solid fa-flag text-[14px]"></i>
+                                    </div>
+                                    <svg class="w-12 h-6 text-warmgray/50" viewBox="0 0 50 24" fill="none">
+                                        <path d="M2 16 L16 16 L28 16 L38 16 L48 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                                    </svg>
+                                </div>
+                                <div class="mt-4">
+                                    <h4 class="text-[13.5px] font-semibold text-ivory leading-snug">Laporan Template</h4>
+                                    <div class="flex items-center justify-between mt-1.5">
+                                        <span class="text-[11px] text-warmgray">0 terbit</span>
+                                        <span class="text-[9.5px] text-warmgray font-medium">Bersih</span>
+                                    </div>
+                                </div>
+                            </button>
+
+                            <!-- Card 4: Pengguna & Log -->
+                            <button onclick="openSheet('pengguna')" class="text-left p-4 rounded-3xl bg-charcoal-elevated border border-charcoal-line hover:border-gold/55 active:scale-[0.98] transition-all group shadow-lg shadow-black/20 flex flex-col justify-between min-h-[146px]">
+                                <div class="flex items-center justify-between w-full">
+                                    <div class="w-10 h-10 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold group-hover:bg-gold group-hover:text-charcoal-base transition-colors">
+                                        <i class="fa-solid fa-users text-[14px]"></i>
+                                    </div>
+                                    <svg class="w-12 h-6 text-emeraldsoft/80" viewBox="0 0 50 24" fill="none">
+                                        <path d="M2 19 L12 13 L24 15 L36 8 L48 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </div>
+                                <div class="mt-4">
+                                    <h4 class="text-[13.5px] font-semibold text-ivory leading-snug">Pengguna &amp; Log</h4>
+                                    <div class="flex items-center justify-between mt-1.5">
+                                        <span class="text-[11px] text-warmgray">11 tercatat</span>
+                                        <span class="text-[9.5px] text-emeraldsoft font-medium">+4 hari ini</span>
+                                    </div>
+                                </div>
+                            </button>
+
+                        </div>
+                    </section>
+
+                    <!-- Rilis Utama Spotlight Card -->
+                    <section class="px-5 mb-6">
+                        <div class="relative rounded-3xl p-5 bg-gradient-to-br from-[#28241D] via-[#22201C] to-[#1A1918] border border-gold/35 overflow-hidden shadow-xl shadow-black/35">
+                            <div class="absolute -top-10 -right-10 w-36 h-36 bg-gold/[0.12] rounded-full blur-[45px] pointer-events-none"></div>
+
+                            <div class="relative z-10 flex items-center justify-between gap-4">
+                                <div class="flex-1 min-w-0">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gold/15 border border-gold/30 text-[9px] uppercase tracking-[0.2em] text-gold-bright font-semibold mb-2.5">
+                                        <i class="fa-solid fa-crown text-[8px]"></i>
+                                        <span>RILIS UTAMA</span>
+                                    </span>
+                                    <h3 class="font-serif text-[23px] leading-[1.12] text-ivory font-semibold">
+                                        Update &amp; Sistem <span class="text-gold-grad">KALAM</span>
+                                    </h3>
+                                    <p class="text-[11px] text-warmgray mt-1.5">
+                                        Versi aktif v1.1.116 • Build 116
+                                    </p>
+
+                                    <button onclick="openSheet('rilis')" class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-gold to-gold-bright text-charcoal-base text-[11px] font-semibold shadow-lg shadow-gold/15 hover:brightness-105 active:scale-95 transition-all">
+                                        <span>Lihat Detail</span>
+                                        <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                                    </button>
+                                </div>
+
+                                <!-- Emblem Pena & Buku Emas -->
+                                <div class="w-20 h-20 rounded-2xl bg-charcoal-base/90 border border-gold/35 flex items-center justify-center shrink-0 shadow-inner">
+                                    <svg viewBox="0 0 80 80" class="w-14 h-14" fill="none">
+                                        <path d="M16 56 C24 52, 34 52, 40 58 C46 52, 56 52, 64 56 L64 30 C56 26, 46 26, 40 32 C34 26, 24 26, 16 30 Z"
+                                              fill="#24221E" stroke="#C9A86A" stroke-width="2" stroke-linejoin="round"/>
+                                        <line x1="40" y1="32" x2="40" y2="58" stroke="#9A8152" stroke-width="1.4"/>
+                                        <path d="M40 12 L51 30 L44 41 L36 41 L29 30 Z" fill="url(#nibGold)" stroke="#F3EFE6" stroke-width="0.6"/>
+                                        <circle cx="40" cy="30" r="2.2" fill="#1C1B1B"/>
+                                        <defs>
+                                            <linearGradient id="nibGold" x1="29" y1="12" x2="51" y2="41" gradientUnits="userSpaceOnUse">
+                                                <stop stop-color="#E2C688"/>
+                                                <stop offset="1" stop-color="#9A8152"/>
+                                            </linearGradient>
+                                        </defs>
+                                    </svg>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Aktivitas Terkini -->
+                    <section class="px-5 mb-4">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="font-serif text-[19px] text-ivory font-medium">Aktivitas Terkini</h3>
+                            <button onclick="openSheet('pengguna')" class="text-[11px] text-warmgray hover:text-gold transition-colors">Semua Log</button>
+                        </div>
+                        <div class="space-y-2.5" id="activity-feed"></div>
+                    </section>
+                </div>
+
+                <!-- =========================================
+                     TAB 2: KELOLA
+                     ========================================= -->
+                <div id="tab-kelola" class="tab-view hidden px-5 pt-5 animate-fade">
+                    <p class="text-[10.5px] uppercase tracking-[0.22em] text-gold font-semibold">Pusat Kontrol</p>
+                    <h2 class="font-serif text-3xl text-ivory font-semibold mt-1 mb-4">Kelola Sistem</h2>
+                    <div class="space-y-3" id="kelola-list"></div>
+                </div>
+
+                <!-- =========================================
+                     TAB 3: LAPORAN
+                     ========================================= -->
+                <div id="tab-laporan" class="tab-view hidden px-5 pt-5 animate-fade">
+                    <p class="text-[10.5px] uppercase tracking-[0.22em] text-gold font-semibold">Ringkasan &amp; Audit</p>
+                    <h2 class="font-serif text-3xl text-ivory font-semibold mt-1 mb-4">Laporan Template</h2>
+
+                    <div class="p-6 rounded-3xl bg-charcoal-elevated border border-charcoal-line text-center mb-4">
+                        <div class="w-14 h-14 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold text-xl mx-auto mb-3">
+                            <i class="fa-solid fa-shield-check"></i>
+                        </div>
+                        <h3 class="font-serif text-xl text-ivory font-medium">Semua Template Bersih</h3>
+                        <p class="text-xs text-warmgray mt-1.5 leading-relaxed">
+                            Saat ini terdapat <strong class="text-gold">0 laporan terbit</strong>. Seluruh template berjalan normal tanpa kendala.
+                        </p>
+                        <button onclick="showToast('Pengecekan laporan selesai: 0 isu')" class="mt-4 px-5 py-2.5 rounded-full bg-gold/15 border border-gold/30 text-gold text-xs font-medium hover:bg-gold hover:text-charcoal-base transition-all">
+                            Pindai Ulang
+                        </button>
+                    </div>
+                </div>
+
+                <!-- =========================================
+                     TAB 4: PENGATURAN
+                     ========================================= -->
+                <div id="tab-pengaturan" class="tab-view hidden px-5 pt-5 animate-fade">
+                    <p class="text-[10.5px] uppercase tracking-[0.22em] text-gold font-semibold">Preferensi</p>
+                    <h2 class="font-serif text-3xl text-ivory font-semibold mt-1 mb-4">Pengaturan</h2>
+
+                    <div class="bg-charcoal-elevated border border-charcoal-line rounded-3xl overflow-hidden divide-y divide-charcoal-line">
+                        <div class="p-4 flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-gold/10 text-gold flex items-center justify-center">
+                                    <i class="fa-solid fa-moon text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-[13px] font-medium text-ivory">Tema Nyaman (Dark Gold)</div>
+                                    <div class="text-[10.5px] text-warmgray">Kontras lembut anti silau</div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-gold/15 text-gold text-[10px] font-semibold">Aktif</span>
+                        </div>
+                        <button onclick="showToast('Notifikasi keamanan aktif')" class="w-full p-4 flex items-center justify-between text-left hover:bg-charcoal-soft transition-colors">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-gold/10 text-gold flex items-center justify-center">
+                                    <i class="fa-solid fa-bell text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-[13px] font-medium text-ivory">Notifikasi Login</div>
+                                    <div class="text-[10.5px] text-warmgray">Peringatan sesi baru</div>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-chevron-right text-[10px] text-warmgray"></i>
+                        </button>
+                        <button onclick="openSheet('rilis')" class="w-full p-4 flex items-center justify-between text-left hover:bg-charcoal-soft transition-colors">
+                            <div class="flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-xl bg-gold/10 text-gold flex items-center justify-center">
+                                    <i class="fa-solid fa-circle-info text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-[13px] font-medium text-ivory">Versi Aplikasi</div>
+                                    <div class="text-[10.5px] text-warmgray">v1.1.116 • Build 116</div>
+                                </div>
+                            </div>
+                            <i class="fa-solid fa-chevron-right text-[10px] text-warmgray"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- =================================================
+                 FLOATING BOTTOM NAVIGATION BAR
+                 ================================================= -->
+            <nav class="absolute bottom-4 inset-x-4 z-30 glass-dark border border-gold/25 rounded-full px-3 py-2 shadow-2xl shadow-black/70">
+                <div class="flex items-center justify-around">
+                    <button onclick="switchTab('beranda')" data-nav="beranda" class="nav-item flex items-center gap-2 px-4 py-2 rounded-full bg-gold/15 text-gold text-xs font-semibold transition-all">
+                        <i class="fa-solid fa-house text-xs"></i>
+                        <span>Beranda</span>
+                    </button>
+                    <button onclick="switchTab('kelola')" data-nav="kelola" class="nav-item flex items-center gap-2 px-3 py-2 rounded-full text-warmgray hover:text-ivory text-xs font-medium transition-all">
+                        <i class="fa-solid fa-layer-group text-xs"></i>
+                        <span class="hidden sm:inline">Kelola</span>
+                    </button>
+                    <button onclick="switchTab('laporan')" data-nav="laporan" class="nav-item flex items-center gap-2 px-3 py-2 rounded-full text-warmgray hover:text-ivory text-xs font-medium transition-all">
+                        <i class="fa-solid fa-flag text-xs"></i>
+                        <span class="hidden sm:inline">Laporan</span>
+                    </button>
+                    <button onclick="switchTab('pengaturan')" data-nav="pengaturan" class="nav-item flex items-center gap-2 px-3 py-2 rounded-full text-warmgray hover:text-ivory text-xs font-medium transition-all">
+                        <i class="fa-solid fa-gear text-xs"></i>
+                        <span class="hidden sm:inline">Atur</span>
+                    </button>
+                </div>
+            </nav>
+
+            <!-- =================================================
+                 BOTTOM SHEET MODAL
+                 ================================================= -->
+            <div id="sheet-backdrop" onclick="closeSheet()" class="hidden absolute inset-0 bg-black/70 backdrop-blur-sm z-40"></div>
+            <div id="bottom-sheet" class="hidden absolute bottom-0 inset-x-0 z-50 bg-charcoal-elevated border-t border-gold/35 rounded-t-[30px] p-5 pb-8 shadow-2xl animate-sheet max-h-[76%] overflow-y-auto no-scrollbar">
+                <div class="w-10 h-1 bg-gold/35 rounded-full mx-auto mb-4"></div>
+                <div class="flex items-start justify-between mb-4">
+                    <div class="flex items-center gap-3">
+                        <div id="sheet-icon" class="w-10 h-10 rounded-2xl bg-gold/10 border border-gold/30 flex items-center justify-center text-gold"></div>
+                        <div>
+                            <h3 id="sheet-title" class="font-serif text-2xl text-ivory leading-none font-semibold"></h3>
+                            <p id="sheet-subtitle" class="text-[11px] text-gold mt-1"></p>
+                        </div>
+                    </div>
+                    <button onclick="closeSheet()" class="w-8 h-8 rounded-full bg-charcoal-base border border-charcoal-line flex items-center justify-center text-warmgray hover:text-ivory">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+                <div id="sheet-body" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Toast Notification -->
+            <div id="toast" class="hidden absolute bottom-20 left-1/2 -translate-x-1/2 z-50 bg-gold text-charcoal-base text-[11px] font-semibold px-4 py-2 rounded-full shadow-xl whitespace-nowrap animate-fade">
+                Pesan
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Data Palet Warna (Panel Samping)
+        const paletteColors = [
+            { name: 'Matte Charcoal', role: 'Latar Utama', hex: '#1C1B1B' },
+            { name: 'Elevated Dark', role: 'Permukaan Kartu', hex: '#242322' },
+            { name: 'Champagne Gold', role: 'Aksen Utama', hex: '#C9A86A' },
+            { name: 'Bright Gold', role: 'Sorotan Emas', hex: '#E2C688' },
+            { name: 'Warm Ivory', role: 'Teks Utama', hex: '#F3EFE6' },
+            { name: 'Warm Gray', role: 'Teks Sekunder', hex: '#A39E93' },
+        ];
+
+        // Data Aktivitas Terkini
+        const recentActivities = [
+            { icon: 'fa-solid fa-right-to-bracket', title: 'Login Founder Berhasil', time: 'Baru saja', meta: 'Sesi aktif di perangkat utama' },
+            { icon: 'fa-solid fa-code-branch', title: 'Build 116 Diterapkan', time: '2 jam lalu', meta: 'Pembaruan antarmuka Dark Gold' },
+            { icon: 'fa-solid fa-user-check', title: 'Verifikasi Hak Dosen', time: 'Kemarin', meta: '2 akun dosen aktif terkonfirmasi' },
+        ];
+
+        // Data Bottom Sheet Modal
+        const sheetContents = {
+            peran: {
+                title: 'Peran Admin',
+                subtitle: '3 akun aktif terverifikasi',
+                icon: 'fa-solid fa-user-shield',
+                items: [
+                    { title: 'Subhan deo Mukti', desc: 'Founder • Akses Penuh Sistem', tag: 'Aktif' },
+                    { title: 'Raka Pratama', desc: 'Super Admin • Moderasi & Keamanan', tag: 'Aktif' },
+                    { title: 'Dina Larasati', desc: 'Admin Konten • Manajemen Template', tag: 'Aktif' },
+                ]
+            },
+            dosen: {
+                title: 'Hak Dosen',
+                subtitle: '2 akun dosen aktif',
+                icon: 'fa-solid fa-graduation-cap',
+                items: [
+                    { title: 'Dr. Hendra Wijaya', desc: 'Fakultas Sains • Validator', tag: 'Aktif' },
+                    { title: 'Prof. Siti Rahma', desc: 'Pascasarjana • Reviewer Utama', tag: 'Aktif' },
+                ]
+            },
+            laporan: {
+                title: 'Laporan Template',
+                subtitle: '0 laporan diterbitkan',
+                icon: 'fa-solid fa-flag',
+                items: [
+                    { title: 'Tidak Ada Laporan Aktif', desc: 'Seluruh template dalam kondisi bersih dan aman.', tag: 'Bersih' },
+                ]
+            },
+            pengguna: {
+                title: 'Pengguna & Log',
+                subtitle: '11 aktivitas tercatat',
+                icon: 'fa-solid fa-users',
+                items: [
+                    { title: 'Login Founder Berhasil', desc: 'Hari ini • IP Terverifikasi', tag: 'Log' },
+                    { title: 'Sinkronisasi Sistem v1.1.116', desc: 'Kemarin • Build 116 Stabil', tag: 'Sistem' },
+                    { title: 'Pendaftaran Pengguna Baru', desc: '27 Des 2026 • +4 pengguna hari ini', tag: 'User' },
+                ]
+            },
+            rilis: {
+                title: 'Update & Sistem KALAM',
+                subtitle: 'Versi aktif v1.1.116 • Build 116',
+                icon: 'fa-solid fa-crown',
+                items: [
+                    { title: 'Desain Dark Charcoal & Gold', desc: 'Kontras lembut yang nyaman untuk penggunaan admin harian.', tag: 'Baru' },
+                    { title: 'Peningkatan Keamanan Sesi', desc: 'Audit log real-time dan proteksi akses Founder.', tag: 'Aman' },
+                    { title: 'Optimasi Kecepatan Muat', desc: 'Navigasi antar modul lebih ringan dan responsif.', tag: 'Cepat' },
+                ]
+            },
+            menu: {
+                title: 'Menu Cepat Admin',
+                subtitle: 'Aksi tambahan Founder',
+                icon: 'fa-solid fa-ellipsis',
+                items: [
+                    { title: 'Ekspor Ringkasan Log', desc: 'Simpan laporan 11 aktivitas terbaru ke PDF', tag: 'Unduh' },
+                    { title: 'Salin Email Founder', desc: 'subhandeomukti@gmail.com', tag: 'Salin' },
+                ]
+            }
+        };
+
+        // Render Panel Warna Desktop
+        function renderPalette() {
+            const container = document.getElementById('palette-container');
+            if (!container) return;
+            container.innerHTML = paletteColors.map(c => `
+                <button onclick="copyHex('${c.hex}')" class="w-full flex items-center justify-between p-1.5 rounded-xl bg-charcoal-base hover:bg-charcoal-soft border border-charcoal-line transition-all group">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg border border-white/10" style="background-color:${c.hex}"></div>
+                        <div class="text-left">
+                            <div class="text-[11px] font-medium text-ivory leading-tight">${c.name}</div>
+                            <div class="text-[9.5px] text-warmgray">${c.role}</div>
+                        </div>
+                    </div>
+                    <span class="font-mono text-[10.5px] text-gold pr-1">${c.hex}</span>
+                </button>
+            `).join('');
+        }
+
+        // Render Aktivitas Terkini
+        function renderActivities() {
+            const el = document.getElementById('activity-feed');
+            if (!el) return;
+            el.innerHTML = recentActivities.map(a => `
+                <div onclick="openSheet('pengguna')" class="flex items-center gap-3 p-3.5 rounded-2xl bg-charcoal-elevated/90 border border-charcoal-line hover:border-gold/40 cursor-pointer transition-all">
+                    <div class="w-9 h-9 rounded-xl bg-gold/10 text-gold flex items-center justify-center shrink-0">
+                        <i class="${a.icon} text-xs"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <h4 class="text-[12.5px] font-medium text-ivory truncate">${a.title}</h4>
+                            <span class="text-[10px] text-gold shrink-0">${a.time}</span>
+                        </div>
+                        <p class="text-[11px] text-warmgray truncate mt-0.5">${a.meta}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Render Tab Kelola
+        function renderKelola() {
+            const el = document.getElementById('kelola-list');
+            if (!el) return;
+            const modules = [
+                { key: 'peran', icon: 'fa-solid fa-user-shield', title: 'Peran Admin', sub: '3 akun aktif' },
+                { key: 'dosen', icon: 'fa-solid fa-graduation-cap', title: 'Hak Dosen', sub: '2 aktif' },
+                { key: 'laporan', icon: 'fa-solid fa-flag', title: 'Laporan Template', sub: '0 terbit' },
+                { key: 'pengguna', icon: 'fa-solid fa-users', title: 'Pengguna & Log', sub: '11 tercatat' },
+            ];
+            el.innerHTML = modules.map(m => `
+                <button onclick="openSheet('${m.key}')" class="w-full flex items-center justify-between p-4 rounded-2xl bg-charcoal-elevated border border-charcoal-line hover:border-gold/45 transition-all">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-2xl bg-gold/10 border border-gold/25 flex items-center justify-center text-gold">
+                            <i class="${m.icon}"></i>
+                        </div>
+                        <div class="text-left">
+                            <div class="text-[13.5px] font-semibold text-ivory">${m.title}</div>
+                            <div class="text-[11px] text-warmgray mt-0.5">${m.sub}</div>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-xs text-gold/70"></i>
+                </button>
+            `).join('');
+        }
+
+        // Navigasi Tab Bawah
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
+            const active = document.getElementById(`tab-${tabName}`);
+            if (active) active.classList.remove('hidden');
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                const isTarget = btn.dataset.nav === tabName;
+                if (isTarget) {
+                    btn.className = 'nav-item flex items-center gap-2 px-4 py-2 rounded-full bg-gold/15 text-gold text-xs font-semibold transition-all';
+                } else {
+                    btn.className = 'nav-item flex items-center gap-2 px-3 py-2 rounded-full text-warmgray hover:text-ivory text-xs font-medium transition-all';
+                }
+            });
+            document.getElementById('main-scroll').scrollTop = 0;
+        }
+
+        // Modal Bottom Sheet
+        function openSheet(key) {
+            const data = sheetContents[key];
+            if (!data) return;
+
+            document.getElementById('sheet-icon').innerHTML = `<i class="${data.icon}"></i>`;
+            document.getElementById('sheet-title').textContent = data.title;
+            document.getElementById('sheet-subtitle').textContent = data.subtitle;
+            document.getElementById('sheet-body').innerHTML = data.items.map(item => `
+                <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-charcoal-base border border-charcoal-line">
+                    <div>
+                        <div class="text-[12.5px] font-medium text-ivory">${item.title}</div>
+                        <div class="text-[11px] text-warmgray mt-0.5">${item.desc}</div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-gold/12 border border-gold/25 text-gold text-[10px] font-semibold shrink-0">${item.tag}</span>
+                </div>
+            `).join('');
+
+            document.getElementById('sheet-backdrop').classList.remove('hidden');
+            document.getElementById('bottom-sheet').classList.remove('hidden');
+        }
+
+        function closeSheet() {
+            document.getElementById('sheet-backdrop').classList.add('hidden');
+            document.getElementById('bottom-sheet').classList.add('hidden');
+        }
+
+        // Salin Hex ke Clipboard
+        function copyHex(hex) {
+            const input = document.createElement('input');
+            input.value = hex;
+            document.body.appendChild(input);
+            input.select();
+            document.execCommand('copy');
+            document.body.removeChild(input);
+            showToast(`Kode warna ${hex} disalin!`);
+        }
+
+        // Toast Helper
+        let toastTimer;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 2200);
+        }
+
+        // Update Jam & Sapaan Dinamis
+        function updateGreetingAndClock() {
+            const now = new Date();
+            const h = now.getHours();
+            const m = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('live-clock').textContent = `${String(h).padStart(2, '0')}:${m}`;
+
+            let greet = 'Selamat Malam';
+            if (h >= 4 && h < 11) greet = 'Selamat Pagi';
+            else if (h >= 11 && h < 15) greet = 'Selamat Siang';
+            else if (h >= 15 && h < 18) greet = 'Selamat Sore';
+            document.getElementById('greeting-text').textContent = greet;
+        }
+
+        window.onload = function() {
+            renderPalette();
+            renderActivities();
+            renderKelola();
+            updateGreetingAndClock();
+        };
+    </script>
+</body>
+</html>

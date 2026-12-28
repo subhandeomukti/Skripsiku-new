@@ -4,7 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -37,67 +37,82 @@ val InterFontFamily = FontFamily(
     Font(R.font.inter, FontWeight.Bold)
 )
 
-// Warm Editorial Alabaster, Sand & Charcoal Palette (KALAM Admin)
-val EspressoBgTop = Color(0xFFF7F1E9)
-val EspressoBgMid = Color(0xFFF7F1E9)
-val EspressoBgBottom = Color(0xFFEFE6DA)
+// Luxury Dark Matte Charcoal & Champagne Gold Palette (KALAM Admin)
+val CharcoalBase = Color(0xFF1C1B1B)
+val CharcoalDeep = Color(0xFF141313)
+val CharcoalElevated = Color(0xFF242322)
+val CharcoalSoft = Color(0xFF2C2A28)
+val SpotlightDarkTop = Color(0xFF28241D)
+val SpotlightDarkMid = Color(0xFF22201C)
+val SpotlightDarkBottom = Color(0xFF1A1918)
 
-val SandSurface = Color(0xFFEDE3D7)
-val SandDeep = Color(0xFFE0D2C1)
-val CharcoalCard = Color(0xFF1A1715)
-val BronzeBadge = Color(0xFFA8896E)
+val GoldMain = Color(0xFFC9A86A)
+val GoldBright = Color(0xFFE2C688)
+val GoldMuted = Color(0xFF9A8152)
+val GoldSubtle = Color(0x1AC9A86A)
+val GoldLine = Color(0x29C9A86A)
+val GoldBorderStrong = Color(0x59C9A86A)
 
-val CopperLight = Color(0xFFD8C3AD)
-val CopperMid = Color(0xFF1A1715)
-val CopperDeep = Color(0xFFA8896E)
-val OnCopperDark = Color(0xFFFFFFFF)
-val CreamBadge = Color(0xFFEDE3D7)
+val EspressoBgTop = CharcoalBase
+val EspressoBgMid = CharcoalBase
+val EspressoBgBottom = CharcoalDeep
 
-val ActiveRowFill = Color(0xFFEDE3D7)
-val ActiveRowBorder = Color(0xFFD8C8B6)
-val LogoLightPlate = Color(0xFFFFFFFF)
+val SandSurface = CharcoalSoft
+val SandDeep = Color(0xFF35322F)
+val CharcoalCard = SpotlightDarkTop
+val BronzeBadge = GoldBright
+
+val CopperLight = GoldBright
+val CopperMid = GoldMain
+val CopperDeep = GoldMuted
+val OnCopperDark = Color(0xFF1C1B1B)
+val CreamBadge = GoldSubtle
+
+val ActiveRowFill = GoldSubtle
+val ActiveRowBorder = GoldBorderStrong
+val LogoLightPlate = Color(0xFFF3EFE6)
 
 // Semantic aliases used across all admin screens
-val PureCanvas = Color(0xFFF7F1E9)
-val SoftCanvas = Color(0xFFFFFFFF)
-val RoyalNavy = Color(0xFF1A1715)
-val RoyalNavyDark = Color(0xFF0F0D0C)
-val IceCard = Color(0xFFFFFFFF)
-val IceCardPressed = Color(0xFFF2E8DC)
-val SearchPillBg = Color(0xFFEDE3D7)
-val HairlineOutline = Color(0xFFE6DBD0)
-val BannerOutline = Color(0xFFD5C5B4)
+val PureCanvas = CharcoalBase
+val SoftCanvas = CharcoalElevated
+val RoyalNavy = GoldMain
+val RoyalNavyDark = GoldMuted
+val IceCard = CharcoalElevated
+val IceCardPressed = CharcoalSoft
+val SearchPillBg = CharcoalSoft
+val HairlineOutline = GoldLine
+val BannerOutline = GoldBorderStrong
 
-val InkPrimary = Color(0xFF1A1715)
-val InkSecondary = Color(0xFF6B5F55)
-val InkMuted = Color(0xFF918479)
+val InkPrimary = Color(0xFFF3EFE6)     // Warm Ivory
+val InkSecondary = Color(0xFFA39E93)   // Warm Gray
+val InkMuted = Color(0xFF7D786E)
 
-val SuccessGreen = Color(0xFF1F7A4D)
-val SuccessGreenDot = Color(0xFF22C55E)
-val SuccessGreenSoft = Color(0xFFE7F6EE)
-val SuccessGreenBorder = Color(0xFF8CD4AE)
-val WarningAmber = Color(0xFFB4690E)
-val DangerCoral = Color(0xFFB9382C)
+val SuccessGreen = Color(0xFF5FB88F)   // Soft Emerald from reference
+val SuccessGreenDot = Color(0xFF5FB88F)
+val SuccessGreenSoft = Color(0xFF1D3028)
+val SuccessGreenBorder = Color(0xFF438768)
+val WarningAmber = Color(0xFFE2A94F)
+val DangerCoral = Color(0xFFE06C61)
 
-private val AdminEditorialLightColorScheme = lightColorScheme(
-    primary = CharcoalCard,
-    onPrimary = Color.White,
-    primaryContainer = SandSurface,
-    onPrimaryContainer = InkPrimary,
-    secondary = BronzeBadge,
-    onSecondary = Color.White,
-    secondaryContainer = SandSurface,
+private val AdminLuxuryDarkGoldColorScheme = darkColorScheme(
+    primary = GoldMain,
+    onPrimary = OnCopperDark,
+    primaryContainer = GoldSubtle,
+    onPrimaryContainer = GoldBright,
+    secondary = GoldBright,
+    onSecondary = OnCopperDark,
+    secondaryContainer = CharcoalSoft,
     onSecondaryContainer = InkPrimary,
-    background = PureCanvas,
+    background = CharcoalBase,
     onBackground = InkPrimary,
-    surface = SoftCanvas,
+    surface = CharcoalElevated,
     onSurface = InkPrimary,
-    surfaceVariant = SandSurface,
+    surfaceVariant = CharcoalSoft,
     onSurfaceVariant = InkSecondary,
     error = DangerCoral,
     onError = Color.White,
-    outline = HairlineOutline,
-    outlineVariant = BannerOutline
+    outline = GoldLine,
+    outlineVariant = GoldBorderStrong
 )
 
 private val AdminTypography = Typography(
@@ -105,10 +120,10 @@ private val AdminTypography = Typography(
     headlineSmall = TextStyle(fontFamily = PlayfairDisplayFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
     titleLarge = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = InkPrimary),
     titleMedium = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary),
-    bodyMedium = TextStyle(fontFamily = InterFontFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, color = InkPrimary),
-    bodySmall = TextStyle(fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = InkSecondary),
-    labelMedium = TextStyle(fontFamily = InterFontFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-    labelSmall = TextStyle(fontFamily = InterFontFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+    bodyMedium = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, color = InkPrimary),
+    bodySmall = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, color = InkSecondary),
+    labelMedium = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
+    labelSmall = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
 )
 
 private val AdminShapes = Shapes(
@@ -121,7 +136,7 @@ private val AdminShapes = Shapes(
 @Composable
 fun SkripsiKuAdminTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = AdminEditorialLightColorScheme,
+        colorScheme = AdminLuxuryDarkGoldColorScheme,
         typography = AdminTypography,
         shapes = AdminShapes,
         content = content

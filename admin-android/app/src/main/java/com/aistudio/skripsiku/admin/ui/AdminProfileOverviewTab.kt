@@ -57,10 +57,14 @@ import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.ui.theme.BronzeBadge
+import com.aistudio.skripsiku.admin.ui.theme.CharcoalCard
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
+import com.aistudio.skripsiku.admin.ui.theme.GoldBorderStrong
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
+import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
@@ -120,7 +124,8 @@ fun AdminProfileOverviewTab(
         item {
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = RoyalNavy,
+                color = CharcoalCard,
+                border = BorderStroke(1.dp, GoldBorderStrong),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
@@ -133,7 +138,7 @@ fun AdminProfileOverviewTab(
                         Icon(
                             Icons.AutoMirrored.Rounded.Logout,
                             contentDescription = "Keluar akun",
-                            tint = Color.White.copy(alpha = 0.9f)
+                            tint = InkPrimary.copy(alpha = 0.88f)
                         )
                     }
 
@@ -146,8 +151,8 @@ fun AdminProfileOverviewTab(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White,
-                            border = BorderStroke(3.dp, Color.White.copy(alpha = 0.9f)),
+                            color = LogoLightPlate,
+                            border = BorderStroke(2.5.dp, RoyalNavy),
                             modifier = Modifier.size(80.dp)
                         ) {
                             if (auth.photoUrl.isNotBlank()) {
@@ -257,15 +262,15 @@ fun AdminProfileOverviewTab(
                                         repeat(3) { idx ->
                                             Surface(
                                                 shape = CircleShape,
-                                                color = if (idx == 0) RoyalNavy else IceCard,
-                                                border = BorderStroke(1.dp, Color.White),
+                                                color = if (idx == 0) RoyalNavy else SandSurface,
+                                                border = BorderStroke(1.dp, CharcoalCard),
                                                 modifier = Modifier.size(18.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         Icons.Rounded.FolderOpen,
                                                         contentDescription = null,
-                                                        tint = if (idx == 0) Color.White else RoyalNavy,
+                                                        tint = if (idx == 0) OnCopperDark else RoyalNavy,
                                                         modifier = Modifier.size(10.dp)
                                                     )
                                                 }

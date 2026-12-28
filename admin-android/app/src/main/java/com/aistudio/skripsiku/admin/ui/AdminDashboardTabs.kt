@@ -58,6 +58,7 @@ import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SandSurface
@@ -120,10 +121,10 @@ fun LecturersTab(
                             reason = ""
                         },
                         enabled = email.isNotBlank() && !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("grant_dosen_button")
-                    ) { Text("Aktifkan") }
+                    ) { Text("Aktifkan", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = {
                             onSetLecturer(email, name, inst, false, reason)
@@ -137,7 +138,7 @@ fun LecturersTab(
             }
         }
         items(filtered, key = { it.email }) { lec ->
-            FrostCard(containerColor = PureCanvas) {
+            FrostCard(containerColor = IceCard) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(lec.displayName.ifBlank { lec.email }, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -231,7 +232,7 @@ fun LecturersTab(
     pendingDeleteLecturer?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeleteLecturer = null },
-            containerColor = PureCanvas,
+            containerColor = IceCard,
             title = { Text("Hapus Data Dosen?") },
             text = { Text("Hapus permanen ${target.displayName.ifBlank { target.email }} (${target.email}) dari daftar hak dosen?") },
             confirmButton = {
@@ -251,7 +252,7 @@ fun LecturersTab(
     if (confirmClearLogs) {
         AlertDialog(
             onDismissRequest = { confirmClearLogs = false },
-            containerColor = PureCanvas,
+            containerColor = IceCard,
             title = { Text("Bersihkan Log Audit?") },
             text = { Text("Semua riwayat Log Audit RBAC akan dihapus permanen. Lanjutkan?") },
             confirmButton = {
@@ -362,7 +363,7 @@ fun UsersTab(
             val isOnline = u.isRecentlyActive(nowMillis)
             val statusLabel = u.formatRelativeStatus(nowMillis)
             FrostCard(
-                containerColor = if (isOnline) SuccessGreenSoft.copy(alpha = 0.45f) else PureCanvas,
+                containerColor = if (isOnline) SuccessGreenSoft.copy(alpha = 0.55f) else IceCard,
                 border = BorderStroke(
                     width = if (isOnline) 1.25.dp else 1.dp,
                     color = if (isOnline) SuccessGreenBorder else HairlineOutline
@@ -452,7 +453,7 @@ fun UsersTab(
     ui.inspectedUser?.let { target ->
         AlertDialog(
             onDismissRequest = onCloseInspect,
-            containerColor = PureCanvas,
+            containerColor = IceCard,
             title = { Text("Naskah: ${target.displayName.ifBlank { target.email }}") },
             text = {
                 if (ui.loadingInspectedDocs) {
@@ -493,7 +494,7 @@ fun TemplatesTab(
         modifier = Modifier
             .fillMaxSize()
             .background(PureCanvas),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { Text("Laporan & Usulan Template (${filteredReports.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
@@ -501,7 +502,7 @@ fun TemplatesTab(
             item { Text("Belum ada laporan template masuk.", color = InkSecondary) }
         }
         items(filteredReports, key = { it.id }) { rep ->
-            FrostCard(containerColor = PureCanvas) {
+            FrostCard(containerColor = IceCard) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(rep.templateName.ifBlank { rep.submissionType }, fontWeight = FontWeight.Bold)
                     Text("${rep.institution} • ${rep.category} • Status: ${rep.status}", style = MaterialTheme.typography.bodySmall, color = RoyalNavy, fontWeight = FontWeight.SemiBold)
@@ -578,7 +579,7 @@ fun SystemTab(
         modifier = Modifier
             .fillMaxSize()
             .background(PureCanvas),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -651,11 +652,11 @@ fun SystemTab(
                     Button(
                         onClick = { onSaveFounderMessage(founderMsgOn, founderMsgText) },
                         enabled = !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(48.dp).testTag("save_founder_message_button")
                     ) {
-                        Text(if (ui.isBusy) "Menyimpan..." else "Simpan & Tayangkan", maxLines = 1)
+                        Text(if (ui.isBusy) "Menyimpan..." else "Simpan & Tayangkan", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     if (ui.founderMessage.exists) {
                         OutlinedButton(
@@ -682,11 +683,11 @@ fun SystemTab(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { onSaveMaintenance(maintOn, maintMsg) },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_maintenance_button")
                 ) {
-                    Text("Simpan Pengaturan Maintenance")
+                    Text("Simpan Pengaturan Maintenance", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -708,11 +709,11 @@ fun SystemTab(
                 Button(
                     onClick = onUpdateAll,
                     enabled = !ui.isBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy),
+                    colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("broadcast_update_all_button")
                 ) {
-                    Text(if (ui.isBusy) "Memproses..." else "Update All — Sebarkan ke Semua HP")
+                    Text(if (ui.isBusy) "Memproses..." else "Update All — Sebarkan ke Semua HP", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(verCode, { verCode = it.filter(Char::isDigit) }, label = { Text("Latest Version Code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -748,10 +749,10 @@ fun SystemTab(
                     Button(
                         onClick = { onSetJumpscare(true) },
                         enabled = ui.jumpscare.exists && !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = DangerCoral),
+                        colors = ButtonDefaults.buttonColors(containerColor = DangerCoral, contentColor = OnCopperDark),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("Picu") }
+                    ) { Text("Picu", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = { onSetJumpscare(false) },
                         enabled = ui.jumpscare.exists && !ui.isBusy,
