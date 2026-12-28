@@ -1,5 +1,6 @@
 package com.aistudio.skripsiku.admin.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aistudio.skripsiku.admin.data.AdminAcademicRef
@@ -10,6 +11,9 @@ import com.aistudio.skripsiku.admin.data.AdminCitationFormatter
 import com.aistudio.skripsiku.admin.data.AdminDeoArticleException
 import com.aistudio.skripsiku.admin.data.AdminDeoArticleRepository
 import com.aistudio.skripsiku.admin.data.AdminSourceFilter
+import com.aistudio.skripsiku.admin.data.ArticleStreamEvent
+import com.aistudio.skripsiku.admin.export.AdminArticleExporter
+import com.aistudio.skripsiku.admin.export.ExportedArticleFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,12 +33,15 @@ data class AdminArticleUiState(
     val selectedRefIds: Set<String> = emptySet(),
     val isSearchingRefs: Boolean = false,
     val isGenerating: Boolean = false,
+    val isExporting: Boolean = false,
     val statusLabel: String = "",
     val generatedArticle: String = "",
     val usedReferences: List<AdminAcademicRef> = emptyList(),
     val errorMessage: String? = null,
+    val isPartialResult: Boolean = false,
     val isAppCheckError: Boolean = false,
-    val infoMessage: String? = null
+    val infoMessage: String? = null,
+    val lastExportedFile: ExportedArticleFile? = null
 ) {
     val selectedReferences: List<AdminAcademicRef>
         get() = references.filter { it.id in selectedRefIds }
@@ -117,6 +124,7 @@ class AdminArticleViewModel(
                 isSearchingRefs = false,
                 isGenerating = false,
                 statusLabel = "",
+                isPartialResult = it.generatedArticle.isNotBlank(),
                 infoMessage = "Proses dihentikan."
             )
         }
@@ -136,6 +144,7 @@ class AdminArticleViewModel(
                     isSearchingRefs = true,
                     statusLabel = "Mencari referensi SINTA/Garuda, OpenAlex, Semantic Scholar & Crossref...",
                     errorMessage = null,
+                    isPartialResult = false,
                     isAppCheckError = false
                 )
             }
@@ -181,26 +190,45 @@ class AdminArticleViewModel(
     }
 
     fun generateArticle() {
+        runGeneration(resumeExisting = false)
+    }
+
+    fun continueArticle() {
+        if (_uiState.value.generatedArticle.isBlank()) {
+            runGeneration(resumeExisting = false)
+        } else {
+            runGeneration(resumeExisting = true)
+        }
+    }
+
+    private fun runGeneration(resumeExisting: Boolean) {
         val snapshot = _uiState.value
         val topic = snapshot.topic.trim()
         if (topic.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Isi judul atau topik artikel terlebih dahulu.") }
             return
         }
+        val startingText = if (resumeExisting) snapshot.generatedArticle.trimEnd() else ""
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isGenerating = true,
-                    generatedArticle = "",
+                    generatedArticle = startingText,
                     errorMessage = null,
+                    isPartialResult = false,
                     isAppCheckError = false,
-                    statusLabel = "Menyiapkan referensi ilmiah..."
+                    lastExportedFile = if (resumeExisting) it.lastExportedFile else null,
+                    statusLabel = if (resumeExisting) "Menyambung sisa artikel..." else "Menyiapkan referensi ilmiah..."
                 )
             }
             try {
-                var refsToUse = snapshot.selectedReferences
-                if (refsToUse.isEmpty()) {
+                var refsToUse = if (resumeExisting) {
+                    snapshot.usedReferences.ifEmpty { snapshot.selectedReferences }
+                } else {
+                    snapshot.selectedReferences
+                }
+                if (!resumeExisting && refsToUse.isEmpty()) {
                     _uiState.update {
                         it.copy(
                             isSearchingRefs = true,
@@ -227,7 +255,9 @@ class AdminArticleViewModel(
                 _uiState.update {
                     it.copy(
                         usedReferences = refsToUse,
-                        statusLabel = if (refsToUse.isNotEmpty()) {
+                        statusLabel = if (resumeExisting) {
+                            "Deo AI melanjutkan artikel dari ${refsToUse.size} referensi..."
+                        } else if (refsToUse.isNotEmpty()) {
                             "Deo AI menulis artikel dari ${refsToUse.size} referensi terverifikasi..."
                         } else {
                             "Deo AI menulis kerangka artikel (tanpa sitasi fiktif)..."
@@ -235,52 +265,156 @@ class AdminArticleViewModel(
                     )
                 }
 
-                val buffer = StringBuilder()
+                val buffer = StringBuilder(startingText)
+                if (resumeExisting && buffer.isNotEmpty() && !buffer.endsWith("\n")) {
+                    buffer.append("\n\n")
+                }
+                var partialNote: String? = null
+
                 articleRepo.streamArticle(
                     topic = topic,
                     style = snapshot.style,
                     length = snapshot.length,
                     extraInstruction = snapshot.extraInstruction.trim(),
-                    references = refsToUse
-                ).collect { delta ->
-                    buffer.append(delta)
-                    _uiState.update {
-                        it.copy(
-                            generatedArticle = buffer.toString(),
-                            statusLabel = "Menulis artikel secara langsung..."
-                        )
+                    references = refsToUse,
+                    existingPrefix = if (resumeExisting) startingText else ""
+                ).collect { event ->
+                    when (event) {
+                        is ArticleStreamEvent.Delta -> {
+                            buffer.append(event.text)
+                            _uiState.update {
+                                it.copy(
+                                    generatedArticle = buffer.toString(),
+                                    statusLabel = "Menulis artikel secara langsung...",
+                                    errorMessage = null,
+                                    isPartialResult = false
+                                )
+                            }
+                        }
+                        is ArticleStreamEvent.Status -> {
+                            _uiState.update { it.copy(statusLabel = event.label) }
+                        }
+                        is ArticleStreamEvent.PartialStop -> {
+                            partialNote = event.message
+                        }
                     }
                 }
 
                 _uiState.update {
-                    it.copy(
-                        isGenerating = false,
-                        statusLabel = "",
-                        infoMessage = "Artikel selesai disusun (${it.wordCount} kata)."
-                    )
+                    if (partialNote != null) {
+                        it.copy(
+                            isGenerating = false,
+                            statusLabel = "",
+                            errorMessage = partialNote,
+                            isPartialResult = true,
+                            infoMessage = "Sebagian artikel tersimpan (${it.wordCount} kata)."
+                        )
+                    } else {
+                        it.copy(
+                            isGenerating = false,
+                            statusLabel = "",
+                            errorMessage = null,
+                            isPartialResult = false,
+                            infoMessage = "Artikel selesai disusun (${it.wordCount} kata)."
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AdminDeoArticleException) {
                 _uiState.update {
+                    val hasText = it.generatedArticle.isNotBlank()
                     it.copy(
                         isSearchingRefs = false,
                         isGenerating = false,
                         statusLabel = "",
                         errorMessage = e.message,
+                        isPartialResult = hasText && !e.isAppCheckError,
                         isAppCheckError = e.isAppCheckError
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
+                    val hasText = it.generatedArticle.isNotBlank()
                     it.copy(
                         isSearchingRefs = false,
                         isGenerating = false,
                         statusLabel = "",
-                        errorMessage = e.localizedMessage ?: "Gagal menyusun artikel."
+                        errorMessage = e.localizedMessage ?: "Gagal menyusun artikel.",
+                        isPartialResult = hasText
                     )
                 }
             }
+        }
+    }
+
+    fun exportArticlePdf(context: Context) {
+        val snapshot = _uiState.value
+        if (snapshot.generatedArticle.isBlank() || snapshot.isExporting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+            val result = AdminArticleExporter.exportPdf(
+                context = context,
+                topic = snapshot.topic.ifBlank { "Artikel Deo AI" },
+                markdownBody = snapshot.generatedArticle,
+                bibliography = formatSelectedBibliography(),
+                styleLabel = snapshot.style.label,
+                refCount = snapshot.usedReferences.size
+            )
+            result.fold(
+                onSuccess = { exported ->
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            lastExportedFile = exported,
+                            infoMessage = "PDF tersimpan di ${exported.displayLocation}"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            infoMessage = "Gagal menyimpan PDF: ${err.localizedMessage ?: "Kesalahan tidak diketahui"}"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun exportArticleDocx(context: Context) {
+        val snapshot = _uiState.value
+        if (snapshot.generatedArticle.isBlank() || snapshot.isExporting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true) }
+            val result = AdminArticleExporter.exportDocx(
+                context = context,
+                topic = snapshot.topic.ifBlank { "Artikel Deo AI" },
+                markdownBody = snapshot.generatedArticle,
+                bibliography = formatSelectedBibliography(),
+                styleLabel = snapshot.style.label,
+                refCount = snapshot.usedReferences.size
+            )
+            result.fold(
+                onSuccess = { exported ->
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            lastExportedFile = exported,
+                            infoMessage = "Word tersimpan di ${exported.displayLocation}"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            infoMessage = "Gagal menyimpan Word: ${err.localizedMessage ?: "Kesalahan tidak diketahui"}"
+                        )
+                    }
+                }
+            )
         }
     }
 

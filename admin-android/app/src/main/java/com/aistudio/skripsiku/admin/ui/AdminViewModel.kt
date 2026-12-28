@@ -8,6 +8,8 @@ import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.AdminRecord
 import com.aistudio.skripsiku.admin.data.AdminRepository
+import com.aistudio.skripsiku.admin.data.AdminSelfUpdateManager
+import com.aistudio.skripsiku.admin.data.AdminSelfUpdateUiState
 import com.aistudio.skripsiku.admin.data.DevStagingConfig
 import com.aistudio.skripsiku.admin.data.FounderMessageConfig
 import com.aistudio.skripsiku.admin.data.JumpscareConfig
@@ -53,12 +55,19 @@ class AdminViewModel : ViewModel() {
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(AdminConfig.FIRESTORE_DB_ID)
     private val repo = AdminRepository(db)
+    private val selfUpdateManager = AdminSelfUpdateManager()
 
     private val _authState = MutableStateFlow<AdminAuthState>(AdminAuthState.Loading)
     val authState: StateFlow<AdminAuthState> = _authState.asStateFlow()
 
     private val _uiState = MutableStateFlow(AdminDashboardUiState())
     val uiState: StateFlow<AdminDashboardUiState> = _uiState.asStateFlow()
+
+    private val _selfUpdateState = MutableStateFlow(AdminSelfUpdateUiState())
+    val selfUpdateState: StateFlow<AdminSelfUpdateUiState> = _selfUpdateState.asStateFlow()
+
+    private var selfUpdateJob: Job? = null
+    private var hasAutoCheckedUpdate = false
 
     private val streamJobs = mutableListOf<Job>()
 
@@ -427,5 +436,168 @@ class AdminViewModel : ViewModel() {
                 )
             }
         }
+    }
+
+    fun autoCheckSelfUpdateOnce(context: Context) {
+        if (hasAutoCheckedUpdate) return
+        hasAutoCheckedUpdate = true
+        checkSelfUpdate(context.applicationContext, manual = false)
+    }
+
+    fun checkSelfUpdate(context: Context, manual: Boolean) {
+        if (_selfUpdateState.value.isChecking || _selfUpdateState.value.isDownloading) return
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            _selfUpdateState.update {
+                it.copy(
+                    isChecking = true,
+                    errorMessage = if (manual) null else it.errorMessage
+                )
+            }
+            val result = selfUpdateManager.fetchLatestAdminVersion()
+            result.fold(
+                onSuccess = { remote ->
+                    val hasNew = remote.isUpdateAvailable
+                    val dismissedVc = selfUpdateManager.getDismissedVersionCode(appCtx)
+                    val shouldShow = hasNew && (manual || remote.versionCode != dismissedVc)
+                    _selfUpdateState.update {
+                        it.copy(
+                            isChecking = false,
+                            availableUpdate = if (hasNew) remote else null,
+                            showDialog = shouldShow,
+                            errorMessage = null,
+                            lastCheckedLabel = if (hasNew) {
+                                "Tersedia v${remote.versionName} (Build #${remote.versionCode})"
+                            } else {
+                                "Sudah versi terbaru"
+                            }
+                        )
+                    }
+                    if (manual && !hasNew) {
+                        _uiState.update { it.copy(statusMessage = "KALAM Admin sudah menggunakan versi terbaru.") }
+                    }
+                },
+                onFailure = { err ->
+                    _selfUpdateState.update {
+                        it.copy(
+                            isChecking = false,
+                            lastCheckedLabel = if (manual) "Gagal memeriksa pembaruan" else it.lastCheckedLabel
+                        )
+                    }
+                    if (manual) {
+                        _uiState.update {
+                            it.copy(statusMessage = err.localizedMessage ?: "Gagal memeriksa pembaruan KALAM Admin.")
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    fun downloadAndInstallSelfUpdate(context: Context) {
+        val remote = _selfUpdateState.value.availableUpdate ?: return
+        if (_selfUpdateState.value.isDownloading) return
+        val appCtx = context.applicationContext
+
+        val ready = _selfUpdateState.value.readyApkFile
+        if (ready != null && ready.exists() && ready.length() > 100_000L) {
+            installReadySelfUpdate(appCtx)
+            return
+        }
+
+        selfUpdateJob?.cancel()
+        selfUpdateJob = viewModelScope.launch {
+            _selfUpdateState.update {
+                it.copy(
+                    isDownloading = true,
+                    downloadProgress = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = remote.sizeBytes,
+                    errorMessage = null,
+                    needsInstallPermission = false
+                )
+            }
+            val result = selfUpdateManager.downloadAdminApk(
+                context = appCtx,
+                version = remote,
+                onProgress = { ratio, downloaded, total ->
+                    _selfUpdateState.update {
+                        it.copy(
+                            downloadProgress = ratio,
+                            downloadedBytes = downloaded,
+                            totalBytes = total
+                        )
+                    }
+                }
+            )
+            result.fold(
+                onSuccess = { apkFile ->
+                    _selfUpdateState.update {
+                        it.copy(
+                            isDownloading = false,
+                            downloadProgress = 1f,
+                            readyApkFile = apkFile,
+                            errorMessage = null
+                        )
+                    }
+                    installReadySelfUpdate(appCtx)
+                },
+                onFailure = { err ->
+                    _selfUpdateState.update {
+                        it.copy(
+                            isDownloading = false,
+                            errorMessage = err.localizedMessage ?: "Gagal mengunduh pembaruan."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun installReadySelfUpdate(context: Context) {
+        val apkFile = _selfUpdateState.value.readyApkFile ?: return
+        if (!selfUpdateManager.canInstallPackages(context)) {
+            _selfUpdateState.update {
+                it.copy(
+                    needsInstallPermission = true,
+                    errorMessage = "Izinkan KALAM Admin memasang aplikasi dari sumber ini lalu ketuk Pasang Sekarang."
+                )
+            }
+            return
+        }
+        val launchRes = selfUpdateManager.launchApkInstaller(context, apkFile)
+        launchRes.fold(
+            onSuccess = {
+                _selfUpdateState.update { it.copy(needsInstallPermission = false, errorMessage = null) }
+            },
+            onFailure = { err ->
+                _selfUpdateState.update {
+                    it.copy(errorMessage = err.localizedMessage ?: "Gagal membuka pemasang APK.")
+                }
+            }
+        )
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        selfUpdateManager.openInstallPermissionSettings(context)
+    }
+
+    fun dismissSelfUpdate(context: Context) {
+        val current = _selfUpdateState.value.availableUpdate
+        if (current != null && !_selfUpdateState.value.isDownloading) {
+            selfUpdateManager.saveDismissedVersionCode(context.applicationContext, current.versionCode)
+        }
+        _selfUpdateState.update { it.copy(showDialog = false) }
+    }
+
+    fun reopenSelfUpdateDialog() {
+        if (_selfUpdateState.value.availableUpdate != null) {
+            _selfUpdateState.update { it.copy(showDialog = true) }
+        }
+    }
+
+    fun openSelfUpdateBrowser(context: Context) {
+        val url = _selfUpdateState.value.availableUpdate?.apkUrl ?: AdminSelfUpdateManager.ADMIN_FALLBACK_APK_URL
+        selfUpdateManager.openBrowserFallback(context, url)
     }
 }

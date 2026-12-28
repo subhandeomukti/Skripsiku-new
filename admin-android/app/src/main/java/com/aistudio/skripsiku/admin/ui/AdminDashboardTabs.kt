@@ -50,6 +50,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aistudio.skripsiku.admin.BuildConfig
+import com.aistudio.skripsiku.admin.data.AdminSelfUpdateUiState
 import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
@@ -57,6 +59,7 @@ import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
 import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
+import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
@@ -536,6 +539,9 @@ fun TemplatesTab(
 fun SystemTab(
     ui: AdminDashboardUiState,
     isFounder: Boolean,
+    selfUpdate: AdminSelfUpdateUiState,
+    onCheckSelfUpdate: () -> Unit,
+    onOpenSelfUpdateDialog: () -> Unit,
     onSaveMaintenance: (Boolean, String) -> Unit,
     onSaveFounderMessage: (Boolean, String) -> Unit,
     onClearFounderMessage: () -> Unit,
@@ -543,14 +549,6 @@ fun SystemTab(
     onUpdateAll: () -> Unit,
     onSetJumpscare: (Boolean) -> Unit
 ) {
-    if (!isFounder) {
-        Column(modifier = Modifier.fillMaxSize().background(PureCanvas).padding(16.dp)) {
-            SectionCard(title = "Khusus Founder") {
-                Text("Kontrol kata-kata Founder, pemeliharaan global, Update APK, dan Jumpscare hanya dapat diubah oleh akun Founder.")
-            }
-        }
-        return
-    }
     var founderMsgOn by remember { mutableStateOf(ui.founderMessage.active) }
     var founderMsgText by remember { mutableStateOf(ui.founderMessage.message) }
     var maintOn by remember { mutableStateOf(ui.maintenance.isMaintenance) }
@@ -582,6 +580,70 @@ fun SystemTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            SectionCard(title = "Update Aplikasi Admin (Otomatis)") {
+                Text(
+                    text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (Build #${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = InkPrimary
+                )
+                if (selfUpdate.lastCheckedLabel.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = selfUpdate.lastCheckedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selfUpdate.availableUpdate != null) SuccessGreen else InkSecondary
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onCheckSelfUpdate,
+                        enabled = !selfUpdate.isChecking && !selfUpdate.isDownloading,
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalNavy, contentColor = OnCopperDark),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("check_admin_self_update_button")
+                    ) {
+                        Text(
+                            text = if (selfUpdate.isChecking) "Memeriksa..." else "Cek Update Admin",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                    if (selfUpdate.availableUpdate != null) {
+                        OutlinedButton(
+                            onClick = onOpenSelfUpdateDialog,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, SuccessGreen),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("open_admin_self_update_button")
+                        ) {
+                            Text("Pasang", color = SuccessGreen, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        if (!isFounder) {
+            item {
+                SectionCard(title = "Khusus Founder") {
+                    Text(
+                        text = "Kontrol kata-kata Founder, pemeliharaan global, Update APK Utama, dan Jumpscare hanya dapat diubah oleh akun Founder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkSecondary
+                    )
+                }
+            }
+            return@LazyColumn
+        }
         item {
             SectionCard(title = "Kata-kata Founder (Live)") {
                 Text(

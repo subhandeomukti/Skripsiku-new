@@ -209,36 +209,79 @@ jobs:
 
       - name: Build KALAM Admin APK
         env:
-          APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.FIREBASE_ADMIN_APPCHECK_DEBUG_TOKEN }}
+          SHARED_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
+          ADMIN_VC="${{ github.run_number }}"
+          ADMIN_VN="1.1.${{ github.run_number }}"
+          echo "ADMIN_VC=$ADMIN_VC" >> "$GITHUB_ENV"
+          echo "ADMIN_VN=$ADMIN_VN" >> "$GITHUB_ENV"
+          APP_CHECK_DEBUG_TOKEN="$(printf '%s' "${ADMIN_TOKEN:-$SHARED_TOKEN}" | tr -d '[:space:]')"
           if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
-            gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.1.0" -PAPP_DISPLAY_NAME="KALAM Admin" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN" --no-daemon --console=plain
+            echo "APP_CHECK_STATUS=embedded" >> "$GITHUB_ENV"
+            echo "Debug token permanen disematkan dari GitHub Secret."
+            gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$ADMIN_VC" -PAPP_VERSION_NAME="$ADMIN_VN" -PAPP_DISPLAY_NAME="KALAM Admin" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN" --console=plain
           else
-            gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.1.0" -PAPP_DISPLAY_NAME="KALAM Admin" --no-daemon --console=plain
+            echo "APP_CHECK_STATUS=missing" >> "$GITHUB_ENV"
+            echo "::warning::Secret FIREBASE_APPCHECK_DEBUG_TOKEN / FIREBASE_ADMIN_APPCHECK_DEBUG_TOKEN belum diset di GitHub Secrets."
+            gradle assembleDebug --no-daemon --no-build-cache -PAPP_VERSION_CODE="$ADMIN_VC" -PAPP_VERSION_NAME="$ADMIN_VN" -PAPP_DISPLAY_NAME="KALAM Admin" --console=plain
           fi
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk
+      - name: Package APK & generate admin-version.json
+        env:
+          REPO_FULL: ${{ github.repository }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk
+          SHA256=$(sha256sum app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk | awk '{print $1}')
+          SIZE_BYTES=$(stat -c%s app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk)
+          SHA256="$SHA256" SIZE_BYTES="$SIZE_BYTES" python3 - <<'PY'
+          import datetime, json, os
+          vc = int(os.environ["ADMIN_VC"])
+          vn = os.environ["ADMIN_VN"]
+          repo = os.environ["REPO_FULL"]
+          manifest = {
+              "versionCode": vc,
+              "versionName": vn,
+              "apkUrl": f"https://github.com/{repo}/releases/download/admin-latest/KALAM-Admin-v1.1.0.apk",
+              "releaseUrl": f"https://github.com/{repo}/releases/tag/admin-latest",
+              "sha256": os.environ["SHA256"],
+              "sizeBytes": int(os.environ["SIZE_BYTES"]),
+              "releaseNotes": f"Pembaruan KALAM Admin v{vn} (Build #{vc}) dengan perbaikan Deo AI, ekspor PDF/Word, dan auto-update.",
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+          }
+          with open("app/build/outputs/apk/debug/admin-version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print("admin-version.json dibuat:", json.dumps(manifest))
+          PY
 
       - name: Publish Admin APK Release (direct link)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: admin-latest
-          name: KALAM Admin v1.1.0 (Terbaru - Build ${{ github.run_number }})
+          name: KALAM Admin v${{ env.ADMIN_VN }} (Terbaru - Build ${{ env.ADMIN_VC }})
           body: |
-            Unduhan langsung **KALAM Admin** v1.1.0 (Build #${{ github.run_number }}).
+            Unduhan langsung **KALAM Admin** v${{ env.ADMIN_VN }} (Build #${{ env.ADMIN_VC }}).
+            Aplikasi admin yang sudah terinstal akan mendeteksi pembaruan ini secara otomatis.
             Pastikan email Google admin sudah didaftarkan oleh Founder di tab **Admin**.
           prerelease: true
           make_latest: "false"
           overwrite_files: true
           fail_on_unmatched_files: true
-          files: admin-android/app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk
+          files: |
+            admin-android/app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk
+            admin-android/app/build/outputs/apk/debug/admin-version.json
 
       - name: Write direct download link to Summary
         run: |
           {
             echo "### Link Download Langsung KALAM Admin APK"
             echo "https://github.com/${{ github.repository }}/releases/download/admin-latest/KALAM-Admin-v1.1.0.apk"
+            echo "- **Versi:** \`v${ADMIN_VN}\` (Build #${ADMIN_VC})"
+            if [ "${APP_CHECK_STATUS}" = "embedded" ]; then
+              echo "- **App Check Debug Token:** ✅ Disematkan permanen dari GitHub Secret."
+            else
+              echo "- **App Check Debug Token:** ⚠️ Secret \`FIREBASE_APPCHECK_DEBUG_TOKEN\` belum diisi di repository Settings > Secrets and variables > Actions."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Admin APK Artifact

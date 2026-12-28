@@ -129,12 +129,17 @@ private enum class AdminNavTab(val title: String, val icon: ImageVector) {
 fun AdminApp(viewModel: AdminViewModel) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val selfUpdateState by viewModel.selfUpdateState.collectAsStateWithLifecycle()
     val articleViewModel: AdminArticleViewModel = viewModel()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        viewModel.autoCheckSelfUpdateOnce(context)
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         val msg = uiState.statusMessage ?: return@LaunchedEffect
@@ -299,6 +304,9 @@ fun AdminApp(viewModel: AdminViewModel) {
                                 AdminNavTab.SISTEM -> SystemTab(
                                     ui = uiState,
                                     isFounder = state.isFounder,
+                                    selfUpdate = selfUpdateState,
+                                    onCheckSelfUpdate = { viewModel.checkSelfUpdate(context, manual = true) },
+                                    onOpenSelfUpdateDialog = viewModel::reopenSelfUpdateDialog,
                                     onSaveMaintenance = viewModel::saveMaintenance,
                                     onSaveFounderMessage = viewModel::saveFounderMessage,
                                     onClearFounderMessage = viewModel::clearFounderMessage,
@@ -335,6 +343,16 @@ fun AdminApp(viewModel: AdminViewModel) {
                     }
                 }
             }
+        }
+
+        if (selfUpdateState.showDialog) {
+            AdminSelfUpdateDialog(
+                state = selfUpdateState,
+                onDownloadOrInstall = { viewModel.downloadAndInstallSelfUpdate(context) },
+                onOpenInstallPermission = { viewModel.openInstallPermissionSettings(context) },
+                onOpenBrowser = { viewModel.openSelfUpdateBrowser(context) },
+                onDismiss = { viewModel.dismissSelfUpdate(context) }
+            )
         }
     }
 }

@@ -33,13 +33,21 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,6 +67,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +79,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +91,12 @@ import com.aistudio.skripsiku.admin.data.AdminAcademicRef
 import com.aistudio.skripsiku.admin.data.AdminArticleLength
 import com.aistudio.skripsiku.admin.data.AdminArticleStyle
 import com.aistudio.skripsiku.admin.data.AdminSourceFilter
+import com.aistudio.skripsiku.admin.data.clearPinnedDebugToken
 import com.aistudio.skripsiku.admin.data.getStoredAppCheckDebugToken
+import com.aistudio.skripsiku.admin.data.isCiDebugTokenEmbedded
+import com.aistudio.skripsiku.admin.data.isManualDebugTokenPinned
+import com.aistudio.skripsiku.admin.data.savePermanentDebugToken
+import com.aistudio.skripsiku.admin.export.AdminArticleExporter
 import com.aistudio.skripsiku.admin.ui.theme.CharcoalBase
 import com.aistudio.skripsiku.admin.ui.theme.CharcoalCard
 import com.aistudio.skripsiku.admin.ui.theme.CharcoalElevated
@@ -111,6 +128,7 @@ fun AdminDeoArticleTab(
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var showTokenDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.infoMessage) {
         val msg = ui.infoMessage ?: return@LaunchedEffect
@@ -156,28 +174,45 @@ fun AdminDeoArticleTab(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = GoldSubtle,
-                        border = BorderStroke(1.dp, GoldBorderStrong)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = GoldSubtle,
+                            border = BorderStroke(1.dp, GoldBorderStrong)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = GoldBright,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "KHUSUS ARTIKEL  •  SINTA & JURNAL",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp,
+                                    color = GoldBright
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { showTokenDialog = true },
+                            modifier = Modifier.testTag("deo_appcheck_token_button")
                         ) {
                             Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = GoldBright,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "KHUSUS ARTIKEL  •  SINTA & JURNAL",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.1.sp,
-                                color = GoldBright
+                                Icons.Rounded.Key,
+                                contentDescription = "Kelola Debug Token App Check",
+                                tint = GoldMain,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -559,27 +594,31 @@ fun AdminDeoArticleTab(
             }
         }
 
-        // 5. Transparent Error Banner (plus Debug Token helper for App Check 403)
+        // 5. Status / Error Banner (amber with Continue for partial output, red for blocking errors)
         ui.errorMessage?.let { err ->
             item {
+                val isPartial = ui.isPartialResult && !ui.isAppCheckError
+                val cardBg = if (isPartial) GoldSubtle else DangerCoral.copy(alpha = 0.14f)
+                val cardBorder = if (isPartial) GoldBorderStrong else DangerCoral.copy(alpha = 0.45f)
+                val iconTint = if (isPartial) GoldBright else DangerCoral
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = DangerCoral.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, DangerCoral.copy(alpha = 0.45f)),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                Icons.Rounded.ErrorOutline,
+                                imageVector = if (isPartial) Icons.Rounded.Info else Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
-                                tint = DangerCoral,
+                                tint = iconTint,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -589,27 +628,110 @@ fun AdminDeoArticleTab(
                                 lineHeight = 18.sp
                             )
                         }
-                        if (ui.isAppCheckError) {
-                            val token = getStoredAppCheckDebugToken(context)
-                            if (!token.isNullOrBlank()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        copyToClipboard(context, "App Check Debug Token", token)
-                                        viewModel.showInfo("Debug Token disalin.")
-                                    },
-                                    border = BorderStroke(1.dp, DangerCoral.copy(alpha = 0.6f)),
+                        if (isPartial) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = viewModel::continueArticle,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = GoldMain,
+                                        contentColor = OnCopperDark
+                                    ),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.height(48.dp)
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("deo_continue_article_button")
                                 ) {
                                     Icon(
-                                        Icons.Rounded.ContentCopy,
+                                        Icons.Rounded.PlayArrow,
                                         contentDescription = null,
-                                        tint = InkPrimary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Lanjutkan", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = viewModel::generateArticle,
+                                    border = BorderStroke(1.dp, GoldBorderStrong),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("deo_restart_article_button")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = GoldBright,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Salin Debug Token", color = InkPrimary)
+                                    Text("Buat Ulang", color = GoldBright, fontSize = 12.sp, maxLines = 1)
                                 }
+                            }
+                        } else if (ui.isAppCheckError) {
+                            val token = getStoredAppCheckDebugToken(context)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!token.isNullOrBlank()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            copyToClipboard(context, "App Check Debug Token", token)
+                                            viewModel.showInfo("Debug Token disalin.")
+                                        },
+                                        border = BorderStroke(1.dp, DangerCoral.copy(alpha = 0.6f)),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.ContentCopy,
+                                            contentDescription = null,
+                                            tint = InkPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Salin Token", color = InkPrimary, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { showTokenDialog = true },
+                                    border = BorderStroke(1.dp, GoldBorderStrong),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f).height(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = GoldBright,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Pin Permanen", color = GoldBright, fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = viewModel::generateArticle,
+                                border = BorderStroke(1.dp, DangerCoral.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("deo_retry_article_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = InkPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Coba Lagi", color = InkPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -715,6 +837,128 @@ fun AdminDeoArticleTab(
 
                         HorizontalDivider(color = GoldLine)
 
+                        // Unduh PDF & Word (.docx)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { viewModel.exportArticlePdf(context) },
+                                enabled = !ui.isGenerating && !ui.isExporting,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GoldMain,
+                                    contentColor = OnCopperDark,
+                                    disabledContainerColor = CharcoalSoft,
+                                    disabledContentColor = InkMuted
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("deo_export_pdf_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.PictureAsPdf,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (ui.isExporting) "Menyimpan..." else "Unduh PDF",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.exportArticleDocx(context) },
+                                enabled = !ui.isGenerating && !ui.isExporting,
+                                border = BorderStroke(1.dp, GoldBorderStrong),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("deo_export_word_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = GoldBright,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Unduh Word",
+                                    color = GoldBright,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        ui.lastExportedFile?.let { exported ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SuccessGreenSoft,
+                                border = BorderStroke(1.dp, SuccessGreenBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = SuccessGreen,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${exported.formatLabel} siap dibuka",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = SuccessGreen
+                                        )
+                                        Text(
+                                            text = exported.displayLocation,
+                                            fontSize = 10.sp,
+                                            color = InkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            AdminArticleExporter.openExportedFile(context, exported)
+                                                .onFailure {
+                                                    viewModel.showInfo("Tidak ada aplikasi pembuka ${exported.formatLabel}.")
+                                                }
+                                        },
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Buka", color = SuccessGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            AdminArticleExporter.shareExportedFile(context, exported)
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Share,
+                                            contentDescription = "Bagikan file",
+                                            tint = SuccessGreen,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -724,16 +968,16 @@ fun AdminDeoArticleTab(
                                     copyToClipboard(context, "Artikel Deo AI", ui.generatedArticle)
                                     viewModel.showInfo("Artikel disalin ke clipboard.")
                                 },
-                                border = BorderStroke(1.dp, GoldBorderStrong),
+                                border = BorderStroke(1.dp, GoldLine),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .testTag("deo_copy_article_button")
                             ) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = GoldBright, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Salin", color = GoldBright, fontSize = 12.sp, maxLines = 1)
+                                Text("Salin", color = InkPrimary, fontSize = 12.sp, maxLines = 1)
                             }
                             if (ui.usedReferences.isNotEmpty()) {
                                 OutlinedButton(
@@ -783,6 +1027,202 @@ fun AdminDeoArticleTab(
                 }
             }
         }
+    }
+
+    if (showTokenDialog) {
+        val ciEmbedded = remember { isCiDebugTokenEmbedded() }
+        var manualPinned by remember { mutableStateOf(isManualDebugTokenPinned(context)) }
+        var activeToken by remember { mutableStateOf(getStoredAppCheckDebugToken(context).orEmpty()) }
+        var tokenInput by remember { mutableStateOf("") }
+
+        val statusTitle = when {
+            manualPinned -> "Token manual dipin permanen di HP ini"
+            ciEmbedded -> "Token permanen otomatis disematkan dari GitHub Secret"
+            else -> "Menggunakan token acak lokal (Secret CI belum diisi)"
+        }
+        val statusAccent = when {
+            manualPinned || ciEmbedded -> SuccessGreen
+            else -> GoldBright
+        }
+        val statusBg = when {
+            manualPinned || ciEmbedded -> SuccessGreenSoft
+            else -> GoldSubtle
+        }
+        val statusBorder = when {
+            manualPinned || ciEmbedded -> SuccessGreenBorder
+            else -> GoldBorderStrong
+        }
+
+        AlertDialog(
+            onDismissRequest = { showTokenDialog = false },
+            containerColor = CharcoalCard,
+            titleContentColor = InkPrimary,
+            textContentColor = InkSecondary,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Key,
+                        contentDescription = null,
+                        tint = GoldBright,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "App Check Debug Token",
+                        fontFamily = PlayfairDisplayFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = InkPrimary
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = statusBg,
+                        border = BorderStroke(1.dp, statusBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusAccent,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+
+                    if (activeToken.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Token aktif saat ini:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = CharcoalElevated,
+                                border = BorderStroke(1.dp, GoldLine),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        text = activeToken,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        color = InkPrimary,
+                                        lineHeight = 16.sp,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    copyToClipboard(context, "App Check Debug Token", activeToken)
+                                    viewModel.showInfo("Debug token aktif disalin.")
+                                },
+                                border = BorderStroke(1.dp, GoldBorderStrong),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("deo_dialog_copy_token_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    tint = GoldBright,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Salin Token Aktif", color = GoldBright, fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = { Text("Tempel Token Terdaftar (Firebase)") },
+                        placeholder = { Text("Contoh: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", fontSize = 11.sp, color = InkMuted) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("deo_dialog_token_input")
+                    )
+
+                    Text(
+                        text = "Agar permanen di setiap reinstall/build baru, simpan token yang sama di GitHub Secret FIREBASE_APPCHECK_DEBUG_TOKEN (atau FIREBASE_ADMIN_APPCHECK_DEBUG_TOKEN) dan daftarkan di Firebase Console > App Check > Apps > com.aistudio.skripsiku.admin > Manage debug tokens.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkMuted,
+                        lineHeight = 16.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val saved = savePermanentDebugToken(context, tokenInput)
+                        if (saved) {
+                            manualPinned = true
+                            activeToken = getStoredAppCheckDebugToken(context).orEmpty()
+                            tokenInput = ""
+                            showTokenDialog = false
+                            viewModel.showInfo("Token disimpan permanen. Tutup & buka ulang KALAM Admin agar aktif.")
+                        } else {
+                            viewModel.showInfo("Token tidak valid (minimal 16 karakter).")
+                        }
+                    },
+                    enabled = tokenInput.trim().length >= 16,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldMain,
+                        contentColor = OnCopperDark,
+                        disabledContainerColor = CharcoalElevated,
+                        disabledContentColor = InkMuted
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("deo_dialog_save_token_button")
+                ) {
+                    Text("Simpan Permanen", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (manualPinned) {
+                        TextButton(
+                            onClick = {
+                                clearPinnedDebugToken(context)
+                                manualPinned = false
+                                activeToken = getStoredAppCheckDebugToken(context).orEmpty()
+                                showTokenDialog = false
+                                viewModel.showInfo("Pin manual dihapus. Tutup & buka ulang aplikasi.")
+                            },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("deo_dialog_reset_token_button")
+                        ) {
+                            Text("Reset", color = DangerCoral, fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(
+                        onClick = { showTokenDialog = false },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("deo_dialog_close_token_button")
+                    ) {
+                        Text("Tutup", color = InkSecondary, fontSize = 12.sp)
+                    }
+                }
+            }
+        )
     }
 }
 
@@ -922,14 +1362,21 @@ private fun ReferenceSelectCard(
 }
 
 private fun parseInlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
-    val boldRegex = Regex("\\*\\*(.+?)\\*\\*")
+    val inlineRegex = Regex("""\*\*(.+?)\*\*|\*([^\*\n]+?)\*""")
     var cursor = 0
-    for (match in boldRegex.findAll(text)) {
+    for (match in inlineRegex.findAll(text)) {
         if (match.range.first > cursor) {
             append(text.substring(cursor, match.range.first))
         }
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = GoldBright)) {
-            append(match.groupValues[1])
+        val boldText = match.groups[1]?.value
+        val italicText = match.groups[2]?.value
+        when {
+            boldText != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = GoldBright)) {
+                append(boldText)
+            }
+            italicText != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = InkPrimary)) {
+                append(italicText)
+            }
         }
         cursor = match.range.last + 1
     }
