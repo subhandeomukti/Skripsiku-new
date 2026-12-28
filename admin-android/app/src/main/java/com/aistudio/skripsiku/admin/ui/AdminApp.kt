@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AssignmentTurnedIn
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -87,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthHelper
@@ -118,7 +120,8 @@ private enum class AdminNavTab(val title: String, val icon: ImageVector) {
     PENGGUNA("Pengguna & Log", Icons.Rounded.Group),
     TEMPLATE("Laporan Template", Icons.Rounded.Flag),
     SISTEM("Sistem & Update", Icons.Rounded.Settings),
-    DEV_STAGING("Server Tes (Founder)", Icons.Rounded.Science)
+    DEV_STAGING("Server Tes (Founder)", Icons.Rounded.Science),
+    DEO_AI("Deo AI Artikel", Icons.Rounded.AutoAwesome)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,6 +129,7 @@ private enum class AdminNavTab(val title: String, val icon: ImageVector) {
 fun AdminApp(viewModel: AdminViewModel) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val articleViewModel: AdminArticleViewModel = viewModel()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -146,6 +150,7 @@ fun AdminApp(viewModel: AdminViewModel) {
 
     val showFloatingNav = currentTab == AdminNavTab.HOME ||
         currentTab == AdminNavTab.KELOLA ||
+        currentTab == AdminNavTab.DEO_AI ||
         currentTab == AdminNavTab.TEMPLATE ||
         currentTab == AdminNavTab.SISTEM
 
@@ -234,6 +239,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
                                     onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal },
                                     onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
+                                    onOpenDeoAi = { selectedTabIndex = AdminNavTab.DEO_AI.ordinal },
                                     onOpenManageAll = { selectedTabIndex = AdminNavTab.KELOLA.ordinal },
                                     onSignOut = { viewModel.signOut(context) }
                                 )
@@ -246,7 +252,8 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     onOpenTemplates = { selectedTabIndex = AdminNavTab.TEMPLATE.ordinal },
                                     onOpenSystem = { selectedTabIndex = AdminNavTab.SISTEM.ordinal },
                                     onOpenProfile = { selectedTabIndex = AdminNavTab.PROFIL.ordinal },
-                                    onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal }
+                                    onOpenDevStaging = { selectedTabIndex = AdminNavTab.DEV_STAGING.ordinal },
+                                    onOpenDeoAi = { selectedTabIndex = AdminNavTab.DEO_AI.ordinal }
                                 )
                                 AdminNavTab.ADMIN -> AdminAccountsTab(
                                     ui = uiState,
@@ -308,6 +315,10 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     onPromoteToProduction = viewModel::promoteStagingToProduction,
                                     onStatusMessage = viewModel::showStatus
                                 )
+                                AdminNavTab.DEO_AI -> AdminDeoArticleTab(
+                                    viewModel = articleViewModel,
+                                    snackbarHostState = snackbarHostState
+                                )
                             }
                         }
                     }
@@ -336,8 +347,8 @@ private fun FloatingGoldBottomBar(
 ) {
     val navItems = listOf(
         Triple(AdminNavTab.HOME, "Beranda", Icons.Rounded.Home),
+        Triple(AdminNavTab.DEO_AI, "Deo AI", Icons.Rounded.AutoAwesome),
         Triple(AdminNavTab.KELOLA, "Kelola", Icons.Rounded.Layers),
-        Triple(AdminNavTab.TEMPLATE, "Laporan", Icons.Rounded.Flag),
         Triple(AdminNavTab.SISTEM, "Atur", Icons.Rounded.Settings)
     )
     Surface(
@@ -402,11 +413,13 @@ private fun ManageHubTab(
     onOpenTemplates: () -> Unit,
     onOpenSystem: () -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenDevStaging: () -> Unit
+    onOpenDevStaging: () -> Unit,
+    onOpenDeoAi: () -> Unit
 ) {
     val activeLecturers = ui.lecturers.count { it.status == "ACTIVE" }
     val pendingReports = ui.reports.count { it.status == "MENUNGGU" }
     val modules = buildList {
+        add(Triple(Icons.Rounded.AutoAwesome, "Deo AI Artikel" to "Buat artikel • Referensi SINTA & jurnal", onOpenDeoAi))
         add(Triple(Icons.Rounded.AdminPanelSettings, "Peran Admin" to "${ui.admins.size} akun aktif", onOpenAdmins))
         add(Triple(Icons.Rounded.School, "Hak Dosen" to "$activeLecturers aktif", onOpenDosen))
         add(Triple(Icons.Rounded.Group, "Pengguna & Log" to "${ui.userLogs.size} tercatat", onOpenUsers))

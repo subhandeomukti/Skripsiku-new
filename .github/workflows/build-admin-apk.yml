@@ -208,8 +208,14 @@ jobs:
           PY
 
       - name: Build KALAM Admin APK
+        env:
+          APP_CHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
-          gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.1.0" -PAPP_DISPLAY_NAME="KALAM Admin" --no-daemon --console=plain
+          if [ -n "$APP_CHECK_DEBUG_TOKEN" ]; then
+            gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.1.0" -PAPP_DISPLAY_NAME="KALAM Admin" -PAPP_CHECK_DEBUG_TOKEN="$APP_CHECK_DEBUG_TOKEN" --no-daemon --console=plain
+          else
+            gradle assembleDebug -PAPP_VERSION_CODE=${{ github.run_number }} -PAPP_VERSION_NAME="1.1.0" -PAPP_DISPLAY_NAME="KALAM Admin" --no-daemon --console=plain
+          fi
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/KALAM-Admin-v1.1.0.apk

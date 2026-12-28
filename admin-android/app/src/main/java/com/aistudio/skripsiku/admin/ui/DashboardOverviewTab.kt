@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
@@ -138,6 +139,7 @@ fun DashboardOverviewTab(
     onOpenSystem: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenDevStaging: () -> Unit,
+    onOpenDeoAi: () -> Unit,
     onOpenManageAll: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -463,9 +465,14 @@ fun DashboardOverviewTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 QuickActionPill(
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = "Deo AI Artikel",
+                    emphasized = true,
+                    onClick = onOpenDeoAi
+                )
+                QuickActionPill(
                     icon = Icons.Rounded.AdminPanelSettings,
                     label = "Peran Admin",
-                    emphasized = true,
                     onClick = onOpenAdmins
                 )
                 QuickActionPill(

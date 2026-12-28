@@ -16,8 +16,11 @@ android {
     targetSdk = 37
     val ciVersionCode = (project.findProperty("APP_VERSION_CODE") as? String)?.toIntOrNull() ?: 2
     val ciVersionName = (project.findProperty("APP_VERSION_NAME") as? String)?.takeIf { it.isNotBlank() } ?: "1.1.0"
+    val ciAppCheckToken = (project.findProperty("APP_CHECK_DEBUG_TOKEN") as? String)?.trim().orEmpty()
+    val escapedAppCheckToken = ciAppCheckToken.replace("\\", "\\\\").replace("\"", "\\\"")
     versionCode = ciVersionCode
     versionName = ciVersionName
+    buildConfigField("String", "CI_APP_CHECK_DEBUG_TOKEN", "\"$escapedAppCheckToken\"")
   }
 
   val adminKeystoreFile = rootProject.file("debug.keystore")
@@ -85,6 +88,9 @@ dependencies {
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.kotlinx.coroutines.android)
+  implementation(libs.firebase.ai)
+  implementation(libs.firebase.appcheck.recaptcha)
+  implementation(libs.firebase.appcheck.debug)
   implementation(libs.firebase.auth)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.storage)
