@@ -397,14 +397,35 @@ object AdminArticleExporter {
                     drawLayout(toSpannable("•  ${block.text}"), bodyPaint, indent = 12f, extraAfter = 4f, spacingMult = 1.35f)
                 }
                 is DocBlock.Paragraph -> {
-                    val indent = if (inBibliography) 0f else 0f
-                    drawLayout(
-                        toSpannable(block.text),
-                        bodyPaint,
-                        indent = indent,
-                        extraAfter = if (inBibliography) 7f else 6f,
-                        spacingMult = if (inBibliography) 1.25f else 1.4f
-                    )
+                    if (inBibliography) {
+                        val spannable = toSpannable(block.text)
+                        val hangPx = 24f
+                        val firstLineLayout = makeLayout(spannable, bodyPaint, contentWidth, 1.25f)
+                        if (y + 18f > maxY && y > MARGIN_TOP + 20f) startNewPage()
+                        if (firstLineLayout.lineCount <= 1) {
+                            drawLayout(spannable, bodyPaint, indent = 0f, extraAfter = 7f, spacingMult = 1.25f)
+                        } else {
+                            val firstEnd = firstLineLayout.getLineEnd(0)
+                            val firstSlice = spannable.subSequence(0, firstEnd)
+                            val firstH = (firstLineLayout.getLineBottom(0) - firstLineLayout.getLineTop(0)).toFloat()
+                            val restSlice = spannable.subSequence(firstEnd, spannable.length)
+                            val line1 = makeLayout(firstSlice, bodyPaint, contentWidth, 1.0f)
+                            canvas.save()
+                            canvas.translate(MARGIN_X, y)
+                            line1.draw(canvas)
+                            canvas.restore()
+                            y += firstH + 2f
+                            drawLayout(restSlice, bodyPaint, indent = hangPx, extraAfter = 7f, spacingMult = 1.25f)
+                        }
+                    } else {
+                        drawLayout(
+                            toSpannable(block.text),
+                            bodyPaint,
+                            indent = 0f,
+                            extraAfter = 6f,
+                            spacingMult = 1.4f
+                        )
+                    }
                 }
             }
         }

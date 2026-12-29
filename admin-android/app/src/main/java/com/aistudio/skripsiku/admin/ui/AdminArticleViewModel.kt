@@ -27,7 +27,7 @@ data class AdminArticleUiState(
     val refSearchQuery: String = "",
     val extraInstruction: String = "",
     val style: AdminArticleStyle = AdminArticleStyle.JURNAL,
-    val length: AdminArticleLength = AdminArticleLength.MEDIUM,
+    val length: AdminArticleLength = AdminArticleLength.JOURNAL_5K_7K,
     val sourceFilter: AdminSourceFilter = AdminSourceFilter.ALL,
     val references: List<AdminAcademicRef> = emptyList(),
     val selectedRefIds: Set<String> = emptySet(),
@@ -35,6 +35,10 @@ data class AdminArticleUiState(
     val isGenerating: Boolean = false,
     val isExporting: Boolean = false,
     val statusLabel: String = "",
+    val currentStageIndex: Int = 0,
+    val completedStageCount: Int = 0,
+    val totalStageCount: Int = 6,
+    val currentStageTitle: String = "",
     val generatedArticle: String = "",
     val usedReferences: List<AdminAcademicRef> = emptyList(),
     val errorMessage: String? = null,
@@ -98,7 +102,7 @@ class AdminArticleViewModel(
         }
     }
 
-    fun selectAllTopReferences(limit: Int = 6) {
+    fun selectAllTopReferences(limit: Int = 12) {
         _uiState.update { state ->
             state.copy(selectedRefIds = state.references.take(limit).map { it.id }.toSet())
         }
@@ -161,7 +165,8 @@ class AdminArticleViewModel(
                     filter = snapshot.sourceFilter,
                     indonesianQuery = idQ
                 )
-                val autoPicked = found.take(6).map { it.id }.toSet()
+                val autoCount = if (snapshot.length.isMultiStageLong) 12 else 6
+                val autoPicked = found.take(autoCount).map { it.id }.toSet()
                 _uiState.update {
                     it.copy(
                         references = found,
@@ -209,6 +214,8 @@ class AdminArticleViewModel(
             return
         }
         val startingText = if (resumeExisting) snapshot.generatedArticle.trimEnd() else ""
+        val startStage = if (resumeExisting) snapshot.completedStageCount else 0
+        val expectedStages = if (snapshot.length.isMultiStageLong) 6 else 1
         activeJob?.cancel()
         activeJob = viewModelScope.launch {
             _uiState.update {
@@ -218,6 +225,10 @@ class AdminArticleViewModel(
                     errorMessage = null,
                     isPartialResult = false,
                     isAppCheckError = false,
+                    currentStageIndex = startStage,
+                    completedStageCount = startStage,
+                    totalStageCount = expectedStages,
+                    currentStageTitle = "",
                     lastExportedFile = if (resumeExisting) it.lastExportedFile else null,
                     statusLabel = if (resumeExisting) "Menyambung sisa artikel..." else "Menyiapkan referensi ilmiah..."
                 )
@@ -241,7 +252,8 @@ class AdminArticleViewModel(
                         filter = snapshot.sourceFilter,
                         indonesianQuery = expanded.indonesianQuery.ifBlank { topic }
                     )
-                    val picked = found.take(6)
+                    val autoCount = if (snapshot.length.isMultiStageLong) 12 else 6
+                    val picked = found.take(autoCount)
                     refsToUse = picked
                     _uiState.update {
                         it.copy(
@@ -256,17 +268,17 @@ class AdminArticleViewModel(
                     it.copy(
                         usedReferences = refsToUse,
                         statusLabel = if (resumeExisting) {
-                            "Deo AI melanjutkan artikel dari ${refsToUse.size} referensi..."
+                            "Deo AI melanjutkan tahap ${startStage + 1}/$expectedStages dari ${refsToUse.size} referensi..."
                         } else if (refsToUse.isNotEmpty()) {
-                            "Deo AI menulis artikel dari ${refsToUse.size} referensi terverifikasi..."
+                            "Deo AI menyusun artikel (${snapshot.length.wordTarget}) dari ${refsToUse.size} referensi APA 7..."
                         } else {
-                            "Deo AI menulis kerangka artikel (tanpa sitasi fiktif)..."
+                            "Deo AI menyusun kerangka artikel (tanpa sitasi fiktif)..."
                         }
                     )
                 }
 
                 val buffer = StringBuilder(startingText)
-                if (resumeExisting && buffer.isNotEmpty() && !buffer.endsWith("\n")) {
+                if (resumeExisting && !snapshot.length.isMultiStageLong && buffer.isNotEmpty() && !buffer.endsWith("\n")) {
                     buffer.append("\n\n")
                 }
                 var partialNote: String? = null
@@ -277,7 +289,8 @@ class AdminArticleViewModel(
                     length = snapshot.length,
                     extraInstruction = snapshot.extraInstruction.trim(),
                     references = refsToUse,
-                    existingPrefix = if (resumeExisting) startingText else ""
+                    existingPrefix = if (resumeExisting) startingText else "",
+                    startStageIndex = startStage
                 ).collect { event ->
                     when (event) {
                         is ArticleStreamEvent.Delta -> {
@@ -285,7 +298,6 @@ class AdminArticleViewModel(
                             _uiState.update {
                                 it.copy(
                                     generatedArticle = buffer.toString(),
-                                    statusLabel = "Menulis artikel secara langsung...",
                                     errorMessage = null,
                                     isPartialResult = false
                                 )
@@ -294,8 +306,31 @@ class AdminArticleViewModel(
                         is ArticleStreamEvent.Status -> {
                             _uiState.update { it.copy(statusLabel = event.label) }
                         }
+                        is ArticleStreamEvent.StageStarted -> {
+                            _uiState.update {
+                                it.copy(
+                                    currentStageIndex = event.stageIndex,
+                                    totalStageCount = event.totalStages,
+                                    currentStageTitle = event.stageTitle
+                                )
+                            }
+                        }
+                        is ArticleStreamEvent.StageCompleted -> {
+                            _uiState.update {
+                                it.copy(
+                                    completedStageCount = event.completedStageCount,
+                                    totalStageCount = event.totalStages
+                                )
+                            }
+                        }
                         is ArticleStreamEvent.PartialStop -> {
                             partialNote = event.message
+                            _uiState.update {
+                                it.copy(
+                                    completedStageCount = event.completedStageCount,
+                                    totalStageCount = event.totalStages
+                                )
+                            }
                         }
                     }
                 }
@@ -313,9 +348,10 @@ class AdminArticleViewModel(
                         it.copy(
                             isGenerating = false,
                             statusLabel = "",
+                            completedStageCount = expectedStages,
                             errorMessage = null,
                             isPartialResult = false,
-                            infoMessage = "Artikel selesai disusun (${it.wordCount} kata)."
+                            infoMessage = "Artikel selesai disusun (${it.wordCount} kata) dengan Abstrak ID/EN & APA 7."
                         )
                     }
                 }
@@ -357,7 +393,7 @@ class AdminArticleViewModel(
                 context = context,
                 topic = snapshot.topic.ifBlank { "Artikel Deo AI" },
                 markdownBody = snapshot.generatedArticle,
-                bibliography = formatSelectedBibliography(),
+                bibliography = formatSelectedBibliography(markdownItalics = true),
                 styleLabel = snapshot.style.label,
                 refCount = snapshot.usedReferences.size
             )
@@ -392,7 +428,7 @@ class AdminArticleViewModel(
                 context = context,
                 topic = snapshot.topic.ifBlank { "Artikel Deo AI" },
                 markdownBody = snapshot.generatedArticle,
-                bibliography = formatSelectedBibliography(),
+                bibliography = formatSelectedBibliography(markdownItalics = true),
                 styleLabel = snapshot.style.label,
                 refCount = snapshot.usedReferences.size
             )
@@ -418,9 +454,9 @@ class AdminArticleViewModel(
         }
     }
 
-    fun formatSelectedBibliography(): String {
+    fun formatSelectedBibliography(markdownItalics: Boolean = false): String {
         val refs = _uiState.value.usedReferences.ifEmpty { _uiState.value.selectedReferences }
         return refs.sortedBy { it.authors.lowercase() }
-            .joinToString("\n\n") { AdminCitationFormatter.formatBibliographyApa7(it) }
+            .joinToString("\n\n") { AdminCitationFormatter.formatBibliographyApa7(it, markdownItalics = markdownItalics) }
     }
 }

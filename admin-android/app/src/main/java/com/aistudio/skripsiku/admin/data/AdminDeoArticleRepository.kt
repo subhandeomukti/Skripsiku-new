@@ -30,15 +30,22 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 
 enum class AdminArticleStyle(val label: String, val guidance: String) {
-    ILMIAH("Ilmiah", "Artikel ilmiah sistematis dengan bahasa akademik baku EYD V, alur logis, dan sitasi ketat."),
-    JURNAL("Jurnal", "Artikel jurnal siap tinjau (IMRaD ringkas): Judul, Abstrak dwibahasa ringkas, Kata Kunci, Pendahuluan, Tinjauan Literatur, Metode/Pendekatan, Hasil & Pembahasan, Simpulan, Daftar Pustaka APA 7."),
-    OPINI("Opini / Populer", "Artikel opini ilmiah populer yang tajam, komunikatif, tetap berlandaskan bukti & sitasi nyata tanpa bahasa kaku.")
+    ILMIAH("Ilmiah", "Artikel ilmiah sistematis dengan bahasa akademik baku EYD V, alur logis, dan sitasi APA 7 ketat."),
+    JURNAL("Jurnal", "Artikel jurnal siap tinjau berstandar IMRaD lengkap dengan abstrak dwibahasa (Indonesia & Inggris), metodologi jelas, pembahasan mendalam, dan daftar pustaka APA 7."),
+    OPINI("Opini / Populer", "Artikel opini ilmiah mendalam yang tajam, komunikatif, tetap berlandaskan bukti & sitasi APA 7 nyata tanpa bahasa kaku.")
 }
 
-enum class AdminArticleLength(val label: String, val wordTarget: String) {
-    SHORT("Ringkas", "±600–850 kata"),
-    MEDIUM("Standar", "±1.000–1.400 kata"),
-    LONG("Mendalam", "±1.600–2.200 kata")
+enum class AdminArticleLength(
+    val label: String,
+    val wordTarget: String,
+    val minWords: Int,
+    val maxWords: Int,
+    val isMultiStageLong: Boolean
+) {
+    SHORT("Ringkas", "±750–950 kata", 750, 950, false),
+    MEDIUM("Standar", "±1.200–1.600 kata", 1200, 1600, false),
+    LONG("Mendalam", "±2.000–2.800 kata", 2000, 2800, false),
+    JOURNAL_5K_7K("5.000–7.000", "5.000–7.000 kata", 5000, 7000, true)
 }
 
 data class ExpandedArticleQueries(
@@ -46,10 +53,20 @@ data class ExpandedArticleQueries(
     val indonesianQuery: String
 )
 
+data class ArticleSectionStage(
+    val index: Int,
+    val total: Int,
+    val title: String,
+    val targetWords: String,
+    val instruction: String
+)
+
 sealed interface ArticleStreamEvent {
     data class Delta(val text: String) : ArticleStreamEvent
     data class Status(val label: String) : ArticleStreamEvent
-    data class PartialStop(val message: String) : ArticleStreamEvent
+    data class StageStarted(val stageIndex: Int, val totalStages: Int, val stageTitle: String) : ArticleStreamEvent
+    data class StageCompleted(val completedStageCount: Int, val totalStages: Int) : ArticleStreamEvent
+    data class PartialStop(val message: String, val completedStageCount: Int, val totalStages: Int) : ArticleStreamEvent
 }
 
 private const val TAG = "AdminDeoArticleRepo"
@@ -178,7 +195,7 @@ class AdminDeoArticleRepository {
             e is RequestTimeoutException || e is TimeoutCancellationException || e is SocketTimeoutException ->
                 AdminDeoArticleException("Koneksi ke Deo AI melambat sehingga waktu habis. Ketuk Coba Lagi.")
             e is ResponseStoppedException || "max_tokens" in lower ->
-                AdminDeoArticleException("Artikel melebihi batas satu respons. Pilih panjang Ringkas atau Standar, atau ketuk Lanjutkan.")
+                AdminDeoArticleException("Artikel melebihi batas satu respons. Ketuk Lanjutkan untuk meneruskan bagian berikutnya.")
             "403" in lower ->
                 AdminDeoArticleException(
                     message = "Akses Deo AI ditolak (HTTP 403). Periksa pendaftaran App Check Debug Token.",
@@ -242,42 +259,188 @@ class AdminDeoArticleRepository {
         throw lastError ?: IllegalStateException("Query expansion failed")
     }
 
-    private fun buildReferenceBlock(references: List<AdminAcademicRef>): String {
+    fun buildJournal5k7kStages(): List<ArticleSectionStage> = listOf(
+        ArticleSectionStage(
+            index = 0,
+            total = 6,
+            title = "Judul & Abstrak (ID & EN)",
+            targetWords = "450–580 kata",
+            instruction = """
+                Tulis TEPAT bagian berikut (tanpa bagian lain):
+                1. `# [Judul artikel akademik yang kuat, spesifik, dan sesuai topik]` (1 baris).
+                2. `## Abstrak` — 1 paragraf padat dalam Bahasa Indonesia baku (200–250 kata) mencakup latar belakang singkat, tujuan kajian, pendekatan/metode, sintesis temuan utama, serta implikasi.
+                3. `*Kata Kunci:*` diikuti 5 kata kunci akademik Indonesia dipisahkan koma.
+                4. `## Abstract` — terjemahan akademik berbahasa Inggris yang alami dan presisi dari Abstrak Bahasa Indonesia di atas (200–250 words).
+                5. `*Keywords:*` diikuti 5 kata kunci akademik Inggris dipisahkan koma.
+                JANGAN menulis Pendahuluan atau Daftar Pustaka di tahap ini.
+            """.trimIndent()
+        ),
+        ArticleSectionStage(
+            index = 1,
+            total = 6,
+            title = "Pendahuluan",
+            targetWords = "950–1.150 kata",
+            instruction = """
+                Tulis TEPAT bagian `## Pendahuluan` sepanjang **950–1.150 kata** (jangan ulang judul/abstrak).
+                Gunakan paragraf akademik utuh yang mengalir dan subbagian bila perlu:
+                - Latar belakang makro dan konteks mutakhir sesuai topik.
+                - Urgensi permasalahan serta bukti awal dari referensi terverifikasi (sitasi APA 7).
+                - Identifikasi kesenjangan penelitian (*research gap*) dari kajian terdahulu.
+                - Rumusan masalah / fokus pertanyaan penelitian dan tujuan artikel secara tajam.
+                - Kontribusi teoretis dan praktis serta uraian singkat sistematika penulisan.
+                JANGAN menulis Daftar Pustaka.
+            """.trimIndent()
+        ),
+        ArticleSectionStage(
+            index = 2,
+            total = 6,
+            title = "Tinjauan Literatur",
+            targetWords = "1.250–1.500 kata",
+            instruction = """
+                Tulis TEPAT bagian `## Tinjauan Literatur` sepanjang **1.250–1.500 kata** (tanpa mengulang Pendahuluan).
+                Bagi ke dalam 3–4 subbagian `###` yang logis, misalnya:
+                - `### Landasan Konseptual dan Teoretis`
+                - `### Sintesis Temuan Penelitian Terdahulu`
+                - `### Dinamika Kontemporer dan Faktor Penentu`
+                - `### Kerangka Konseptual Kajian`
+                Wajib mengintegrasikan, membandingkan, dan mengontraskan berbagai referensi terverifikasi dengan sitasi dalam teks APA 7 persis sesuai daftar.
+                JANGAN menulis Daftar Pustaka.
+            """.trimIndent()
+        ),
+        ArticleSectionStage(
+            index = 3,
+            total = 6,
+            title = "Metodologi",
+            targetWords = "700–850 kata",
+            instruction = """
+                Tulis TEPAT bagian `## Metodologi` sepanjang **700–850 kata**.
+                Uraikan secara transparan dan sistematis sebagai studi literatur/tinjauan pustaka ilmiah (tanpa mengarang data survei lapangan fiktif!):
+                - `### Desain dan Pendekatan Kajian`
+                - `### Sumber Data dan Strategi Penelusuran Literatur` (sebutkan basis data nyata seperti SINTA/Garuda, OpenAlex, Semantic Scholar, dan Crossref).
+                - `### Kriteria Inklusi, Eksklusi, dan Verifikasi Referensi` (jumlah referensi terpilih nyata dari daftar).
+                - `### Prosedur Ekstraksi dan Analisis Sintesis Tematik`
+                JANGAN menulis Daftar Pustaka.
+            """.trimIndent()
+        ),
+        ArticleSectionStage(
+            index = 4,
+            total = 6,
+            title = "Hasil dan Pembahasan",
+            targetWords = "1.500–1.800 kata",
+            instruction = """
+                Tulis TEPAT bagian `## Hasil dan Pembahasan` sepanjang **1.500–1.800 kata**.
+                Susun dalam 4 subbagian `###` yang mendalam, analitis, dan tidak repetitif:
+                - `### Pemetaan Temuan Utama Literatur`
+                - `### Analisis Kritis dan Dialog Teoretis`
+                - `### Implikasi Praktis, Kelembagaan, dan Kebijakan`
+                - `### Tantangan Implementasi dan Rekomendasi Strategis`
+                Setiap klaim empiris harus proporsional dan merujuk pada referensi nyata dengan sitasi APA 7.
+                JANGAN mengarang angka statistik fiktif. JANGAN menulis Daftar Pustaka.
+            """.trimIndent()
+        ),
+        ArticleSectionStage(
+            index = 5,
+            total = 6,
+            title = "Kesimpulan & Saran",
+            targetWords = "450–600 kata",
+            instruction = """
+                Tulis TEPAT bagian akhir berikut sepanjang **450–600 kata**:
+                - `## Kesimpulan` (sintesis padat yang menjawab seluruh fokus penelitian secara tegas tanpa menambahkan sitasi baru).
+                - `### Keterbatasan Kajian` (batasan berbasis studi literatur/abstrak secara jujur).
+                - `### Rekomendasi dan Agenda Riset Lanjutan` (langkah konkret bagi praktisi, pembuat kebijakan, dan peneliti berikutnya).
+                JANGAN menulis `## Daftar Pustaka` karena sistem akan melampirkannya otomatis dalam format APA 7 yang terverifikasi.
+            """.trimIndent()
+        )
+    )
+
+    private fun countWords(text: String): Int =
+        text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+
+    private fun buildVerifiedBibliographyMarkdown(references: List<AdminAcademicRef>): String {
+        if (references.isEmpty()) return ""
+        val entries = references
+            .sortedBy { it.authors.lowercase() }
+            .joinToString("\n\n") { AdminCitationFormatter.formatBibliographyApa7(it, markdownItalics = true) }
+        return "## Daftar Pustaka\n\n$entries"
+    }
+
+    private fun buildReferenceBlock(references: List<AdminAcademicRef>, perAbstractCap: Int): String {
         if (references.isEmpty()) {
             return "Belum ada referensi terpilih. JANGAN mengarang nama penulis, tahun, judul jurnal, halaman, atau DOI fiktif."
         }
-        val abstractLimit = if (references.size > 10) 560 else 850
         return references.mapIndexed { idx, ref ->
             val citeTag = AdminCitationFormatter.formatInTextApa7(ref)
-            val apaEntry = AdminCitationFormatter.formatBibliographyApa7(ref)
-            val abstractText = ref.fullAbstract.ifBlank { ref.directQuote }.take(abstractLimit)
+            val apaEntry = AdminCitationFormatter.formatBibliographyApa7(ref, markdownItalics = false)
+            val abstractText = ref.fullAbstract.ifBlank { ref.directQuote }.take(perAbstractCap)
             """
-            [${idx + 1}] Sitasi dalam teks: $citeTag | Sumber DB: ${ref.sourceDb} | DOI Terverifikasi: ${if (ref.doiVerified) "Ya" else "Tidak"}
-            Entri APA 7: $apaEntry
-            Abstrak/Kutipan Asli: "$abstractText"
+            [${idx + 1}] Sitasi APA 7: $citeTag | DB: ${ref.sourceDb} | DOI Valid: ${if (ref.doiVerified) "Ya" else "Tidak"}
+            Metadata APA 7: $apaEntry
+            Abstrak/Kutipan: "$abstractText"
             """.trimIndent()
         }.joinToString("\n\n")
     }
 
-    private fun buildArticlePrompt(
+    private fun buildStagePrompt(
+        topic: String,
+        style: AdminArticleStyle,
+        extraInstruction: String,
+        references: List<AdminAcademicRef>,
+        stage: ArticleSectionStage,
+        priorSummaryTail: String
+    ): String {
+        val cap = if (references.size > 10) 520 else 780
+        val refsBlock = buildReferenceBlock(references, cap)
+        val contextNote = if (priorSummaryTail.isNotBlank()) {
+            """
+            KONTEKS BAGIAN SEBELUMNYA (agar alur mulus dan tidak mengulang kalimat):
+            ---
+            $priorSummaryTail
+            ---
+            """.trimIndent()
+        } else {
+            ""
+        }
+        return """
+            PERAN KHUSUS:
+            Anda adalah **Deo AI (Mode Khusus Penulis Artikel Jurnal 5.000–7.000 Kata)** di aplikasi **KALAM Admin**.
+            Anda menulis tahap **${stage.index + 1}/${stage.total}: ${stage.title}** dengan target **${stage.targetWords}**.
+            JANGAN melayani obrolan di luar penulisan artikel ini dan JANGAN menulis pembuka basa-basi seperti "Tentu, berikut bagiannya".
+
+            INFORMASI ARTIKEL:
+            - Topik / Judul: "$topic"
+            - Gaya Penulisan: ${style.label} — ${style.guidance}
+            - Jumlah Referensi Terverifikasi: ${references.size}
+            ${if (extraInstruction.isNotBlank()) "- Fokus Tambahan Admin: $extraInstruction" else ""}
+
+            $contextNote
+
+            DAFTAR REFERENSI TERVERIFIKASI (SINTA/Garuda, OpenAlex, Semantic Scholar, Crossref):
+            $refsBlock
+
+            TUGAS TAHAP INI:
+            ${stage.instruction}
+
+            ATURAN WAJIB (APA 7 & KEJUJURAN ILMIAH):
+            - Tulis Bahasa Indonesia akademik baku (EYD V), mengalir, dalam, argumentatif, dan tidak mengulang-ulang kalimat yang sama. (Khusus bagian `## Abstract` dan `*Keywords:*`, tulis dalam Bahasa Inggris akademik yang natural.)
+            - Gunakan sitasi dalam teks **APA 7** persis seperti kolom "Sitasi APA 7" (contoh: (Rahmawati, 2023) atau (Putra & Sari, 2022) atau (Hidayat dkk., 2024)).
+            - DILARANG mengarang penulis, tahun, judul jurnal, DOI, atau angka statistik fiktif yang tidak ada di abstrak/metadata sumber.
+            - Gunakan heading Markdown rapi (`# `, `## `, `### `), cetak tebal `**...**` seperlunya, dan cetak miring `*...*` untuk istilah asing/bahasa daerah.
+            - Patuhi target panjang **${stage.targetWords}** agar total keseluruhan artikel benar-benar mencapai **5.000–7.000 kata**.
+        """.trimIndent()
+    }
+
+    private fun buildShortArticlePrompt(
         topic: String,
         style: AdminArticleStyle,
         length: AdminArticleLength,
         extraInstruction: String,
         references: List<AdminAcademicRef>
     ): String {
-        val refsBlock = buildReferenceBlock(references)
-        val bibliographyBlock = if (references.isNotEmpty()) {
-            references.sortedBy { it.authors.lowercase() }
-                .joinToString("\n") { "- ${AdminCitationFormatter.formatBibliographyApa7(it)}" }
-        } else {
-            ""
-        }
+        val refsBlock = buildReferenceBlock(references, if (references.size > 10) 560 else 850)
         return """
             PERAN KHUSUS:
             Anda adalah **Deo AI (Mode Khusus Penulis Artikel)** di dalam aplikasi **KALAM Admin**.
             Anda HANYA bertugas menulis artikel berkualitas tinggi berdasarkan referensi ilmiah nyata yang diberikan di bawah.
-            JANGAN melayani obrolan di luar penulisan artikel, kode program, atau dokumen selain artikel.
 
             DETAIL PERMINTAAN:
             - Topik / Judul Artikel: "$topic"
@@ -289,21 +452,45 @@ class AdminDeoArticleRepository {
             $refsBlock
 
             STRUKTUR WAJIB ARTIKEL:
-            1. Judul artikel yang kuat, spesifik, dan sesuai topik (1 baris dengan awalan `# `).
-            2. Abstrak singkat (100–160 kata) + Kata Kunci (3–5 kata).
-            3. Pendahuluan (latar belakang, urgensi masalah, fokus pembahasan).
-            4. Tinjauan Literatur / Landasan Konsep (sintesis temuan dari referensi di atas).
-            5. Pembahasan Mendalam (analisis kritis, implikasi praktis/kebijakan, tantangan & solusi).
-            6. Kesimpulan (ringkas, menjawab fokus artikel tanpa sitasi baru).
-            7. Daftar Pustaka (format APA 7, HANYA memuat referensi nyata dari daftar di atas — salin persis agar DOI & nama penulis 100% akurat).
+            1. Judul artikel kuat & spesifik (`# Judul`).
+            2. `## Abstrak` (Bahasa Indonesia, 120–180 kata) + `*Kata Kunci:*` (4–5 kata).
+            3. `## Abstract` (Bahasa Inggris akademik, 120–180 words) + `*Keywords:*` (4–5 words).
+            4. `## Pendahuluan`
+            5. `## Tinjauan Literatur`
+            6. `## Pembahasan`
+            7. `## Kesimpulan` (tanpa sitasi baru).
+            JANGAN menulis `## Daftar Pustaka` karena sistem akan melampirkan **Daftar Pustaka format APA 7** yang terverifikasi secara otomatis di akhir artikel.
 
-            ATURAN KEJUJURAN & KUALITAS (WAJIB):
-            - Tulis dalam Bahasa Indonesia yang jernih, mengalir, dan baku (EYD V).
-            - Gunakan sitasi dalam teks format APA 7 persis seperti kolom "Sitasi dalam teks" di atas (contoh: (Rahmawati, 2023)).
-            - DILARANG KERAS mengarang penulis, tahun, judul jurnal, DOI, statistik angka, atau temuan yang tidak ada di abstrak/metadata sumber.
-            - Jika data abstrak suatu sumber terbatas, bahas secara proporsional tanpa melebih-lebihkan klaim.
-            - Tulis rapi memakai heading Markdown sederhana (`# `, `## `, `### `) tanpa pembuka basa-basi seperti "Tentu, ini artikelnya".
-            ${if (bibliographyBlock.isNotBlank()) "\nSalinan entri Daftar Pustaka resmi untuk dicantumkan di bagian akhir:\n$bibliographyBlock" else ""}
+            ATURAN WAJIB:
+            - Bahasa Indonesia baku (EYD V), kecuali `## Abstract` dan `*Keywords:*` dalam Bahasa Inggris akademik.
+            - Gunakan sitasi dalam teks format **APA 7** persis seperti kolom "Sitasi APA 7".
+            - DILARANG mengarang penulis, tahun, judul jurnal, DOI, atau statistik fiktif.
+            - Gunakan heading Markdown sederhana (`# `, `## `, `### `) dan cetak miring `*...*` untuk istilah asing.
+        """.trimIndent()
+    }
+
+    private fun buildExpansionPrompt(
+        topic: String,
+        style: AdminArticleStyle,
+        deficitWords: Int,
+        references: List<AdminAcademicRef>,
+        existingTail: String
+    ): String {
+        val targetAdd = deficitWords.coerceIn(450, 1200)
+        val refsBlock = buildReferenceBlock(references, 480)
+        return """
+            Tulis 1 subbagian tambahan yang mendalam untuk memperkaya artikel **${style.label}** berjudul "$topic" agar mencapai minimal 5.000 kata.
+            Gunakan heading `### Diskusi Lanjutan dan Sintesis Perspektif` sepanjang sekitar **$targetAdd kata**.
+            Fokus pada pendalaman implikasi teoretis, perbandingan konteks Indonesia vs global, serta rekomendasi operasional berbasis referensi nyata di bawah.
+            JANGAN mengulang teks sebelumnya, JANGAN menulis Kesimpulan ulang, dan JANGAN menulis Daftar Pustaka.
+
+            AKHIR TEKS SEBELUMNYA:
+            ---
+            $existingTail
+            ---
+
+            REFERENSI TERVERIFIKASI (Sitasi APA 7):
+            $refsBlock
         """.trimIndent()
     }
 
@@ -314,24 +501,15 @@ class AdminDeoArticleRepository {
         references: List<AdminAcademicRef>
     ): String {
         val tail = existingArticle.takeLast(1400)
-        val bibEntries = if (references.isNotEmpty()) {
-            references.sortedBy { it.authors.lowercase() }
-                .joinToString("\n") { "- ${AdminCitationFormatter.formatBibliographyApa7(it)}" }
-        } else ""
         return """
-            Lanjutkan artikel ilmiah **${style.label}** berjudul "$topic" di bawah ini TEPAT setelah teks terakhirnya.
-            JANGAN mengulang judul, abstrak, atau paragraf yang sudah ditulis.
-            Langsung lanjutkan kalimat/subbagian berikutnya secara mulus sampai Kesimpulan dan Daftar Pustaka APA 7.
+            Lanjutkan artikel ilmiah **${style.label}** berjudul "$topic" di bawah ini TEPAT setelah kalimat terakhirnya.
+            JANGAN mengulang judul, abstrak, atau paragraf yang sudah tertulis.
+            Gunakan Bahasa Indonesia baku EYD V, sitasi dalam teks APA 7 hanya dari ${references.size} referensi yang telah dibahas, dan JANGAN menulis Daftar Pustaka (sistem melampirkannya otomatis).
 
             AKHIR TEKS SEBELUMNYA:
             ---
             $tail
             ---
-
-            ATURAN:
-            - Tetap Bahasa Indonesia baku EYD V dengan Markdown heading sederhana (`## `, `### `).
-            - Jangan mengarang penulis/tahun/DOI baru di luar referensi yang diberikan.
-            ${if (bibEntries.isNotBlank()) "\nDaftar Pustaka resmi (hanya jika belum dicantumkan di atas):\n$bibEntries" else ""}
         """.trimIndent()
     }
 
@@ -341,105 +519,141 @@ class AdminDeoArticleRepository {
         length: AdminArticleLength,
         extraInstruction: String,
         references: List<AdminAcademicRef>,
-        existingPrefix: String = ""
+        existingPrefix: String = "",
+        startStageIndex: Int = 0
     ): Flow<ArticleStreamEvent> = channelFlow {
         val accumulated = StringBuilder(existingPrefix)
-        val isResume = existingPrefix.isNotBlank()
-        val initialPrompt = if (isResume) {
-            buildContinuationPrompt(topic, style, existingPrefix, references)
-        } else {
-            buildArticlePrompt(topic, style, length, extraInstruction, references)
-        }
-
-        val modelChain = listOf(
-            "Model Utama" to primaryArticleModel,
-            "Model Cadangan" to secondaryArticleModel,
-            "Model Ringan" to fallbackArticleModel,
-            "Model Ringan (ulang)" to fallbackArticleModel
-        )
-
-        var lastError: Exception? = null
-        var producedAnyNewText = false
-        var needsContinuation = isResume
 
         try {
-            for ((attemptIdx, pair) in modelChain.withIndex()) {
-                val (label, model) = pair
-                if (attemptIdx > 0) {
+            if (length.isMultiStageLong) {
+                val stages = buildJournal5k7kStages()
+                val totalStages = stages.size
+                val safeStart = startStageIndex.coerceIn(0, totalStages)
+
+                for (idx in safeStart until totalStages) {
+                    val stage = stages[idx]
                     currentCoroutineContext().ensureActive()
-                    val waitMs = when (attemptIdx) {
-                        1 -> 900L
-                        2 -> 1_600L
-                        else -> 2_600L
+                    send(ArticleStreamEvent.StageStarted(idx, totalStages, stage.title))
+                    send(ArticleStreamEvent.Status("Tahap ${idx + 1}/$totalStages: Menulis ${stage.title} (${stage.targetWords})..."))
+
+                    if (accumulated.isNotEmpty() && !accumulated.endsWith("\n\n")) {
+                        val sep = if (accumulated.endsWith("\n")) "\n" else "\n\n"
+                        accumulated.append(sep)
+                        send(ArticleStreamEvent.Delta(sep))
                     }
-                    send(
-                        ArticleStreamEvent.Status(
-                            if (producedAnyNewText || needsContinuation) {
-                                "Menyambung bagian akhir artikel lewat $label..."
-                            } else {
-                                "Mengalihkan ke $label agar proses lancar..."
-                            }
-                        )
+
+                    val priorTail = if (idx == 0) "" else accumulated.toString().takeLast(900)
+                    val prompt = buildStagePrompt(
+                        topic = topic,
+                        style = style,
+                        extraInstruction = extraInstruction,
+                        references = references,
+                        stage = stage,
+                        priorSummaryTail = priorTail
                     )
-                    delay(waitMs)
-                }
 
-                val activePrompt = if (needsContinuation && accumulated.isNotBlank()) {
-                    buildContinuationPrompt(topic, style, accumulated.toString(), references)
-                } else {
-                    initialPrompt
-                }
-
-                try {
-                    val emittedThisAttempt = collectStreamWithIdleTimeout(
-                        model = model,
-                        prompt = activePrompt,
+                    val stageOk = runSingleStageWithFallback(
+                        prompt = prompt,
+                        stageLabel = "Tahap ${idx + 1}/$totalStages (${stage.title})",
+                        topic = topic,
+                        style = style,
+                        references = references,
+                        accumulated = accumulated,
                         onDelta = { delta ->
-                            producedAnyNewText = true
                             accumulated.append(delta)
                             send(ArticleStreamEvent.Delta(delta))
-                        }
+                        },
+                        onStatus = { label -> send(ArticleStreamEvent.Status(label)) }
                     )
-                    if (emittedThisAttempt) {
+
+                    if (!stageOk) {
+                        send(
+                            ArticleStreamEvent.PartialStop(
+                                message = "Penulisan terjeda di tahap ${idx + 1}/$totalStages (${stage.title}). Bagian sebelumnya sudah tersimpan (${countWords(accumulated.toString())} kata) — ketuk Lanjutkan untuk meneruskan.",
+                                completedStageCount = idx,
+                                totalStages = totalStages
+                            )
+                        )
                         return@channelFlow
                     }
-                    lastError = IllegalStateException("Respons Deo AI kosong.")
-                } catch (e: CancellationException) {
-                    if (e !is TimeoutCancellationException) throw e
-                    currentCoroutineContext().ensureActive()
-                    Log.w(TAG, "Attempt ${attemptIdx + 1} ($label) timed out", e)
-                    lastError = e
-                    if (producedAnyNewText) {
-                        needsContinuation = true
-                    }
-                } catch (e: Exception) {
-                    if (!isTransientFailure(e)) {
-                        if (producedAnyNewText && accumulated.toString().split(Regex("\\s+")).size >= 120) {
-                            send(
-                                ArticleStreamEvent.PartialStop(
-                                    "Penulisan berhenti di tengah. Hasil yang sudah tertulis tetap aman — ketuk Lanjutkan untuk melengkapi."
-                                )
-                            )
-                            return@channelFlow
-                        }
-                        throw mapException(e)
-                    }
-                    Log.w(TAG, "Attempt ${attemptIdx + 1} ($label) transient error: ${e.message}")
-                    lastError = e
-                    if (producedAnyNewText) {
-                        needsContinuation = true
-                    }
+                    send(ArticleStreamEvent.StageCompleted(idx + 1, totalStages))
                 }
+
+                // Ensure minimum 5,000 words before appending verified APA 7 bibliography
+                var currentWords = countWords(accumulated.toString())
+                if (currentWords < length.minWords && accumulated.isNotBlank()) {
+                    val deficit = length.minWords - currentWords + 180
+                    send(ArticleStreamEvent.Status("Memperdalam pembahasan agar mencapai minimal 5.000 kata ($currentWords kata)..."))
+                    val sep = if (accumulated.endsWith("\n\n")) "" else "\n\n"
+                    if (sep.isNotEmpty()) {
+                        accumulated.append(sep)
+                        send(ArticleStreamEvent.Delta(sep))
+                    }
+                    val expandPrompt = buildExpansionPrompt(
+                        topic = topic,
+                        style = style,
+                        deficitWords = deficit,
+                        references = references,
+                        existingTail = accumulated.toString().takeLast(1100)
+                    )
+                    // Best-effort expansion — ignore soft failure since all 6 stages are already done
+                    runCatching {
+                        runSingleStageWithFallback(
+                            prompt = expandPrompt,
+                            stageLabel = "Pengayaan Pembahasan",
+                            topic = topic,
+                            style = style,
+                            references = references,
+                            accumulated = accumulated,
+                            onDelta = { delta ->
+                                accumulated.append(delta)
+                                send(ArticleStreamEvent.Delta(delta))
+                            },
+                            onStatus = { label -> send(ArticleStreamEvent.Status(label)) }
+                        )
+                    }
+                    currentWords = countWords(accumulated.toString())
+                    Log.d(TAG, "Multi-stage article body word count before bibliography: $currentWords")
+                }
+
+                appendBibliographyIfNeeded(references, accumulated) { text ->
+                    send(ArticleStreamEvent.Delta(text))
+                }
+                return@channelFlow
             }
 
-            if (producedAnyNewText || isResume) {
+            // Standard single-stage flow (Ringkas / Standar / Mendalam) — still includes bilingual Abstract + verified APA 7!
+            val isResume = existingPrefix.isNotBlank()
+            val prompt = if (isResume) {
+                buildContinuationPrompt(topic, style, existingPrefix, references)
+            } else {
+                buildShortArticlePrompt(topic, style, length, extraInstruction, references)
+            }
+            val ok = runSingleStageWithFallback(
+                prompt = prompt,
+                stageLabel = "Artikel",
+                topic = topic,
+                style = style,
+                references = references,
+                accumulated = accumulated,
+                onDelta = { delta ->
+                    accumulated.append(delta)
+                    send(ArticleStreamEvent.Delta(delta))
+                },
+                onStatus = { label -> send(ArticleStreamEvent.Status(label)) }
+            )
+            if (!ok) {
                 send(
                     ArticleStreamEvent.PartialStop(
-                        "Koneksi ke Deo AI sempat padat di tengah penulisan. Hasil sementara sudah tersimpan — ketuk Lanjutkan untuk menuntaskan artikel."
+                        message = "Koneksi ke Deo AI sempat padat di tengah penulisan. Hasil sementara sudah tersimpan — ketuk Lanjutkan untuk menuntaskan artikel.",
+                        completedStageCount = 0,
+                        totalStages = 1
                     )
                 )
-            } else {
-                throw mapException(lastError ?: IllegalStateException("Layanan Deo AI sedang sibuk."))
+                return@channelFlow
+            }
+            appendBibliographyIfNeeded(references, accumulated) { text ->
+                send(ArticleStreamEvent.Delta(text))
             }
         } catch (e: CancellationException) {
             throw e
@@ -447,6 +661,98 @@ class AdminDeoArticleRepository {
             Log.e(TAG, "Article generation failed", e)
             throw mapException(e)
         }
+    }
+
+    private suspend fun appendBibliographyIfNeeded(
+        references: List<AdminAcademicRef>,
+        accumulated: StringBuilder,
+        emitDelta: suspend (String) -> Unit
+    ) {
+        if (references.isEmpty()) return
+        if (accumulated.toString().contains("## Daftar Pustaka", ignoreCase = true)) return
+        val bibMarkdown = buildVerifiedBibliographyMarkdown(references)
+        if (bibMarkdown.isBlank()) return
+        val prefix = when {
+            accumulated.endsWith("\n\n") -> ""
+            accumulated.endsWith("\n") -> "\n"
+            else -> "\n\n"
+        }
+        val chunk = "$prefix$bibMarkdown"
+        accumulated.append(chunk)
+        emitDelta(chunk)
+    }
+
+    private suspend fun runSingleStageWithFallback(
+        prompt: String,
+        stageLabel: String,
+        topic: String,
+        style: AdminArticleStyle,
+        references: List<AdminAcademicRef>,
+        accumulated: StringBuilder,
+        onDelta: suspend (String) -> Unit,
+        onStatus: suspend (String) -> Unit
+    ): Boolean {
+        val modelChain = listOf(
+            "Model Utama" to primaryArticleModel,
+            "Model Cadangan" to secondaryArticleModel,
+            "Model Ringan" to fallbackArticleModel,
+            "Model Ringan (ulang)" to fallbackArticleModel
+        )
+        var lastError: Exception? = null
+        var emittedThisStage = false
+
+        for ((attemptIdx, pair) in modelChain.withIndex()) {
+            val (modelLabel, model) = pair
+            if (attemptIdx > 0) {
+                currentCoroutineContext().ensureActive()
+                val waitMs = when (attemptIdx) {
+                    1 -> 900L
+                    2 -> 1_600L
+                    else -> 2_600L
+                }
+                onStatus(
+                    if (emittedThisStage) "Menyambung $stageLabel lewat $modelLabel..."
+                    else "Mengalihkan $stageLabel ke $modelLabel..."
+                )
+                delay(waitMs)
+            }
+
+            val activePrompt = if (emittedThisStage && accumulated.isNotBlank()) {
+                buildContinuationPrompt(topic, style, accumulated.toString(), references)
+            } else {
+                prompt
+            }
+
+            try {
+                val gotAny = collectStreamWithIdleTimeout(
+                    model = model,
+                    prompt = activePrompt,
+                    onDelta = { delta ->
+                        emittedThisStage = true
+                        onDelta(delta)
+                    }
+                )
+                if (gotAny) return true
+                lastError = IllegalStateException("Respons Deo AI kosong.")
+            } catch (e: CancellationException) {
+                if (e !is TimeoutCancellationException) throw e
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "$stageLabel attempt ${attemptIdx + 1} ($modelLabel) timed out")
+                lastError = e
+            } catch (e: Exception) {
+                if (!isTransientFailure(e)) {
+                    if (emittedThisStage) return false
+                    throw mapException(e)
+                }
+                Log.w(TAG, "$stageLabel attempt ${attemptIdx + 1} ($modelLabel) transient error: ${e.message}")
+                lastError = e
+            }
+        }
+
+        if (emittedThisStage || accumulated.isNotBlank()) {
+            return false
+        }
+        throw mapException(lastError ?: IllegalStateException("Layanan Deo AI sedang sibuk."))
     }
 
     private suspend fun collectStreamWithIdleTimeout(

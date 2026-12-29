@@ -56,6 +56,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -302,7 +303,9 @@ fun AdminDeoArticleTab(
                         color = InkSecondary
                     )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AdminArticleLength.entries.forEach { len ->
@@ -329,11 +332,27 @@ fun AdminDeoArticleTab(
                                     borderColor = GoldLine,
                                     selectedBorderColor = GoldBright
                                 ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("deo_length_${len.name.lowercase()}")
+                                modifier = Modifier.testTag("deo_length_${len.name.lowercase()}")
                             )
                         }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = GoldSubtle,
+                        border = BorderStroke(1.dp, GoldLine),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (ui.length.isMultiStageLong) {
+                                "Mode Jurnal Lengkap (6 tahap): Abstrak Bahasa Indonesia & Inggris, target 5.000–7.000 kata, dan Daftar Pustaka APA 7 otomatis."
+                            } else {
+                                "Otomatis menyertakan Abstrak Bahasa Indonesia & Inggris serta Daftar Pustaka APA 7."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GoldBright,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                     }
 
                     OutlinedTextField(
@@ -529,32 +548,54 @@ fun AdminDeoArticleTab(
                     border = BorderStroke(1.dp, GoldBorderStrong),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = GoldBright
-                        )
-                        Text(
-                            text = ui.statusLabel.ifBlank { "Memproses..." },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = GoldBright,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = viewModel::stopActiveTask,
-                            modifier = Modifier.testTag("deo_stop_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                Icons.Rounded.Stop,
-                                contentDescription = "Hentikan proses",
-                                tint = DangerCoral
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = GoldBright
+                            )
+                            Text(
+                                text = ui.statusLabel.ifBlank { "Memproses..." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = GoldBright,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = viewModel::stopActiveTask,
+                                modifier = Modifier.testTag("deo_stop_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Stop,
+                                    contentDescription = "Hentikan proses",
+                                    tint = DangerCoral
+                                )
+                            }
+                        }
+                        if (ui.isGenerating && ui.length.isMultiStageLong) {
+                            val progress = (ui.wordCount.toFloat() / ui.length.minWords.toFloat()).coerceIn(0f, 1f)
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                color = GoldMain,
+                                trackColor = CharcoalBase,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            )
+                            Text(
+                                text = "Tahap ${(ui.currentStageIndex + 1).coerceAtMost(ui.totalStageCount)}/${ui.totalStageCount} • ${ui.wordCount} / ${ui.length.wordTarget}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSecondary
                             )
                         }
                     }

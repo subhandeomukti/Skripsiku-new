@@ -102,7 +102,7 @@ object AdminCitationFormatter {
         }
     }
 
-    fun formatBibliographyApa7(ref: AdminAcademicRef): String {
+    fun formatBibliographyApa7(ref: AdminAcademicRef, markdownItalics: Boolean = false): String {
         val authorsList = splitAuthors(ref.authors).ifEmpty { listOf("Anonim") }
         val formattedAuthors = authorsList.map(::formatSingleApa).let { list ->
             when {
@@ -115,17 +115,27 @@ object AdminCitationFormatter {
         val year = ref.year.ifBlank { "t.t." }
         val title = ref.title.trim().trimEnd('.').ifBlank { "Tanpa Judul" }
         val journal = ref.journalName.trim().ifBlank { ref.sourceDb }
-        val volIssue = buildString {
-            if (ref.volume.isNotBlank()) {
-                append(", ${ref.volume.trim()}")
-                if (ref.issue.isNotBlank()) append("(${ref.issue.trim()})")
-            } else if (ref.issue.isNotBlank()) {
-                append(", (${ref.issue.trim()})")
+        val sourceAndVol = if (markdownItalics) {
+            when {
+                ref.volume.isNotBlank() && ref.issue.isNotBlank() -> "*$journal, ${ref.volume.trim()}*(${ref.issue.trim()})"
+                ref.volume.isNotBlank() -> "*$journal, ${ref.volume.trim()}*"
+                ref.issue.isNotBlank() -> "*$journal*, (${ref.issue.trim()})"
+                else -> "*$journal*"
             }
+        } else {
+            val volIssue = buildString {
+                if (ref.volume.isNotBlank()) {
+                    append(", ${ref.volume.trim()}")
+                    if (ref.issue.isNotBlank()) append("(${ref.issue.trim()})")
+                } else if (ref.issue.isNotBlank()) {
+                    append(", (${ref.issue.trim()})")
+                }
+            }
+            "$journal$volIssue"
         }
         val pagesPart = if (ref.pages.isNotBlank()) ", ${ref.pages.trim()}" else ""
         val doiPart = ref.doi.trim().takeIf { it.startsWith("10.") }?.let { " https://doi.org/$it" }.orEmpty()
-        return "$formattedAuthors ($year). $title. $journal$volIssue$pagesPart.$doiPart".trim()
+        return "$formattedAuthors ($year). $title. $sourceAndVol$pagesPart.$doiPart".trim()
     }
 }
 
