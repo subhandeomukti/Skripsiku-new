@@ -2,78 +2,93 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Nordic Monochrome Editorial Palette (Light Alabaster + Pure White + Obsidian Black)
-val CanvasLightTop = Color(0xFFF9FAFB)
-val CanvasLight = Color(0xFFF4F5F7)
-val CanvasLightBottom = Color(0xFFECEEF2)
+// Soft Light Neumorphism Palette (Matched 1:1 with KALAM Admin)
+val NeuBase = Color(0xFFE6EAEF)
+val NeuTop = Color(0xFFEDF1F5)
+val NeuBottom = Color(0xFFDDE3EB)
+val NeuSurface = Color(0xFFE9EDF2)
+val NeuRaised = Color(0xFFEEF1F5)
+val NeuInset = Color(0xFFDCE2EA)
+val NeuShadowLight = Color(0xFFFFFFFF)
+val NeuShadowDark = Color(0xFFBCC5D3)
+val NeuBorderSoft = Color(0x88FFFFFF)
+val NeuBorderHairline = Color(0xFFD0D8E3)
 
-val SurfacePureWhite = Color(0xFFFFFFFF)
-val SurfaceSubtle = Color(0xFFF8F9FB)
-val PillSurfaceNeutral = Color(0xFFF1F3F6)
-val HairlineBorder = Color(0xFFE5E7EB)
-val HairlineBorderStrong = Color(0xFFD1D5DB)
+// Core semantic tokens mapped to Soft Light Neumorphism
+val CanvasLightTop = NeuTop
+val CanvasLight = NeuBase
+val CanvasLightBottom = NeuBottom
 
-val ObsidianBlack = Color(0xFF0F1115)
-val CharcoalTile = Color(0xFF1A1D24)
-val InkPrimary = Color(0xFF0F1115)
-val InkSecondary = Color(0xFF6B7280)
-val InkTertiary = Color(0xFF9CA3AF)
+val SurfacePureWhite = NeuSurface
+val SurfaceSubtle = NeuInset
+val PillSurfaceNeutral = NeuInset
+val HairlineBorder = NeuBorderHairline
+val HairlineBorderStrong = Color(0xFFBAC5D4)
 
-val AccentCobalt = Color(0xFF2563EB)
-val AccentCobaltSoft = Color(0xFFEFF6FF)
-val SuccessGreen = Color(0xFF16A34A)
-val SuccessGreenSoft = Color(0xFFDCFCE7)
+val ObsidianBlack = Color(0xFF24313E)   // Bold Slate Charcoal matching KALAM Admin
+val CharcoalTile = Color(0xFF2E3C4B)
+val InkPrimary = Color(0xFF24313E)
+val InkSecondary = Color(0xFF566575)
+val InkTertiary = Color(0xFF7B8898)
 
-// Official KALAM Brand Identity Palette (Biru Zamrud, Putih, Emas)
-val KalamEmeraldBlue = Color(0xFF00637A)
-val KalamIconBg = Color(0xFF016887)
-val KalamGold = Color(0xFFD9A726)
-val KalamGoldSoft = Color(0xFFFCF4DC)
-val KalamBannerBg = Color(0xFFF7F7F7)
+// Crisp Neumorphic Periwinkle / Steel Blue active accent
+val AccentCobalt = Color(0xFF3E7BF0)
+val AccentCobaltDark = Color(0xFF2459C2)
+val AccentCobaltSoft = Color(0xFFDCE7FA)
+val AccentCobaltBorder = Color(0xFFA7C1F0)
+val SuccessGreen = Color(0xFF0E9162)
+val SuccessGreenSoft = Color(0xFFD6F0E6)
 
-// Backward-compatible semantic aliases unified to the light monochrome editorial theme
+// Official KALAM Brand Identity Palette
+val KalamEmeraldBlue = Color(0xFF2459C2)
+val KalamIconBg = Color(0xFFE9EDF2)
+val KalamGold = Color(0xFFB56E12)
+val KalamGoldSoft = Color(0xFFF7E8CC)
+val KalamBannerBg = NeuSurface
+
+// Backward-compatible semantic aliases unified to Soft Light Neumorphism
 val TealDeepTop = CanvasLightTop
 val TealMid = CanvasLight
 val TealBottom = CanvasLightBottom
 
-val FrostedMintSurface = SurfacePureWhite
-val FrostedMintElevated = SurfacePureWhite
+val FrostedMintSurface = NeuSurface
+val FrostedMintElevated = NeuRaised
 val InkDarkTeal = InkPrimary
 val InkMutedTeal = InkSecondary
 
-val GlassDarkPanel = SurfacePureWhite
-val GlassDarkPanelSubtle = SurfaceSubtle
-val GlassBorderLight = HairlineBorder
+val GlassDarkPanel = NeuSurface
+val GlassDarkPanelSubtle = NeuInset
+val GlassBorderLight = NeuBorderHairline
 val GlassBorderMint = HairlineBorderStrong
 
 val MintGlow = AccentCobalt
 val MintSoftBadge = AccentCobaltSoft
 val EmeraldAccent = AccentCobalt
-val AmberGold = Color(0xFFD97706)
-val AmberSoft = Color(0xFFFEF3C7)
-val CoralAlert = Color(0xFFDC2626)
+val AmberGold = Color(0xFFB56E12)
+val AmberSoft = Color(0xFFF7E8CC)
+val CoralAlert = Color(0xFFC93636)
 val CoralInk = Color(0xFF991B1B)
 
-val DockWhite = SurfacePureWhite
-val DockActivePill = ObsidianBlack
+val DockWhite = NeuSurface
+val DockActivePill = AccentCobalt
 val TextOnDark = InkPrimary
 val TextMutedOnDark = InkSecondary
 
 val LuminousBlue = AccentCobalt
-val LuminousBlueLight = Color(0xFF60A5FA)
+val LuminousBlueLight = Color(0xFF6B99F2)
 val LuminousBlueGlow = AccentCobalt
-val LuminousBlueDeep = ObsidianBlack
-val GlowingPillFill = ObsidianBlack
-val GlowingPillBorder = ObsidianBlack
+val LuminousBlueDeep = AccentCobaltDark
+val GlowingPillFill = AccentCobalt
+val GlowingPillBorder = AccentCobaltBorder
 val UnreadDotRed = Color(0xFFEF4444)
 
-val LiquidGlassTop = SurfacePureWhite
-val LiquidGlassMid = SurfacePureWhite
-val LiquidGlassBottom = SurfaceSubtle
+val LiquidGlassTop = NeuRaised
+val LiquidGlassMid = NeuSurface
+val LiquidGlassBottom = NeuInset
 
-val DarkGlassTop = SurfacePureWhite
-val DarkGlassBottom = SurfacePureWhite
+val DarkGlassTop = NeuSurface
+val DarkGlassBottom = NeuInset
 
-val GlassIconFill = SurfacePureWhite
-val GlassSearchTop = SurfacePureWhite
-val GlassSearchBottom = SurfacePureWhite
+val GlassIconFill = NeuSurface
+val GlassSearchTop = NeuInset
+val GlassSearchBottom = NeuInset

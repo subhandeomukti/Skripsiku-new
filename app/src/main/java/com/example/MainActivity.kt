@@ -1252,7 +1252,7 @@ private fun AuthenticatedSkripsiApp(
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (isExpandedWidth && setupModeDocType == null && editingSetupDoc == null && !showReportScreen && !showAdminScreen && !showPrayerScreen && !showGuideScreen && !showIazMakalahScreen && !isFullScreenReportViewer && !isClassroomFocusActive) {
                         NavigationRail(
-                            containerColor = com.example.ui.theme.SurfacePureWhite,
+                            containerColor = com.example.ui.theme.NeuSurface,
                             modifier = Modifier.fillMaxHeight()
                         ) {
                             destinations.forEach { dest ->
@@ -1263,8 +1263,8 @@ private fun AuthenticatedSkripsiApp(
                                     label = { Text(dest.label) },
                                     colors = NavigationRailItemDefaults.colors(
                                         selectedIconColor = Color.White,
-                                        selectedTextColor = com.example.ui.theme.InkPrimary,
-                                        indicatorColor = com.example.ui.theme.ObsidianBlack,
+                                        selectedTextColor = com.example.ui.theme.AccentCobaltDark,
+                                        indicatorColor = com.example.ui.theme.AccentCobalt,
                                         unselectedIconColor = com.example.ui.theme.InkSecondary,
                                         unselectedTextColor = com.example.ui.theme.InkSecondary
                                     )

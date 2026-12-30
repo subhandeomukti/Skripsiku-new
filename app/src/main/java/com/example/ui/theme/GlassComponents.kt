@@ -7,7 +7,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +38,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -53,22 +53,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val FrostedLightColorScheme = lightColorScheme(
-    primary = ObsidianBlack,
+    primary = AccentCobalt,
     onPrimary = Color.White,
     primaryContainer = AccentCobaltSoft,
-    onPrimaryContainer = InkPrimary,
-    secondary = AccentCobalt,
+    onPrimaryContainer = AccentCobaltDark,
+    secondary = AccentCobaltDark,
     onSecondary = Color.White,
-    secondaryContainer = PillSurfaceNeutral,
+    secondaryContainer = NeuInset,
     onSecondaryContainer = InkPrimary,
-    background = CanvasLight,
+    background = NeuBase,
     onBackground = InkPrimary,
-    surface = SurfacePureWhite,
+    surface = NeuSurface,
     onSurface = InkPrimary,
-    surfaceVariant = PillSurfaceNeutral,
+    surfaceVariant = NeuInset,
     onSurfaceVariant = InkSecondary,
-    outline = HairlineBorderStrong,
-    outlineVariant = HairlineBorder,
+    outline = NeuBorderHairline,
+    outlineVariant = AccentCobaltBorder,
     error = CoralAlert,
     onError = Color.White
 )
@@ -90,9 +90,26 @@ fun MistyBackground(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(CanvasLightTop, CanvasLight, CanvasLightBottom)
+                    colors = listOf(NeuTop, NeuBase, NeuBottom)
                 )
             )
+            .drawBehind {
+                // Subtle Neumorphic halftone dot cluster accent matching KALAM Admin
+                val dotColor = NeuShadowDark.copy(alpha = 0.25f)
+                val spacing = 14.dp.toPx()
+                for (row in 0..4) {
+                    for (col in 0..5) {
+                        drawCircle(
+                            color = dotColor,
+                            radius = 1.3.dp.toPx(),
+                            center = Offset(
+                                x = size.width - (col * spacing) - 20.dp.toPx(),
+                                y = (row * spacing) + 42.dp.toPx()
+                            )
+                        )
+                    }
+                }
+            }
     ) {
         content()
     }
@@ -105,12 +122,13 @@ fun FrostedLightCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .neuRaised(cornerRadius = 22.dp, elevation = 5.dp, backgroundColor = NeuSurface),
         shape = RoundedCornerShape(22.dp),
-        color = SurfacePureWhite,
+        color = NeuSurface,
         contentColor = InkPrimary,
-        border = BorderStroke(1.dp, HairlineBorder),
-        shadowElevation = 2.dp
+        shadowElevation = 0.dp
     ) {
         MaterialTheme(colorScheme = FrostedLightColorScheme) {
             CompositionLocalProvider(LocalContentColor provides InkPrimary) {
@@ -133,22 +151,26 @@ fun LiquidGlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val bgColor = if (featuredDark) ObsidianBlack else SurfacePureWhite
-    val borderColor = if (featuredDark) Color(0xFF232730) else HairlineBorder
+    val bgColor = if (featuredDark) ObsidianBlack else NeuSurface
     val contentInk = if (featuredDark) Color.White else InkPrimary
-    val elevation = if (featuredDark) 6.dp else 2.dp
+    val elevation = if (featuredDark) 7.dp else 5.dp
 
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .neuRaised(
+                cornerRadius = 22.dp,
+                elevation = elevation,
+                backgroundColor = bgColor,
+                showInnerRim = !featuredDark
+            )
             .clip(shape)
             .then(clickMod),
         shape = shape,
         color = bgColor,
         contentColor = contentInk,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = elevation
+        shadowElevation = 0.dp
     ) {
         CompositionLocalProvider(LocalContentColor provides contentInk) {
             Column(
@@ -180,20 +202,24 @@ fun GlowingActionPill(
     active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (active) ObsidianBlack else PillSurfaceNeutral
+    val bgColor = if (active) AccentCobalt else NeuInset
     val textColor = if (active) Color.White else InkPrimary
-    val borderColor = if (active) ObsidianBlack else HairlineBorder
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor)
+    val pillModifier = if (active) {
+        modifier.neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = bgColor, showInnerRim = false)
+    } else {
+        modifier.neuInset(cornerRadius = 24.dp, depth = 2.dp, backgroundColor = bgColor)
+    }
+    Box(
+        modifier = pillModifier
+            .clip(CircleShape)
+            .background(bgColor),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = textColor,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
@@ -204,7 +230,7 @@ fun GlowingActionPill(
 @Composable
 fun StatusPill(
     text: String,
-    containerColor: Color = PillSurfaceNeutral,
+    containerColor: Color = NeuInset,
     contentColor: Color = InkPrimary,
     modifier: Modifier = Modifier
 ) {
@@ -217,7 +243,7 @@ fun StatusPill(
             text = text,
             color = contentColor,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -244,27 +270,20 @@ fun FloatingBottomDock(
         Box(
             modifier = Modifier
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .widthIn(max = 540.dp)
                 .fillMaxWidth()
         ) {
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = 14.dp,
-                        shape = RoundedCornerShape(28.dp),
-                        ambientColor = Color(0x280F1115),
-                        spotColor = Color(0x280F1115)
-                    ),
-                shape = RoundedCornerShape(28.dp),
-                color = SurfacePureWhite,
-                border = BorderStroke(1.dp, HairlineBorder)
+                    .neuRaised(cornerRadius = 32.dp, elevation = 8.dp, backgroundColor = NeuSurface)
+                    .clip(CircleShape)
+                    .background(NeuSurface)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -274,26 +293,23 @@ fun FloatingBottomDock(
                             Box(
                                 modifier = Modifier
                                     .weight(1.05f)
-                                    .height(58.dp)
+                                    .height(56.dp)
                                     .clickable { onSelect(dest.route) }
                                     .testTag("dock_${dest.route}"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .offset(y = (-4).dp)
+                                        .offset(y = (-3).dp)
                                         .size(52.dp)
-                                        .shadow(
-                                            elevation = if (active) 10.dp else 6.dp,
-                                            shape = CircleShape,
-                                            ambientColor = Color(0x330F1115),
-                                            spotColor = Color(0x330F1115)
+                                        .neuRaised(
+                                            cornerRadius = 26.dp,
+                                            elevation = if (active) 6.dp else 4.dp,
+                                            backgroundColor = if (active) AccentCobalt else ObsidianBlack,
+                                            showInnerRim = false
                                         )
                                         .clip(CircleShape)
-                                        .background(Color(0xFFECEFF4))
-                                        .padding(4.dp)
-                                        .clip(CircleShape)
-                                        .background(if (active) ObsidianBlack else Color(0xFF1B1F27)),
+                                        .background(if (active) AccentCobalt else ObsidianBlack),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(
@@ -304,11 +320,11 @@ fun FloatingBottomDock(
                                             imageVector = dest.icon,
                                             contentDescription = dest.label,
                                             tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                         Text(
                                             text = dest.label,
-                                            fontSize = 9.sp,
+                                            fontSize = 8.5.sp,
                                             lineHeight = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
@@ -318,14 +334,24 @@ fun FloatingBottomDock(
                                 }
                             }
                         } else {
-                            Box(
-                                modifier = Modifier
+                            val itemMod = if (active) {
+                                Modifier
                                     .weight(1f)
-                                    .height(56.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(if (active) PillSurfaceNeutral else Color.Transparent)
+                                    .height(52.dp)
+                                    .neuInset(cornerRadius = 22.dp, depth = 3.dp, backgroundColor = NeuInset)
+                                    .clip(RoundedCornerShape(22.dp))
                                     .clickable { onSelect(dest.route) }
-                                    .testTag("dock_${dest.route}"),
+                                    .testTag("dock_${dest.route}")
+                            } else {
+                                Modifier
+                                    .weight(1f)
+                                    .height(52.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .clickable { onSelect(dest.route) }
+                                    .testTag("dock_${dest.route}")
+                            }
+                            Box(
+                                modifier = itemMod,
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(
@@ -335,16 +361,16 @@ fun FloatingBottomDock(
                                     Icon(
                                         imageVector = dest.icon,
                                         contentDescription = dest.label,
-                                        tint = if (active) ObsidianBlack else InkSecondary,
-                                        modifier = Modifier.size(21.dp)
+                                        tint = if (active) AccentCobalt else InkSecondary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = dest.label,
-                                        fontSize = 11.sp,
-                                        lineHeight = 13.sp,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 12.sp,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) ObsidianBlack else InkSecondary,
+                                        color = if (active) AccentCobaltDark else InkSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

@@ -110,11 +110,15 @@ import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.InkTertiary
 import com.example.ui.theme.KalamIconBg
+import com.example.ui.theme.NeuInset
+import com.example.ui.theme.NeuSurface
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
 import com.example.ui.theme.SurfacePureWhite
 import com.example.ui.theme.SurfaceSubtle
+import com.example.ui.theme.neuInset
+import com.example.ui.theme.neuRaised
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -263,16 +267,18 @@ fun DashboardScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KalamIconBg),
+                            .size(48.dp)
+                            .neuRaised(cornerRadius = 15.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(NeuSurface)
+                            .padding(4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
                             painter = painterResource(R.drawable.ic_skripsiku_mark),
                             contentDescription = "Logo ${BuildConfig.APP_DISPLAY_NAME}",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(11.dp))
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -310,27 +316,22 @@ fun DashboardScreen(
                 }
 
                 Box {
-                    IconButton(
-                        onClick = { showOverflowMenu = true },
+                    Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .testTag("dashboard_overflow_menu_button")
+                            .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                            .clip(CircleShape)
+                            .background(NeuSurface)
+                            .clickable { showOverflowMenu = true }
+                            .testTag("dashboard_overflow_menu_button"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(SurfacePureWhite)
-                                .border(1.dp, HairlineBorder, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreHoriz,
-                                contentDescription = "Menu lainnya",
-                                tint = InkPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = "Menu lainnya",
+                            tint = InkPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
 
                     DropdownMenu(
@@ -1508,13 +1509,12 @@ private fun MockupActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = SurfacePureWhite,
-        border = BorderStroke(1.dp, HairlineBorder),
+    Box(
         modifier = modifier
-            .height(68.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(70.dp)
+            .neuRaised(cornerRadius = 20.dp, elevation = 5.dp, backgroundColor = NeuSurface)
+            .clip(RoundedCornerShape(20.dp))
+            .background(NeuSurface)
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1526,16 +1526,17 @@ private fun MockupActionTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AccentCobaltSoft),
+                    .size(42.dp)
+                    .neuRaised(cornerRadius = 21.dp, elevation = 3.5.dp, backgroundColor = NeuSurface)
+                    .clip(CircleShape)
+                    .background(NeuSurface),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
                     tint = AccentCobalt,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1568,13 +1569,12 @@ private fun MockupTemplateTile(
     logoBg: Color = SurfaceSubtle,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = SurfacePureWhite,
-        border = BorderStroke(1.dp, HairlineBorder),
+    Box(
         modifier = modifier
-            .height(68.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .height(70.dp)
+            .neuRaised(cornerRadius = 20.dp, elevation = 5.dp, backgroundColor = NeuSurface)
+            .clip(RoundedCornerShape(20.dp))
+            .background(NeuSurface)
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1586,11 +1586,10 @@ private fun MockupTemplateTile(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(logoBg)
-                    .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
-                    .padding(3.dp),
+                    .size(38.dp)
+                    .neuInset(cornerRadius = 11.dp, depth = 2.5.dp, backgroundColor = logoBg)
+                    .clip(RoundedCornerShape(11.dp))
+                    .padding(4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 logo()
@@ -1624,14 +1623,13 @@ private fun MockupContinueRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = SurfacePureWhite,
-        border = BorderStroke(1.dp, HairlineBorder),
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .neuRaised(cornerRadius = 20.dp, elevation = 5.dp, backgroundColor = NeuSurface)
+            .clip(RoundedCornerShape(20.dp))
+            .background(NeuSurface)
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1643,9 +1641,10 @@ private fun MockupContinueRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AccentCobaltSoft),
+                    .size(44.dp)
+                    .neuRaised(cornerRadius = 22.dp, elevation = 3.5.dp, backgroundColor = NeuSurface)
+                    .clip(CircleShape)
+                    .background(NeuSurface),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1689,11 +1688,11 @@ private fun MinimalistSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.height(50.dp),
-        shape = CircleShape,
-        color = SurfacePureWhite,
-        border = BorderStroke(1.dp, HairlineBorder)
+    Box(
+        modifier = modifier
+            .height(50.dp)
+            .neuInset(cornerRadius = 25.dp, depth = 3.dp, backgroundColor = NeuInset)
+            .clip(CircleShape)
     ) {
         Row(
             modifier = Modifier

@@ -73,8 +73,11 @@ import com.example.ui.theme.KalamGold
 import com.example.ui.theme.KalamIconBg
 import com.example.ui.theme.MintGlow
 import com.example.ui.theme.MistyBackground
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.NeuSurface
 import com.example.ui.theme.TextMutedOnDark
 import com.example.ui.theme.TextOnDark
+import com.example.ui.theme.neuRaised
 
 @Composable
 fun AuthScreen(onAuthSuccess: () -> Unit) {
@@ -107,25 +110,28 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(92.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(KalamIconBg),
+                    .size(98.dp)
+                    .neuRaised(cornerRadius = 26.dp, elevation = 6.dp, backgroundColor = NeuSurface)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(NeuSurface)
+                    .padding(10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(R.drawable.ic_skripsiku_mark),
                     contentDescription = "Logo ${BuildConfig.APP_DISPLAY_NAME}",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
                 )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
-                text = BuildConfig.APP_DISPLAY_NAME,
+                text = BuildConfig.APP_DISPLAY_NAME.uppercase(),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = KalamEmeraldBlue
+                letterSpacing = 0.8.sp,
+                color = InkDarkTeal
             )
             Text(
                 text = stringResource(R.string.app_tagline),
