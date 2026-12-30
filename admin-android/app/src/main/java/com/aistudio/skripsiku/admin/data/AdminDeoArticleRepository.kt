@@ -268,9 +268,9 @@ class AdminDeoArticleRepository {
             instruction = """
                 Tulis TEPAT bagian berikut (tanpa bagian lain):
                 1. `# [Judul artikel akademik yang kuat, spesifik, dan sesuai topik]` (1 baris).
-                2. `## Abstrak` — 1 paragraf padat dalam Bahasa Indonesia baku (200–250 kata) mencakup latar belakang singkat, tujuan kajian, pendekatan/metode, sintesis temuan utama, serta implikasi.
+                2. `## Abstrak` — 1 paragraf padat dalam Bahasa Indonesia baku (200–250 kata) mencakup latar belakang singkat, tujuan kajian, pendekatan/metode, sintesis temuan utama, serta implikasi. WAJIB TANPA sitasi dalam teks (DILARANG menulis nama penulis, tahun seperti (Rahmawati, 2023), atau nomor referensi [1]).
                 3. `*Kata Kunci:*` diikuti 5 kata kunci akademik Indonesia dipisahkan koma.
-                4. `## Abstract` — terjemahan akademik berbahasa Inggris yang alami dan presisi dari Abstrak Bahasa Indonesia di atas (200–250 words).
+                4. `## Abstract` — terjemahan akademik berbahasa Inggris yang alami dan presisi dari Abstrak Bahasa Indonesia di atas (200–250 words). STRICTLY NO in-text citations (do NOT include author-year or numeric citations such as (Smith, 2023) or [1]).
                 5. `*Keywords:*` diikuti 5 kata kunci akademik Inggris dipisahkan koma.
                 JANGAN menulis Pendahuluan atau Daftar Pustaka di tahap ini.
             """.trimIndent()
@@ -422,7 +422,8 @@ class AdminDeoArticleRepository {
 
             ATURAN WAJIB (APA 7 & KEJUJURAN ILMIAH):
             - Tulis Bahasa Indonesia akademik baku (EYD V), mengalir, dalam, argumentatif, dan tidak mengulang-ulang kalimat yang sama. (Khusus bagian `## Abstract` dan `*Keywords:*`, tulis dalam Bahasa Inggris akademik yang natural.)
-            - Gunakan sitasi dalam teks **APA 7** persis seperti kolom "Sitasi APA 7" (contoh: (Rahmawati, 2023) atau (Putra & Sari, 2022) atau (Hidayat dkk., 2024)).
+            - Khusus bagian `## Abstrak` dan `## Abstract`: **WAJIB TANPA SITASI** (jangan mencantumkan `(Penulis, Tahun)` maupun `[1]` di dalam abstrak).
+            - Untuk bagian isi (Pendahuluan, Tinjauan Literatur, Metodologi, Hasil dan Pembahasan), gunakan sitasi dalam teks **APA 7** persis seperti kolom "Sitasi APA 7" (contoh: (Rahmawati, 2023) atau (Putra & Sari, 2022) atau (Hidayat dkk., 2024)).
             - DILARANG mengarang penulis, tahun, judul jurnal, DOI, atau angka statistik fiktif yang tidak ada di abstrak/metadata sumber.
             - Gunakan heading Markdown rapi (`# `, `## `, `### `), cetak tebal `**...**` seperlunya, dan cetak miring `*...*` untuk istilah asing/bahasa daerah.
             - Patuhi target panjang **${stage.targetWords}** agar total keseluruhan artikel benar-benar mencapai **5.000–7.000 kata**.
@@ -453,8 +454,8 @@ class AdminDeoArticleRepository {
 
             STRUKTUR WAJIB ARTIKEL:
             1. Judul artikel kuat & spesifik (`# Judul`).
-            2. `## Abstrak` (Bahasa Indonesia, 120–180 kata) + `*Kata Kunci:*` (4–5 kata).
-            3. `## Abstract` (Bahasa Inggris akademik, 120–180 words) + `*Keywords:*` (4–5 words).
+            2. `## Abstrak` (Bahasa Indonesia, 120–180 kata, **TANPA sitasi dalam teks**) + `*Kata Kunci:*` (4–5 kata).
+            3. `## Abstract` (Bahasa Inggris akademik, 120–180 words, **NO in-text citations**) + `*Keywords:*` (4–5 words).
             4. `## Pendahuluan`
             5. `## Tinjauan Literatur`
             6. `## Pembahasan`
@@ -463,7 +464,8 @@ class AdminDeoArticleRepository {
 
             ATURAN WAJIB:
             - Bahasa Indonesia baku (EYD V), kecuali `## Abstract` dan `*Keywords:*` dalam Bahasa Inggris akademik.
-            - Gunakan sitasi dalam teks format **APA 7** persis seperti kolom "Sitasi APA 7".
+            - Bagian `## Abstrak` dan `## Abstract` **DILARANG** memuat sitasi apa pun (tanpa `(Penulis, Tahun)` dan tanpa `[1]`).
+            - Gunakan sitasi dalam teks format **APA 7** hanya di bagian isi persis seperti kolom "Sitasi APA 7".
             - DILARANG mengarang penulis, tahun, judul jurnal, DOI, atau statistik fiktif.
             - Gunakan heading Markdown sederhana (`# `, `## `, `### `) dan cetak miring `*...*` untuk istilah asing.
         """.trimIndent()
@@ -806,5 +808,44 @@ class AdminDeoArticleRepository {
             producer.cancel()
         }
         gotAny
+    }
+
+    companion object {
+        private val ABSTRACT_HEADING_REGEX = Regex("""^#{1,3}\s+(?:abstrak|abstract)\s*$""", RegexOption.IGNORE_CASE)
+        private val ANY_HEADING_REGEX = Regex("""^#{1,3}\s+.+$""")
+        private val KEYWORDS_LINE_REGEX = Regex("""^\*{0,2}(?:kata\s+kunci|keywords?)\s*:\*{0,2}""", RegexOption.IGNORE_CASE)
+        private val AUTHOR_YEAR_CITATION_REGEX = Regex("""\s*\((?=[^()]*[A-Za-zÀ-ÿ])[^()]*,\s*(?:19|20)\d{2}[a-z]?(?:\s*[:;,]\s*[^()]*)?\)""")
+        private val NUMERIC_CITATION_REGEX = Regex("""\s*\[\d+(?:\s*[,;–-]\s*\d+)*\]""")
+        private val SPACE_BEFORE_PUNCT_REGEX = Regex("""\s+([.,;:!?])""")
+        private val MULTI_SPACE_REGEX = Regex(""" {2,}""")
+
+        /**
+         * Ensures Indonesian `## Abstrak` and English `## Abstract` paragraphs never contain
+         * author-year or numeric in-text citations while keeping keywords, acronyms, and body sections intact.
+         */
+        fun stripCitationsFromAbstracts(markdown: String): String {
+            if (markdown.isBlank()) return markdown
+            var inAbstract = false
+            return markdown.lines().joinToString("\n") { line ->
+                val trimmed = line.trim()
+                when {
+                    ABSTRACT_HEADING_REGEX.matches(trimmed) -> {
+                        inAbstract = true
+                        line
+                    }
+                    inAbstract && (KEYWORDS_LINE_REGEX.containsMatchIn(trimmed) || ANY_HEADING_REGEX.matches(trimmed)) -> {
+                        inAbstract = false
+                        line
+                    }
+                    inAbstract && trimmed.isNotEmpty() -> {
+                        var cleaned = AUTHOR_YEAR_CITATION_REGEX.replace(line, "")
+                        cleaned = NUMERIC_CITATION_REGEX.replace(cleaned, "")
+                        cleaned = SPACE_BEFORE_PUNCT_REGEX.replace(cleaned, "$1")
+                        MULTI_SPACE_REGEX.replace(cleaned, " ").trimEnd()
+                    }
+                    else -> line
+                }
+            }
+        }
     }
 }

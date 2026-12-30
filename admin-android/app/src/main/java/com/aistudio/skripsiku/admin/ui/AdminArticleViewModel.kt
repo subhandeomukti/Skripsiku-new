@@ -316,8 +316,14 @@ class AdminArticleViewModel(
                             }
                         }
                         is ArticleStreamEvent.StageCompleted -> {
+                            val sanitized = AdminDeoArticleRepository.stripCitationsFromAbstracts(buffer.toString())
+                            if (sanitized != buffer.toString()) {
+                                buffer.clear()
+                                buffer.append(sanitized)
+                            }
                             _uiState.update {
                                 it.copy(
+                                    generatedArticle = sanitized,
                                     completedStageCount = event.completedStageCount,
                                     totalStageCount = event.totalStages
                                 )
@@ -335,23 +341,27 @@ class AdminArticleViewModel(
                     }
                 }
 
+                val finalArticle = AdminDeoArticleRepository.stripCitationsFromAbstracts(buffer.toString())
                 _uiState.update {
                     if (partialNote != null) {
                         it.copy(
                             isGenerating = false,
+                            generatedArticle = finalArticle,
                             statusLabel = "",
                             errorMessage = partialNote,
                             isPartialResult = true,
                             infoMessage = "Sebagian artikel tersimpan (${it.wordCount} kata)."
                         )
                     } else {
+                        val cleanWords = finalArticle.trim().split(Regex("\\s+")).count { w -> w.isNotBlank() }
                         it.copy(
                             isGenerating = false,
+                            generatedArticle = finalArticle,
                             statusLabel = "",
                             completedStageCount = expectedStages,
                             errorMessage = null,
                             isPartialResult = false,
-                            infoMessage = "Artikel selesai disusun (${it.wordCount} kata) dengan Abstrak ID/EN & APA 7."
+                            infoMessage = "Artikel selesai disusun ($cleanWords kata) • Abstrak ID/EN tanpa sitasi & APA 7."
                         )
                     }
                 }

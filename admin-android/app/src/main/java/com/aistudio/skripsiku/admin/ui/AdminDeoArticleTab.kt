@@ -352,9 +352,9 @@ fun AdminDeoArticleTab(
                     ) {
                         Text(
                             text = if (ui.length.isMultiStageLong) {
-                                "Mode Jurnal Lengkap (6 tahap): Abstrak Bahasa Indonesia & Inggris, target 5.000–7.000 kata, dan Daftar Pustaka APA 7 otomatis."
+                                "Mode Jurnal Lengkap (6 tahap): Abstrak Bahasa Indonesia & Inggris (tanpa sitasi), target 5.000–7.000 kata, dan Daftar Pustaka APA 7 otomatis."
                             } else {
-                                "Otomatis menyertakan Abstrak Bahasa Indonesia & Inggris serta Daftar Pustaka APA 7."
+                                "Otomatis menyertakan Abstrak Bahasa Indonesia & Inggris (tanpa sitasi) serta Daftar Pustaka APA 7."
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = GoldBright,
