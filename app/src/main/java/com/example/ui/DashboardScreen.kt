@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -117,6 +119,8 @@ import com.example.ui.theme.PillSurfaceNeutral
 import com.example.ui.theme.StatusPill
 import com.example.ui.theme.SurfacePureWhite
 import com.example.ui.theme.SurfaceSubtle
+import com.example.ui.theme.AmberSoft
+import com.example.ui.theme.ThemeController
 import com.example.ui.theme.neuInset
 import com.example.ui.theme.neuRaised
 import kotlinx.coroutines.delay
@@ -315,24 +319,48 @@ fun DashboardScreen(
                     }
                 }
 
-                Box {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val toggleContext = androidx.compose.ui.platform.LocalContext.current
+                    val isDark = ThemeController.isDarkMode
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
                             .clip(CircleShape)
                             .background(NeuSurface)
-                            .clickable { showOverflowMenu = true }
-                            .testTag("dashboard_overflow_menu_button"),
+                            .clickable { ThemeController.toggle(toggleContext) }
+                            .testTag("dashboard_theme_toggle_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "Menu lainnya",
-                            tint = InkPrimary,
-                            modifier = Modifier.size(21.dp)
+                            imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (isDark) "Aktifkan mode terang" else "Aktifkan mode gelap",
+                            tint = if (isDark) AmberGold else InkPrimary,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
+
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                                .clip(CircleShape)
+                                .background(NeuSurface)
+                                .clickable { showOverflowMenu = true }
+                                .testTag("dashboard_overflow_menu_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = "Menu lainnya",
+                                tint = InkPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
 
                     DropdownMenu(
                         expanded = showOverflowMenu,
@@ -423,6 +451,26 @@ fun DashboardScreen(
                             },
                             modifier = Modifier.testTag("dashboard_cross_platform_portal_card")
                         )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (ThemeController.isDarkMode) "Mode Terang" else "Mode Gelap",
+                                    color = InkPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (ThemeController.isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                    contentDescription = null,
+                                    tint = if (ThemeController.isDarkMode) AmberGold else InkPrimary
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                ThemeController.toggle(toggleContext)
+                            },
+                            modifier = Modifier.testTag("menu_theme_toggle_button")
+                        )
                         HorizontalDivider(color = HairlineBorder)
                         DropdownMenuItem(
                             text = { Text("Keluar", color = CoralAlert, fontWeight = FontWeight.SemiBold) },
@@ -434,6 +482,7 @@ fun DashboardScreen(
                             modifier = Modifier.testTag("sign_out_button")
                         )
                     }
+                    }
                 }
             }
         }
@@ -444,8 +493,8 @@ fun DashboardScreen(
                 var expanded by remember(founderMessage) { mutableStateOf(false) }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFAF6F0),
-                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.28f)),
+                    color = AmberSoft,
+                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.32f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -526,9 +575,9 @@ fun DashboardScreen(
         if (!playingAdzanTitle.isNullOrBlank()) {
             item {
                 Surface(
-                    color = Color(0xFFFEF2F2),
+                    color = CoralAlert.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.25f)),
+                    border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

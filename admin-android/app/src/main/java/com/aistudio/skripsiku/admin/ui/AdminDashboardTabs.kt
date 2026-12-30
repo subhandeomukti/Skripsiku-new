@@ -581,6 +581,36 @@ fun SystemTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
+            val toggleCtx = androidx.compose.ui.platform.LocalContext.current
+            val isDark = com.aistudio.skripsiku.admin.ui.theme.AdminThemeController.isDarkMode
+            SectionCard(title = "Tampilan (Mode Terang & Gelap)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = if (isDark) "Mode Gelap Aktif" else "Mode Terang Aktif",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = "Sesuaikan tampilan Soft Neumorphism sesuai kenyamanan mata.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InkSecondary
+                        )
+                    }
+                    Switch(
+                        checked = isDark,
+                        onCheckedChange = { com.aistudio.skripsiku.admin.ui.theme.AdminThemeController.setDarkMode(toggleCtx, it) },
+                        modifier = Modifier.testTag("admin_system_dark_mode_switch")
+                    )
+                }
+            }
+        }
+        item {
             SectionCard(title = "Update Aplikasi Admin (Otomatis)") {
                 Text(
                     text = "Versi terpasang: v${BuildConfig.VERSION_NAME} (Build #${BuildConfig.VERSION_CODE})",

@@ -130,13 +130,11 @@ fun FrostedLightCard(
         contentColor = InkPrimary,
         shadowElevation = 0.dp
     ) {
-        MaterialTheme(colorScheme = FrostedLightColorScheme) {
-            CompositionLocalProvider(LocalContentColor provides InkPrimary) {
-                Column(
-                    modifier = Modifier.padding(padding),
-                    content = content
-                )
-            }
+        CompositionLocalProvider(LocalContentColor provides InkPrimary) {
+            Column(
+                modifier = Modifier.padding(padding),
+                content = content
+            )
         }
     }
 }

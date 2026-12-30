@@ -1,12 +1,15 @@
 package com.example.ui.theme
 
+import android.app.Activity
 import android.graphics.Paint as AndroidPaint
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -23,19 +26,21 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 
 /**
- * Draws an authentic soft light Neumorphism raised surface using dual opposing shadows
- * (top-left pure white highlight + bottom-right cool slate drop shadow) plus a subtle white rim.
+ * Draws an authentic soft Neumorphism raised surface using dual opposing shadows
+ * (adapted automatically for both Light alabaster and Dark slate themes).
  */
 fun Modifier.neuRaised(
     cornerRadius: Dp = 22.dp,
     elevation: Dp = 5.dp,
     backgroundColor: Color = NeuSurface,
-    shadowLight: Color = NeuShadowLight.copy(alpha = 0.90f),
-    shadowDark: Color = NeuShadowDark.copy(alpha = 0.62f),
+    shadowLight: Color = NeuShadowLight.copy(alpha = if (ThemeController.isDarkMode) 0.52f else 0.90f),
+    shadowDark: Color = NeuShadowDark.copy(alpha = if (ThemeController.isDarkMode) 0.85f else 0.62f),
     showInnerRim: Boolean = true
 ): Modifier = this.drawBehind {
     val radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
@@ -78,13 +83,11 @@ fun Modifier.neuRaised(
     }
 
     if (showInnerRim) {
+        val rimHighlight = if (ThemeController.isDarkMode) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.72f)
+        val rimShadow = if (ThemeController.isDarkMode) Color.Black.copy(alpha = 0.28f) else NeuShadowDark.copy(alpha = 0.16f)
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.72f),
-                    Color.Transparent,
-                    NeuShadowDark.copy(alpha = 0.16f)
-                ),
+                colors = listOf(rimHighlight, Color.Transparent, rimShadow),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
             ),
@@ -96,14 +99,14 @@ fun Modifier.neuRaised(
 }
 
 /**
- * Draws a soft pressed/inset Neumorphic well (ideal for active dock pills, search bars, and inputs).
+ * Draws a soft pressed/inset Neumorphic well adapted automatically for Light and Dark modes.
  */
 fun Modifier.neuInset(
     cornerRadius: Dp = 18.dp,
     depth: Dp = 3.5.dp,
     backgroundColor: Color = NeuInset,
-    shadowLight: Color = Color.White.copy(alpha = 0.82f),
-    shadowDark: Color = NeuShadowDark.copy(alpha = 0.55f)
+    shadowLight: Color = if (ThemeController.isDarkMode) Color(0x38FFFFFF) else Color.White.copy(alpha = 0.82f),
+    shadowDark: Color = NeuShadowDark.copy(alpha = if (ThemeController.isDarkMode) 0.75f else 0.55f)
 ): Modifier = this.drawWithContent {
     val radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
     val depthPx = depth.toPx()
@@ -138,27 +141,6 @@ fun Modifier.neuInset(
     drawContent()
 }
 
-private val SkripsiKuColorScheme = lightColorScheme(
-    primary = AccentCobalt,
-    onPrimary = Color.White,
-    primaryContainer = AccentCobaltSoft,
-    onPrimaryContainer = AccentCobaltDark,
-    secondary = AccentCobaltDark,
-    onSecondary = Color.White,
-    secondaryContainer = NeuInset,
-    onSecondaryContainer = InkPrimary,
-    background = NeuBase,
-    onBackground = InkPrimary,
-    surface = NeuSurface,
-    onSurface = InkPrimary,
-    surfaceVariant = NeuInset,
-    onSurfaceVariant = InkSecondary,
-    outline = NeuBorderHairline,
-    outlineVariant = AccentCobaltBorder,
-    error = CoralAlert,
-    onError = Color.White
-)
-
 val SkripsiKuShapes = Shapes(
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(20.dp),
@@ -168,8 +150,64 @@ val SkripsiKuShapes = Shapes(
 
 @Composable
 fun SkripsiKuTheme(content: @Composable () -> Unit) {
+    val isDark = ThemeController.isDarkMode
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
+        }
+    }
+
+    val colorScheme = if (isDark) {
+        darkColorScheme(
+            primary = AccentCobalt,
+            onPrimary = Color.White,
+            primaryContainer = AccentCobaltSoft,
+            onPrimaryContainer = AccentCobaltDark,
+            secondary = AccentCobaltDark,
+            onSecondary = Color(0xFF0E1117),
+            secondaryContainer = NeuInset,
+            onSecondaryContainer = InkPrimary,
+            background = NeuBase,
+            onBackground = InkPrimary,
+            surface = NeuSurface,
+            onSurface = InkPrimary,
+            surfaceVariant = NeuInset,
+            onSurfaceVariant = InkSecondary,
+            outline = NeuBorderHairline,
+            outlineVariant = AccentCobaltBorder,
+            error = CoralAlert,
+            onError = Color.White
+        )
+    } else {
+        lightColorScheme(
+            primary = AccentCobalt,
+            onPrimary = Color.White,
+            primaryContainer = AccentCobaltSoft,
+            onPrimaryContainer = AccentCobaltDark,
+            secondary = AccentCobaltDark,
+            onSecondary = Color.White,
+            secondaryContainer = NeuInset,
+            onSecondaryContainer = InkPrimary,
+            background = NeuBase,
+            onBackground = InkPrimary,
+            surface = NeuSurface,
+            onSurface = InkPrimary,
+            surfaceVariant = NeuInset,
+            onSurfaceVariant = InkSecondary,
+            outline = NeuBorderHairline,
+            outlineVariant = AccentCobaltBorder,
+            error = CoralAlert,
+            onError = Color.White
+        )
+    }
+
     MaterialTheme(
-        colorScheme = SkripsiKuColorScheme,
+        colorScheme = colorScheme,
         typography = SkripsiKuTypography,
         shapes = SkripsiKuShapes,
         content = content

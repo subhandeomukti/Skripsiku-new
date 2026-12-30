@@ -37,8 +37,10 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.School
@@ -95,6 +97,8 @@ import com.aistudio.skripsiku.admin.ui.theme.PlusJakartaSansFamily
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenDot
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenSoft
+import com.aistudio.skripsiku.admin.ui.theme.AdminThemeController
+import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
 import com.aistudio.skripsiku.admin.ui.theme.neuInset
 import com.aistudio.skripsiku.admin.ui.theme.neuRaised
 import java.util.Calendar
@@ -238,6 +242,25 @@ fun DashboardOverviewTab(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val toggleCtx = androidx.compose.ui.platform.LocalContext.current
+                        val isDark = AdminThemeController.isDarkMode
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                                .clip(CircleShape)
+                                .background(NeuSurface)
+                                .clickable { AdminThemeController.toggle(toggleCtx) }
+                                .testTag("admin_theme_toggle_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = if (isDark) "Aktifkan mode terang" else "Aktifkan mode gelap",
+                                tint = if (isDark) WarningAmber else InkPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Box(modifier = Modifier.size(48.dp)) {
                             Box(
                                 modifier = Modifier
