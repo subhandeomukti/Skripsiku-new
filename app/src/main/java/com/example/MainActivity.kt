@@ -12,6 +12,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,6 +125,7 @@ import com.example.ui.IazMakalahScreen
 import com.example.ui.InteractiveGuideScreen
 import com.example.ui.LiveRoomPresenterScreen
 import com.example.ui.MaintenanceNoticeScreen
+import com.example.ui.OpeningVideoOverlay
 import com.example.ui.PrayerScreen
 import com.example.ui.SkripsiAiMode
 import com.example.ui.SkripsiAiScreen
@@ -205,13 +210,20 @@ private fun AppRoot() {
     val auth = Firebase.auth
     val authFlowUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     var immediateUser by remember { mutableStateOf(auth.currentUser) }
+    val initialSignedIn = remember { auth.currentUser != null }
+    var didPlayOpeningForSession by rememberSaveable { mutableStateOf(initialSignedIn) }
+    var showOpeningVideo by rememberSaveable { mutableStateOf(initialSignedIn) }
 
     LaunchedEffect(Unit) {
         if (auth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
-                onAuthSuccess = { immediateUser = auth.currentUser },
+                onAuthSuccess = {
+                    didPlayOpeningForSession = true
+                    showOpeningVideo = true
+                    immediateUser = auth.currentUser
+                },
                 onUnauthenticated = {},
                 scope = scope
             )
@@ -219,20 +231,48 @@ private fun AppRoot() {
     }
 
     val user = authFlowUser ?: immediateUser
+    LaunchedEffect(user?.uid) {
+        if (user == null) {
+            didPlayOpeningForSession = false
+            showOpeningVideo = false
+        } else if (!didPlayOpeningForSession) {
+            didPlayOpeningForSession = true
+            showOpeningVideo = true
+        }
+    }
+
     if (user == null) {
-        AuthScreen(onAuthSuccess = { immediateUser = auth.currentUser })
+        AuthScreen(onAuthSuccess = {
+            didPlayOpeningForSession = true
+            showOpeningVideo = true
+            immediateUser = auth.currentUser
+        })
     } else {
-        key(user.uid) {
-            AuthenticatedSkripsiApp(
-                currentUserId = user.uid,
-                onSignOut = {
-                    signOut(
-                        credentialManager = credentialManager,
-                        scope = scope,
-                        onSignOutComplete = { immediateUser = null }
-                    )
-                }
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            key(user.uid) {
+                AuthenticatedSkripsiApp(
+                    currentUserId = user.uid,
+                    onSignOut = {
+                        signOut(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onSignOutComplete = {
+                                didPlayOpeningForSession = false
+                                showOpeningVideo = false
+                                immediateUser = null
+                            }
+                        )
+                    }
+                )
+            }
+            AnimatedVisibility(
+                visible = showOpeningVideo,
+                exit = fadeOut(animationSpec = tween(durationMillis = 450))
+            ) {
+                OpeningVideoOverlay(
+                    onFinished = { showOpeningVideo = false }
+                )
+            }
         }
     }
 }
