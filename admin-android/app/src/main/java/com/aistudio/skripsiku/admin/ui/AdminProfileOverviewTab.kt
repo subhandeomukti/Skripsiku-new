@@ -64,13 +64,17 @@ import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
+import com.aistudio.skripsiku.admin.ui.theme.NeuInset
+import com.aistudio.skripsiku.admin.ui.theme.NeuSurface
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
-import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
+import com.aistudio.skripsiku.admin.ui.theme.PlusJakartaSansFamily
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SandSurface
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
 import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
+import com.aistudio.skripsiku.admin.ui.theme.neuInset
+import com.aistudio.skripsiku.admin.ui.theme.neuRaised
 import java.util.Locale
 
 private data class ControlFolderItem(
@@ -122,11 +126,12 @@ fun AdminProfileOverviewTab(
     ) {
         // Top Deep Royal Navy Profile Card (Right Mockup)
         item {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = CharcoalCard,
-                border = BorderStroke(1.dp, GoldBorderStrong),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neuRaised(cornerRadius = 26.dp, elevation = 6.dp, backgroundColor = NeuSurface)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(NeuSurface)
             ) {
                 Box(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
                     IconButton(
@@ -177,22 +182,22 @@ fun AdminProfileOverviewTab(
                         ) {
                             Text(
                                 text = auth.displayName,
-                                fontFamily = PlayfairDisplayFamily,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                fontFamily = PlusJakartaSansFamily,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InkPrimary
                             )
                             Icon(
                                 imageVector = Icons.Rounded.Verified,
                                 contentDescription = "Terverifikasi",
-                                tint = BronzeBadge,
+                                tint = RoyalNavy,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Text(
                             text = if (auth.isFounder) "Founder Utama • ${auth.email}" else "Admin ${BuildConfig.APP_DISPLAY_NAME.removeSuffix(" Admin")} • ${auth.email}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
+                            color = InkSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -232,11 +237,12 @@ fun AdminProfileOverviewTab(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(folders, key = { it.title }) { folder ->
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = IceCard,
+                        Box(
                             modifier = Modifier
                                 .width(196.dp)
+                                .neuRaised(cornerRadius = 20.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(NeuSurface)
                                 .clickable(onClick = folder.onClick)
                                 .testTag("folder_${folder.title.lowercase().replace(" ", "_")}")
                         ) {
@@ -384,7 +390,7 @@ fun AdminProfileOverviewTab(
 @Composable
 private fun ProfileMetric(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f))
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = InkPrimary)
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
     }
 }

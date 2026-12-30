@@ -112,8 +112,14 @@ import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import androidx.compose.ui.graphics.Color
+import com.aistudio.skripsiku.admin.ui.theme.NeuInset
+import com.aistudio.skripsiku.admin.ui.theme.NeuSurface
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
+import com.aistudio.skripsiku.admin.ui.theme.PlusJakartaSansFamily
+import com.aistudio.skripsiku.admin.ui.theme.neuInset
+import com.aistudio.skripsiku.admin.ui.theme.neuRaised
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.SpotlightDarkBottom
 import com.aistudio.skripsiku.admin.ui.theme.SpotlightDarkMid
@@ -139,14 +145,14 @@ fun AdminDeoArticleTab(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = GoldMain,
-        unfocusedBorderColor = GoldLine,
+        unfocusedBorderColor = Color.Transparent,
         focusedLabelColor = GoldBright,
         unfocusedLabelColor = InkSecondary,
         focusedTextColor = InkPrimary,
         unfocusedTextColor = InkPrimary,
         cursorColor = GoldMain,
-        focusedContainerColor = CharcoalBase.copy(alpha = 0.5f),
-        unfocusedContainerColor = CharcoalBase.copy(alpha = 0.35f)
+        focusedContainerColor = NeuInset,
+        unfocusedContainerColor = NeuInset
     )
 
     LazyColumn(
@@ -156,22 +162,18 @@ fun AdminDeoArticleTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Luxury Dark & Gold Hero Banner
+        // 1. Soft Light Neumorphism Hero Banner
         item {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, GoldBorderStrong),
-                color = CharcoalCard,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neuRaised(cornerRadius = 24.dp, elevation = 6.dp, backgroundColor = NeuSurface)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(NeuSurface)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(SpotlightDarkTop, SpotlightDarkMid, SpotlightDarkBottom)
-                            )
-                        )
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -180,20 +182,19 @@ fun AdminDeoArticleTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = GoldSubtle,
-                            border = BorderStroke(1.dp, GoldBorderStrong)
+                        Box(
+                            modifier = Modifier
+                                .neuInset(cornerRadius = 50.dp, depth = 2.dp, backgroundColor = NeuInset)
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
                                     Icons.Rounded.AutoAwesome,
                                     contentDescription = null,
-                                    tint = GoldBright,
+                                    tint = GoldMain,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
@@ -205,9 +206,15 @@ fun AdminDeoArticleTab(
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = { showTokenDialog = true },
-                            modifier = Modifier.testTag("deo_appcheck_token_button")
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                                .clip(CircleShape)
+                                .background(NeuSurface)
+                                .clickable { showTokenDialog = true }
+                                .testTag("deo_appcheck_token_button"),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 Icons.Rounded.Key,
@@ -219,9 +226,10 @@ fun AdminDeoArticleTab(
                     }
                     Text(
                         text = "Deo AI Artikel",
-                        fontFamily = PlayfairDisplayFamily,
+                        fontFamily = PlusJakartaSansFamily,
                         fontSize = 25.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.4).sp,
                         color = InkPrimary
                     )
                     Text(
@@ -586,7 +594,7 @@ fun AdminDeoArticleTab(
                             LinearProgressIndicator(
                                 progress = { progress },
                                 color = GoldMain,
-                                trackColor = CharcoalBase,
+                                trackColor = NeuInset,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
@@ -1146,7 +1154,7 @@ fun AdminDeoArticleTab(
                             )
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = CharcoalElevated,
+                                color = NeuInset,
                                 border = BorderStroke(1.dp, GoldLine),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -1275,16 +1283,16 @@ private fun ReferenceSelectCard(
     onOpenLink: () -> Unit
 ) {
     val isSinta = ref.sourceDb.startsWith("SINTA")
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) GoldSubtle else CharcoalElevated,
-        border = BorderStroke(
-            width = if (selected) 1.3.dp else 1.dp,
-            color = if (selected) GoldMain else GoldLine
-        ),
+    val refBg = if (selected) GoldSubtle else NeuSurface
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (selected) Modifier.neuInset(cornerRadius = 18.dp, depth = 3.dp, backgroundColor = refBg)
+                else Modifier.neuRaised(cornerRadius = 18.dp, elevation = 4.dp, backgroundColor = refBg)
+            )
             .clip(RoundedCornerShape(18.dp))
+            .background(refBg)
             .clickable(onClick = onToggle)
             .testTag("deo_ref_card_${ref.id}")
     ) {

@@ -312,7 +312,7 @@ fun AdminAccountsTab(
                             LinearProgressIndicator(
                                 progress = { progress },
                                 color = if (unlimited) SuccessGreen else RoyalNavy,
-                                trackColor = IceCard,
+                                trackColor = com.aistudio.skripsiku.admin.ui.theme.NeuInset,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(7.dp)

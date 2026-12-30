@@ -108,8 +108,8 @@ fun AdminSelfUpdateDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = CharcoalElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    color = com.aistudio.skripsiku.admin.ui.theme.NeuInset,
                     border = BorderStroke(1.dp, GoldLine),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -140,7 +140,7 @@ fun AdminSelfUpdateDialog(
                         LinearProgressIndicator(
                             progress = { state.downloadProgress.coerceIn(0f, 1f) },
                             color = GoldMain,
-                            trackColor = CharcoalElevated,
+                            trackColor = com.aistudio.skripsiku.admin.ui.theme.NeuInset,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)

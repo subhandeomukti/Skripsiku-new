@@ -2,6 +2,7 @@ package com.aistudio.skripsiku.admin.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,11 +41,13 @@ import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.NeuInset
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
 import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
+import com.aistudio.skripsiku.admin.ui.theme.neuInset
 
 @Composable
 internal fun ComparisonBadgeCard(
@@ -53,15 +56,17 @@ internal fun ComparisonBadgeCard(
     buildLabel: String,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.14f),
-        modifier = modifier
+    Box(
+        modifier = modifier.neuInset(
+            cornerRadius = 16.dp,
+            depth = 3.dp,
+            backgroundColor = NeuInset
+        )
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, fontSize = 11.sp, color = Color.White.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(version, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(buildLabel, fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+            Text(title, fontSize = 11.sp, color = InkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(version, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = InkPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(buildLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = RoyalNavy)
         }
     }
 }

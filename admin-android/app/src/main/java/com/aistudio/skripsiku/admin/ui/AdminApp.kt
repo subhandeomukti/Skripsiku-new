@@ -107,9 +107,14 @@ import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
+import com.aistudio.skripsiku.admin.ui.theme.NeuBase
+import com.aistudio.skripsiku.admin.ui.theme.NeuInset
+import com.aistudio.skripsiku.admin.ui.theme.NeuSurface
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
-import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
+import com.aistudio.skripsiku.admin.ui.theme.PlusJakartaSansFamily
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
+import com.aistudio.skripsiku.admin.ui.theme.neuInset
+import com.aistudio.skripsiku.admin.ui.theme.neuRaised
 
 private enum class AdminNavTab(val title: String, val icon: ImageVector) {
     HOME("KALAM Admin", Icons.Rounded.Home),
@@ -369,33 +374,41 @@ private fun FloatingGoldBottomBar(
         Triple(AdminNavTab.KELOLA, "Kelola", Icons.Rounded.Layers),
         Triple(AdminNavTab.SISTEM, "Atur", Icons.Rounded.Settings)
     )
-    Surface(
-        shape = CircleShape,
-        color = CharcoalElevated.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, GoldMain.copy(alpha = 0.28f)),
-        shadowElevation = 14.dp,
-        modifier = modifier.fillMaxWidth()
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .neuRaised(cornerRadius = 32.dp, elevation = 8.dp, backgroundColor = NeuSurface)
+            .clip(CircleShape)
+            .background(NeuSurface)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             navItems.forEach { (tab, label, icon) ->
                 val selected = currentTab == tab
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) GoldSubtle else Color.Transparent,
-                    modifier = Modifier
+                val itemModifier = if (selected) {
+                    Modifier
+                        .height(48.dp)
+                        .neuInset(cornerRadius = 24.dp, depth = 3.dp, backgroundColor = NeuInset)
+                        .clip(CircleShape)
+                        .clickable { onSelectTab(tab) }
+                        .testTag("bottom_nav_${tab.name.lowercase()}")
+                } else {
+                    Modifier
                         .height(48.dp)
                         .clip(CircleShape)
                         .clickable { onSelectTab(tab) }
                         .testTag("bottom_nav_${tab.name.lowercase()}")
+                }
+                Box(
+                    modifier = itemModifier,
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = if (selected) 16.dp else 12.dp),
+                        modifier = Modifier.padding(horizontal = if (selected) 16.dp else 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -403,13 +416,13 @@ private fun FloatingGoldBottomBar(
                             imageVector = icon,
                             contentDescription = label,
                             tint = if (selected) GoldMain else InkSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                         if (selected) {
                             Text(
                                 text = label,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = GoldBright,
                                 maxLines = 1
                             )
@@ -453,23 +466,24 @@ private fun ManageHubTab(
         modifier = Modifier
             .fillMaxSize()
             .background(PureCanvas),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "PUSAT KONTROL",
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 1.8.sp,
                     color = GoldMain
                 )
                 Text(
                     text = "Kelola Sistem",
-                    fontFamily = PlayfairDisplayFamily,
-                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = PlusJakartaSansFamily,
+                    fontWeight = FontWeight.ExtraBold,
                     fontSize = 28.sp,
+                    letterSpacing = (-0.5).sp,
                     color = InkPrimary
                 )
             }
@@ -477,42 +491,41 @@ private fun ManageHubTab(
         items(modules.size) { index ->
             val (icon, meta, onClick) = modules[index]
             val (title, subtitle) = meta
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = CharcoalElevated,
-                border = BorderStroke(1.dp, GoldLine),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .neuRaised(cornerRadius = 22.dp, elevation = 5.dp, backgroundColor = NeuSurface)
                     .clip(RoundedCornerShape(22.dp))
+                    .background(NeuSurface)
                     .clickable(onClick = onClick)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(GoldSubtle)
-                            .border(1.dp, GoldMain.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
+                            .size(46.dp)
+                            .neuRaised(cornerRadius = 23.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                            .clip(CircleShape)
+                            .background(NeuSurface),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = title,
-                            tint = GoldMain,
+                            tint = if (index == 0) GoldMain else InkSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = title,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "0${index + 1}  •  $title",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
                             color = InkPrimary
                         )
                         Text(
@@ -524,8 +537,8 @@ private fun ManageHubTab(
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
-                        tint = GoldMain.copy(alpha = 0.75f),
-                        modifier = Modifier.size(18.dp)
+                        tint = GoldMain,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -540,45 +553,69 @@ private fun AdminSubScreenTopBar(
     onBack: () -> Unit,
     onNotifications: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().background(CharcoalBase)) {
+    Column(modifier = Modifier.fillMaxWidth().background(NeuBase)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag("top_menu_or_back_button")) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                    .clip(CircleShape)
+                    .background(NeuSurface)
+                    .clickable(onClick = onBack)
+                    .testTag("top_menu_or_back_button"),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Kembali",
-                    tint = InkPrimary
+                    tint = InkPrimary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
             Text(
                 text = title,
-                fontFamily = PlayfairDisplayFamily,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontFamily = PlusJakartaSansFamily,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.2).sp,
                 color = InkPrimary
             )
-            Box {
-                IconButton(onClick = onNotifications, modifier = Modifier.testTag("header_notifications_button")) {
-                    Icon(Icons.Rounded.Notifications, contentDescription = "Notifikasi laporan", tint = GoldMain)
+            Box(modifier = Modifier.size(48.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                        .clip(CircleShape)
+                        .background(NeuSurface)
+                        .clickable(onClick = onNotifications)
+                        .testTag("header_notifications_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Notifications,
+                        contentDescription = "Notifikasi laporan",
+                        tint = if (pendingReports > 0) GoldMain else InkSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 if (pendingReports > 0) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .offset(x = (-10).dp, y = 10.dp)
-                            .size(8.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
-                            .background(GoldBright)
+                            .background(DangerCoral)
                     )
                 }
             }
         }
-        HorizontalDivider(color = HairlineOutline)
     }
 }
 
@@ -606,7 +643,7 @@ private fun SignedOutAdminScreen(
         ) {
             FrostCard(
                 modifier = Modifier.fillMaxWidth(),
-                border = BorderStroke(1.dp, GoldMain.copy(alpha = 0.35f))
+                border = null
             ) {
                 Column(
                     modifier = Modifier.padding(26.dp),
@@ -615,11 +652,11 @@ private fun SignedOutAdminScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(96.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .size(98.dp)
+                            .neuRaised(cornerRadius = 26.dp, elevation = 6.dp, backgroundColor = LogoLightPlate)
+                            .clip(RoundedCornerShape(26.dp))
                             .background(LogoLightPlate)
-                            .border(2.dp, GoldMain.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
-                            .padding(10.dp),
+                            .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -630,10 +667,11 @@ private fun SignedOutAdminScreen(
                         )
                     }
                     Text(
-                        BuildConfig.APP_DISPLAY_NAME,
-                        fontFamily = PlayfairDisplayFamily,
+                        BuildConfig.APP_DISPLAY_NAME.uppercase(),
+                        fontFamily = PlusJakartaSansFamily,
                         style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.5.sp,
                         color = InkPrimary
                     )
                     Text(

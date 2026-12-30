@@ -32,13 +32,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.School
@@ -46,10 +46,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -73,7 +69,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,42 +78,44 @@ import coil.compose.AsyncImage
 import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.R
 import com.aistudio.skripsiku.admin.data.AdminAuthState
-import com.aistudio.skripsiku.admin.ui.theme.CharcoalBase
-import com.aistudio.skripsiku.admin.ui.theme.CharcoalElevated
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
-import com.aistudio.skripsiku.admin.ui.theme.GoldBorderStrong
 import com.aistudio.skripsiku.admin.ui.theme.GoldBright
-import com.aistudio.skripsiku.admin.ui.theme.GoldLine
 import com.aistudio.skripsiku.admin.ui.theme.GoldMain
-import com.aistudio.skripsiku.admin.ui.theme.GoldMuted
-import com.aistudio.skripsiku.admin.ui.theme.GoldSubtle
-import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkMuted
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
 import com.aistudio.skripsiku.admin.ui.theme.LogoLightPlate
+import com.aistudio.skripsiku.admin.ui.theme.NeuBase
+import com.aistudio.skripsiku.admin.ui.theme.NeuInset
+import com.aistudio.skripsiku.admin.ui.theme.NeuShadowDark
+import com.aistudio.skripsiku.admin.ui.theme.NeuSurface
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
-import com.aistudio.skripsiku.admin.ui.theme.PlayfairDisplayFamily
-import com.aistudio.skripsiku.admin.ui.theme.SpotlightDarkBottom
-import com.aistudio.skripsiku.admin.ui.theme.SpotlightDarkMid
-import com.aistudio.skripsiku.admin.ui.theme.SpotlightDarkTop
+import com.aistudio.skripsiku.admin.ui.theme.PlusJakartaSansFamily
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
-import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenBorder
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenDot
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreenSoft
+import com.aistudio.skripsiku.admin.ui.theme.neuInset
+import com.aistudio.skripsiku.admin.ui.theme.neuRaised
 import java.util.Calendar
 import kotlinx.coroutines.delay
 
+/**
+ * Shared raised Neumorphism card used across all KALAM Admin screens.
+ */
 @Composable
 fun FrostCard(
     modifier: Modifier = Modifier,
     containerColor: Color = IceCard,
-    border: BorderStroke? = BorderStroke(1.dp, HairlineOutline),
+    border: BorderStroke? = null,
     content: @Composable () -> Unit
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.neuRaised(
+            cornerRadius = 22.dp,
+            elevation = 5.dp,
+            backgroundColor = containerColor
+        ),
         shape = RoundedCornerShape(22.dp),
         color = containerColor,
         border = border,
@@ -166,7 +163,7 @@ fun DashboardOverviewTab(
 
     val pulseTransition = rememberInfiniteTransition(label = "status_pulse")
     val pulseScale by pulseTransition.animateFloat(
-        initialValue = 0.55f,
+        initialValue = 0.50f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400),
@@ -178,83 +175,86 @@ fun DashboardOverviewTab(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(CharcoalBase)
+            .background(NeuBase)
             .drawBehind {
-                // Subtle editorial vertical lines echoing the HTML prototype
-                val step = size.width / 4f
-                for (i in 1..3) {
-                    val x = step * i
-                    drawLine(
-                        color = GoldMain.copy(alpha = 0.035f),
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = 1.dp.toPx()
-                    )
+                // Subtle Neumorphic halftone dot cluster accent (echoing reference artwork)
+                val dotColor = NeuShadowDark.copy(alpha = 0.28f)
+                val spacing = 14.dp.toPx()
+                for (row in 0..4) {
+                    for (col in 0..5) {
+                        drawCircle(
+                            color = dotColor,
+                            radius = 1.4.dp.toPx(),
+                            center = Offset(
+                                x = size.width - (col * spacing) - 24.dp.toPx(),
+                                y = (row * spacing) + 18.dp.toPx()
+                            )
+                        )
+                    }
                 }
-                // Soft upper-right ambient champagne gold glow
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(GoldMain.copy(alpha = 0.09f), Color.Transparent),
-                        center = Offset(size.width * 0.9f, size.height * 0.06f),
-                        radius = size.width * 0.65f
-                    ),
-                    center = Offset(size.width * 0.9f, size.height * 0.06f),
-                    radius = size.width * 0.65f
-                )
             },
-        contentPadding = PaddingValues(top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(top = 14.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // 1. Atmospheric Header + Founder Profile Card + Live System Status Pill
+        // 1. Bold Neumorphism Editorial Header + Raised Metric Tile ("ONLINE 04")
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Greeting & Top Actions
+                // Top pill eyebrow + circular raised action buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = greeting,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = GoldMain,
-                            letterSpacing = 0.4.sp
-                        )
-                        Text(
-                            text = "Kalam Admin",
-                            fontFamily = PlayfairDisplayFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 24.sp,
-                            lineHeight = 28.sp,
-                            color = InkPrimary
-                        )
+                    Box(
+                        modifier = Modifier
+                            .neuRaised(cornerRadius = 50.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                            .clip(CircleShape)
+                            .background(NeuSurface)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (ui.maintenance.isMaintenance) DangerCoral else SuccessGreenDot)
+                            )
+                            Text(
+                                text = greeting.uppercase(),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = InkSecondary
+                            )
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(modifier = Modifier.size(48.dp)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = CharcoalElevated.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, GoldLine),
+                            Box(
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
                                     .clip(CircleShape)
+                                    .background(NeuSurface)
                                     .clickable(onClick = onOpenTemplates)
-                                    .testTag("home_notifications_button")
+                                    .testTag("home_notifications_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.NotificationsNone,
-                                        contentDescription = "Notifikasi laporan",
-                                        tint = InkPrimary,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsNone,
+                                    contentDescription = "Notifikasi laporan",
+                                    tint = if (pendingReports > 0) GoldMain else InkPrimary,
+                                    modifier = Modifier.size(21.dp)
+                                )
                             }
                             if (pendingReports > 0) {
                                 Box(
@@ -263,42 +263,105 @@ fun DashboardOverviewTab(
                                         .offset(x = (-10).dp, y = 10.dp)
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(GoldBright)
+                                        .background(DangerCoral)
                                 )
                             }
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = CharcoalElevated.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, GoldLine),
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
                                 .clip(CircleShape)
+                                .background(NeuSurface)
                                 .clickable(onClick = onOpenProfile)
-                                .testTag("home_card_profile")
+                                .testTag("home_card_profile"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = "Profil dan tim admin",
-                                    tint = GoldMain,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = "Profil dan tim admin",
+                                tint = InkPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
+                // Bold Typographic Title + Raised Square Online Counter Badge (echoing DAY 08)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "KALAM",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 32.sp,
+                            lineHeight = 32.sp,
+                            letterSpacing = (-0.8).sp,
+                            color = InkPrimary
+                        )
+                        Text(
+                            text = "ADMIN.",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 32.sp,
+                            lineHeight = 33.sp,
+                            letterSpacing = (-0.8).sp,
+                            color = GoldMain
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "SOFT CONTROL  •  CLOUD SYNC",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.6.sp,
+                            color = InkSecondary
+                        )
+                    }
 
-                // Warm Founder Profile Card with Gold Avatar Ring + Online Emerald Dot
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = CharcoalElevated.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, GoldLine),
+                    // Raised Counter Badge matching "DAY 08"
+                    Box(
+                        modifier = Modifier
+                            .size(width = 86.dp, height = 88.dp)
+                            .neuRaised(cornerRadius = 22.dp, elevation = 6.dp, backgroundColor = NeuSurface)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(NeuSurface)
+                            .clickable(onClick = onOpenUsers),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "ONLINE",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = if (onlineUsers > 0) SuccessGreen else InkSecondary
+                            )
+                            Text(
+                                text = onlineUsers.toString().padStart(2, '0'),
+                                fontFamily = PlusJakartaSansFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 32.sp,
+                                lineHeight = 34.sp,
+                                color = if (onlineUsers > 0) SuccessGreen else InkMuted
+                            )
+                        }
+                    }
+                }
+
+                // Raised Founder Profile Card with Recessed Avatar Ring
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .neuRaised(cornerRadius = 26.dp, elevation = 6.dp, backgroundColor = NeuSurface)
                         .clip(RoundedCornerShape(26.dp))
+                        .background(NeuSurface)
                         .clickable(onClick = onOpenProfile)
                         .testTag("home_profile_card")
                 ) {
@@ -309,19 +372,14 @@ fun DashboardOverviewTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Box(modifier = Modifier.size(70.dp)) {
+                        Box(modifier = Modifier.size(66.dp)) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .neuInset(cornerRadius = 33.dp, depth = 3.dp, backgroundColor = NeuInset)
+                                    .padding(4.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(GoldBright, GoldMain, GoldMuted)
-                                        )
-                                    )
-                                    .padding(2.5.dp)
-                                    .clip(CircleShape)
-                                    .background(CharcoalElevated),
+                                    .background(LogoLightPlate),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (auth.photoUrl.isNotBlank()) {
@@ -336,21 +394,21 @@ fun DashboardOverviewTab(
                                 } else {
                                     Text(
                                         text = initials,
-                                        fontFamily = PlayfairDisplayFamily,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = GoldBright
+                                        fontFamily = PlusJakartaSansFamily,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = GoldMain
                                     )
                                 }
                             }
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .offset(x = (-2).dp, y = (-2).dp)
+                                    .offset(x = (-1).dp, y = (-1).dp)
                                     .size(14.dp)
                                     .clip(CircleShape)
                                     .background(SuccessGreenDot)
-                                    .border(2.dp, CharcoalElevated, CircleShape)
+                                    .border(2.dp, NeuSurface, CircleShape)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -360,10 +418,10 @@ fun DashboardOverviewTab(
                             ) {
                                 Text(
                                     text = auth.displayName.ifBlank { "Administrator" },
-                                    fontFamily = PlayfairDisplayFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 21.sp,
-                                    lineHeight = 25.sp,
+                                    fontFamily = PlusJakartaSansFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 18.sp,
+                                    lineHeight = 22.sp,
                                     color = InkPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -376,13 +434,13 @@ fun DashboardOverviewTab(
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = roleLine,
                                 fontSize = 9.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.4.sp,
-                                color = GoldMain,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.1.sp,
+                                color = GoldBright,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -398,25 +456,18 @@ fun DashboardOverviewTab(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
-
-                // Live System Status Pill
+                // Inset Live System Status Bar
                 val isMaint = ui.maintenance.isMaintenance
-                Surface(
-                    shape = CircleShape,
-                    color = CharcoalElevated.copy(alpha = 0.78f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isMaint) DangerCoral.copy(alpha = 0.45f) else SuccessGreenBorder.copy(alpha = 0.55f)
-                    ),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .neuInset(cornerRadius = 50.dp, depth = 3.dp, backgroundColor = NeuInset)
                         .testTag("home_system_status_pill")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -435,34 +486,35 @@ fun DashboardOverviewTab(
                             Text(
                                 text = if (isMaint) "Mode Maintenance" else "Sistem Optimal",
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.Bold,
                                 color = InkPrimary
                             )
                             Text(
                                 text = "• $onlineUsers online",
                                 fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = if (onlineUsers > 0) SuccessGreen else InkSecondary
                             )
                         }
                         Text(
                             text = "Build ${ui.updateConfig.latestVersionCode}",
                             fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GoldMain
+                            fontWeight = FontWeight.Bold,
+                            color = GoldBright
                         )
                     }
                 }
             }
         }
 
-        // 2. Horizontal Quick Action Pills
+        // 2. Raised Quick Action Pills
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickActionPill(
                     icon = Icons.Rounded.AutoAwesome,
@@ -505,13 +557,13 @@ fun DashboardOverviewTab(
             }
         }
 
-        // 3. 2x2 Bento Grid ("Modul Inti")
+        // 3. 2x2 Bento Grid ("Modul Inti") echoing numbered reference cards 01–04
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -520,57 +572,60 @@ fun DashboardOverviewTab(
                 ) {
                     Text(
                         text = "Modul Inti",
-                        fontFamily = PlayfairDisplayFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 20.sp,
+                        fontFamily = PlusJakartaSansFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 19.sp,
+                        letterSpacing = (-0.3).sp,
                         color = InkPrimary
                     )
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable(onClick = onOpenManageAll)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
                             text = "Kelola Semua",
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = GoldMain
+                            fontWeight = FontWeight.Bold,
+                            color = GoldBright
                         )
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
-                            tint = GoldMain,
-                            modifier = Modifier.size(15.dp)
+                            tint = GoldBright,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     BentoModuleCard(
+                        indexLabel = "01",
                         title = "Peran Admin",
                         subtitle = "${ui.admins.size} akun aktif",
                         badge = "Aktif",
                         badgeColor = SuccessGreen,
                         icon = Icons.Rounded.AdminPanelSettings,
-                        sparkColor = GoldMain.copy(alpha = 0.78f),
+                        sparkColor = GoldMain,
                         sparkPoints = listOf(0.25f, 0.45f, 0.35f, 0.80f, 0.68f),
                         onClick = onOpenAdmins,
                         testTag = "home_card_admin",
                         modifier = Modifier.weight(1f)
                     )
                     BentoModuleCard(
+                        indexLabel = "02",
                         title = "Hak Dosen",
                         subtitle = "$activeLecturers aktif",
                         badge = "Verified",
-                        badgeColor = GoldMain,
+                        badgeColor = GoldBright,
                         icon = Icons.Rounded.School,
-                        sparkColor = GoldMain.copy(alpha = 0.78f),
+                        sparkColor = GoldMain,
                         sparkPoints = listOf(0.32f, 0.32f, 0.56f, 0.56f, 0.86f),
                         onClick = onOpenDosen,
                         testTag = "home_card_dosen",
@@ -580,15 +635,16 @@ fun DashboardOverviewTab(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     BentoModuleCard(
+                        indexLabel = "03",
                         title = "Laporan Template",
                         subtitle = if (pendingReports > 0) "$pendingReports menunggu" else "${ui.templates.size} terbit",
                         badge = if (pendingReports > 0) "Tinjau" else "Bersih",
                         badgeColor = if (pendingReports > 0) DangerCoral else InkSecondary,
                         icon = Icons.Rounded.Flag,
-                        sparkColor = if (pendingReports > 0) DangerCoral else InkSecondary.copy(alpha = 0.55f),
+                        sparkColor = if (pendingReports > 0) DangerCoral else InkMuted,
                         sparkPoints = if (pendingReports > 0) listOf(0.3f, 0.65f, 0.48f, 0.85f, 0.72f) else listOf(0.42f, 0.42f, 0.42f, 0.42f, 0.42f),
                         highlight = pendingReports > 0,
                         onClick = onOpenTemplates,
@@ -596,12 +652,13 @@ fun DashboardOverviewTab(
                         modifier = Modifier.weight(1f)
                     )
                     BentoModuleCard(
+                        indexLabel = "04",
                         title = "Pengguna & Log",
                         subtitle = "${ui.userLogs.size} tercatat",
                         badge = if (onlineUsers > 0) "$onlineUsers online" else "Siaga",
                         badgeColor = if (onlineUsers > 0) SuccessGreen else InkSecondary,
                         icon = Icons.Rounded.Group,
-                        sparkColor = SuccessGreen.copy(alpha = 0.85f),
+                        sparkColor = SuccessGreenDot,
                         sparkPoints = listOf(0.20f, 0.52f, 0.40f, 0.76f, 0.94f),
                         onClick = onOpenUsers,
                         testTag = "home_card_users",
@@ -611,21 +668,15 @@ fun DashboardOverviewTab(
             }
         }
 
-        // 4. Rilis Utama Spotlight Card
+        // 4. Rilis Utama Spotlight Card (echoing "DESIGN YOU CAN FEEL." hero block)
         item {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, GoldMain.copy(alpha = 0.36f)),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
+                    .neuRaised(cornerRadius = 26.dp, elevation = 7.dp, backgroundColor = NeuSurface)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(SpotlightDarkTop, SpotlightDarkMid, SpotlightDarkBottom)
-                        )
-                    )
+                    .background(NeuSurface)
                     .clickable(onClick = onOpenSystem)
                     .testTag("home_card_system")
             ) {
@@ -642,16 +693,12 @@ fun DashboardOverviewTab(
                             .padding(end = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (ui.maintenance.isMaintenance) DangerCoral.copy(alpha = 0.22f) else GoldSubtle,
-                            border = BorderStroke(
-                                1.dp,
-                                if (ui.maintenance.isMaintenance) DangerCoral.copy(alpha = 0.45f) else GoldMain.copy(alpha = 0.35f)
-                            )
+                        Box(
+                            modifier = Modifier
+                                .neuInset(cornerRadius = 50.dp, depth = 2.dp, backgroundColor = NeuInset)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
@@ -659,56 +706,49 @@ fun DashboardOverviewTab(
                                     imageVector = Icons.Rounded.WorkspacePremium,
                                     contentDescription = null,
                                     tint = if (ui.maintenance.isMaintenance) DangerCoral else GoldBright,
-                                    modifier = Modifier.size(11.dp)
+                                    modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = if (ui.maintenance.isMaintenance) "MAINTENANCE" else "RILIS UTAMA",
                                     fontSize = 9.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 1.6.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
                                     color = if (ui.maintenance.isMaintenance) DangerCoral else GoldBright
                                 )
                             }
                         }
 
                         Text(
-                            text = "Update & Sistem",
-                            fontFamily = PlayfairDisplayFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 23.sp,
-                            lineHeight = 26.sp,
+                            text = "UPDATE &\nSISTEM.",
+                            fontFamily = PlusJakartaSansFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp,
+                            lineHeight = 25.sp,
+                            letterSpacing = (-0.5).sp,
                             color = InkPrimary
                         )
                         Text(
-                            text = "KALAM",
-                            style = TextStyle(
-                                fontFamily = PlayfairDisplayFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 23.sp,
-                                lineHeight = 25.sp,
-                                brush = Brush.linearGradient(listOf(GoldBright, GoldMain, GoldMuted))
-                            )
-                        )
-                        Text(
-                            text = "Versi aktif v${ui.updateConfig.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }} • Build ${ui.updateConfig.latestVersionCode}",
-                            fontSize = 11.sp,
+                            text = "v${ui.updateConfig.latestVersionName.ifBlank { BuildConfig.VERSION_NAME }} • Build ${ui.updateConfig.latestVersionCode}",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
                             color = InkSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(6.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = GoldMain,
+                        Box(
                             modifier = Modifier
                                 .height(48.dp)
+                                .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = GoldMain, showInnerRim = false)
                                 .clip(CircleShape)
-                                .clickable(onClick = onOpenSystem)
+                                .background(GoldMain)
+                                .clickable(onClick = onOpenSystem),
+                            contentAlignment = Alignment.Center
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 18.dp)
+                                modifier = Modifier.padding(horizontal = 20.dp)
                             ) {
                                 Text(
                                     text = "Lihat Detail",
@@ -720,20 +760,20 @@ fun DashboardOverviewTab(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = null,
                                     tint = OnCopperDark,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
                     }
 
-                    // Right framed brand logo plate
+                    // Right raised circular/squircle brand logo plate
                     Box(
                         modifier = Modifier
-                            .size(82.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .size(86.dp)
+                            .neuRaised(cornerRadius = 24.dp, elevation = 5.dp, backgroundColor = LogoLightPlate)
+                            .clip(RoundedCornerShape(24.dp))
                             .background(LogoLightPlate)
-                            .border(1.5.dp, GoldMain.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-                            .padding(10.dp),
+                            .padding(12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -758,19 +798,21 @@ fun DashboardOverviewTab(
             ) {
                 Text(
                     text = "Aktivitas Terkini",
-                    fontFamily = PlayfairDisplayFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 20.sp,
+                    fontFamily = PlusJakartaSansFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 19.sp,
+                    letterSpacing = (-0.3).sp,
                     color = InkPrimary
                 )
                 Text(
                     text = "Semua Log",
                     fontSize = 11.5.sp,
-                    color = InkSecondary,
+                    fontWeight = FontWeight.Bold,
+                    color = GoldBright,
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(onClick = onOpenUsers)
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
         }
@@ -794,17 +836,14 @@ fun DashboardOverviewTab(
             items(recentFeed, key = { "feed_${it.userId}" }) { log ->
                 val isOnline = log.isRecentlyActive(nowMillis)
                 val statusLabel = log.formatRelativeStatus(nowMillis)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isOnline) SuccessGreenSoft.copy(alpha = 0.45f) else CharcoalElevated.copy(alpha = 0.92f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isOnline) SuccessGreenBorder.copy(alpha = 0.7f) else GoldLine
-                    ),
+                val cardBg = if (isOnline) SuccessGreenSoft else NeuSurface
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .neuRaised(cornerRadius = 20.dp, elevation = 4.dp, backgroundColor = cardBg)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
                         .clickable(onClick = onOpenUsers)
                 ) {
                     Row(
@@ -816,13 +855,18 @@ fun DashboardOverviewTab(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isOnline) SuccessGreenSoft else GoldSubtle),
+                                .size(40.dp)
+                                .neuRaised(
+                                    cornerRadius = 20.dp,
+                                    elevation = 3.dp,
+                                    backgroundColor = cardBg
+                                )
+                                .clip(CircleShape)
+                                .background(cardBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Login,
+                                imageVector = Icons.AutoMirrored.Rounded.Login,
                                 contentDescription = null,
                                 tint = if (isOnline) SuccessGreen else GoldMain,
                                 modifier = Modifier.size(18.dp)
@@ -837,7 +881,7 @@ fun DashboardOverviewTab(
                                 Text(
                                     text = log.displayName.ifBlank { log.email },
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = InkPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -846,8 +890,8 @@ fun DashboardOverviewTab(
                                 Text(
                                     text = statusLabel,
                                     fontSize = 10.5.sp,
-                                    fontWeight = if (isOnline) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isOnline) SuccessGreen else GoldMain
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isOnline) SuccessGreen else GoldBright
                                 )
                             }
                             Text(
@@ -863,38 +907,38 @@ fun DashboardOverviewTab(
             }
         }
 
-        // 6. Session Action Bar & Editorial Footer
+        // 6. Session Action Bar & Minimal Neumorphic Footer
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = CharcoalElevated,
-                    border = BorderStroke(1.dp, GoldLine),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neuRaised(cornerRadius = 22.dp, elevation = 5.dp, backgroundColor = NeuSurface)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(NeuSurface)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(GoldSubtle),
+                                .size(42.dp)
+                                .neuInset(cornerRadius = 21.dp, depth = 3.dp, backgroundColor = NeuInset),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Logout,
                                 contentDescription = null,
-                                tint = GoldMain,
+                                tint = InkPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -902,7 +946,7 @@ fun DashboardOverviewTab(
                             Text(
                                 text = "Sesi Admin Aktif",
                                 fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = InkPrimary
                             )
                             Text(
@@ -913,27 +957,23 @@ fun DashboardOverviewTab(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = GoldSubtle,
-                            border = BorderStroke(1.dp, GoldBorderStrong),
+                        Box(
                             modifier = Modifier
                                 .height(48.dp)
+                                .neuRaised(cornerRadius = 24.dp, elevation = 4.dp, backgroundColor = NeuSurface)
                                 .clip(CircleShape)
+                                .background(NeuSurface)
                                 .clickable(onClick = onSignOut)
-                                .testTag("home_sign_out_button")
+                                .testTag("home_sign_out_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            ) {
-                                Text(
-                                    text = "Keluar",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = GoldBright
-                                )
-                            }
+                            Text(
+                                text = "Keluar",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DangerCoral,
+                                modifier = Modifier.padding(horizontal = 18.dp)
+                            )
                         }
                     }
                 }
@@ -943,21 +983,14 @@ fun DashboardOverviewTab(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = GoldLine)
-                        Text(
-                            text = BuildConfig.APP_DISPLAY_NAME,
-                            fontFamily = PlayfairDisplayFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = GoldMain
-                        )
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = GoldLine)
-                    }
+                    Text(
+                        text = BuildConfig.APP_DISPLAY_NAME.uppercase(),
+                        fontFamily = PlusJakartaSansFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        letterSpacing = 2.0.sp,
+                        color = GoldBright
+                    )
                     Text(
                         text = "v${BuildConfig.VERSION_NAME} • Dikembangkan oleh Subhan Deo Mukti",
                         fontSize = 11.sp,
@@ -977,31 +1010,37 @@ private fun QuickActionPill(
     emphasized: Boolean = false,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = CircleShape,
-        color = CharcoalElevated.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, if (emphasized) GoldMain.copy(alpha = 0.42f) else GoldLine),
+    val bg = if (emphasized) GoldMain else NeuSurface
+    Box(
         modifier = Modifier
             .height(48.dp)
+            .neuRaised(
+                cornerRadius = 24.dp,
+                elevation = 4.dp,
+                backgroundColor = bg,
+                showInnerRim = !emphasized
+            )
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 15.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = GoldMain,
+                tint = if (emphasized) OnCopperDark else GoldMain,
                 modifier = Modifier.size(16.dp)
             )
             Text(
                 text = label,
                 fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = InkPrimary,
+                fontWeight = FontWeight.Bold,
+                color = if (emphasized) OnCopperDark else InkPrimary,
                 maxLines = 1
             )
         }
@@ -1010,6 +1049,7 @@ private fun QuickActionPill(
 
 @Composable
 private fun BentoModuleCard(
+    indexLabel: String,
     title: String,
     subtitle: String,
     badge: String,
@@ -1022,15 +1062,15 @@ private fun BentoModuleCard(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = CharcoalElevated,
-        border = BorderStroke(
-            1.dp,
-            if (highlight) DangerCoral.copy(alpha = 0.55f) else GoldLine
-        ),
+    Box(
         modifier = modifier
+            .neuRaised(cornerRadius = 24.dp, elevation = 5.dp, backgroundColor = NeuSurface)
             .clip(RoundedCornerShape(24.dp))
+            .background(NeuSurface)
+            .then(
+                if (highlight) Modifier.border(1.5.dp, DangerCoral.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+                else Modifier
+            )
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
@@ -1043,37 +1083,46 @@ private fun BentoModuleCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = indexLabel,
+                        fontFamily = PlusJakartaSansFamily,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InkMuted.copy(alpha = 0.65f)
+                    )
+                    MiniSparkline(
+                        points = sparkPoints,
+                        color = sparkColor,
+                        modifier = Modifier.size(width = 48.dp, height = 20.dp)
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(GoldSubtle)
-                        .border(1.dp, GoldMain.copy(alpha = 0.25f), RoundedCornerShape(14.dp)),
+                        .size(44.dp)
+                        .neuRaised(cornerRadius = 22.dp, elevation = 4.dp, backgroundColor = NeuSurface)
+                        .clip(CircleShape)
+                        .background(NeuSurface),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
-                        tint = GoldMain,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (highlight) DangerCoral else InkPrimary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
-                MiniSparkline(
-                    points = sparkPoints,
-                    color = sparkColor,
-                    modifier = Modifier.size(width = 48.dp, height = 22.dp)
-                )
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = title,
                     fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = InkPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1094,7 +1143,7 @@ private fun BentoModuleCard(
                     Text(
                         text = badge,
                         fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = badgeColor,
                         maxLines = 1
                     )
@@ -1122,7 +1171,7 @@ private fun MiniSparkline(
         drawPath(
             path = path,
             color = color,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
     }
 }

@@ -68,11 +68,13 @@ import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
 import com.aistudio.skripsiku.admin.ui.theme.InkPrimary
 import com.aistudio.skripsiku.admin.ui.theme.InkSecondary
+import com.aistudio.skripsiku.admin.ui.theme.NeuSurface
 import com.aistudio.skripsiku.admin.ui.theme.OnCopperDark
 import com.aistudio.skripsiku.admin.ui.theme.PureCanvas
 import com.aistudio.skripsiku.admin.ui.theme.RoyalNavy
 import com.aistudio.skripsiku.admin.ui.theme.SuccessGreen
 import com.aistudio.skripsiku.admin.ui.theme.WarningAmber
+import com.aistudio.skripsiku.admin.ui.theme.neuRaised
 import java.util.Locale
 
 @Composable
@@ -211,9 +213,10 @@ fun DevStagingTab(
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = CharcoalCard,
-                border = BorderStroke(1.dp, GoldBorderStrong),
-                modifier = Modifier.fillMaxWidth()
+                color = NeuSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neuRaised(cornerRadius = 22.dp, elevation = 5.dp, backgroundColor = NeuSurface)
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
@@ -221,7 +224,7 @@ fun DevStagingTab(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = RoyalNavy.copy(alpha = 0.16f),
+                        color = RoyalNavy.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, GoldBorderStrong)
                     ) {
                         Row(
@@ -238,12 +241,12 @@ fun DevStagingTab(
                         "Pratinjau & Uji Build Developer",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = InkPrimary
                     )
                     Text(
                         "Semua tautan dev-staging sudah tersimpan permanen dan otomatis sinkron setiap kali menu ini dibuka.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.82f)
+                        color = InkSecondary
                     )
 
                     Row(
