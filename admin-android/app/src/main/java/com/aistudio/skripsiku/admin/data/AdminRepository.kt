@@ -4,7 +4,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
@@ -304,6 +307,176 @@ class AdminRepository(private val db: FirebaseFirestore) {
                 completedSections = d.getLong("completedSections") ?: 0L
             )
         }
+    }
+
+    suspend fun loadAllUsersDocuments(users: List<UserActivityRecord>): Result<List<UserDocumentEntry>> = runCatching {
+        if (users.isEmpty()) return@runCatching emptyList()
+        coroutineScope {
+            users.take(100).map { user ->
+                async {
+                    runCatching {
+                        val snap = db.collection("users")
+                            .document(user.userId)
+                            .collection("documents")
+                            .orderBy("updatedAt", Query.Direction.DESCENDING)
+                            .limit(40)
+                            .get()
+                            .await()
+                        snap.documents.map { d ->
+                            UserDocumentEntry(
+                                userId = user.userId,
+                                ownerName = user.displayName.ifBlank {
+                                    d.getString("authorName").orEmpty().ifBlank { user.email }
+                                },
+                                ownerEmail = user.email,
+                                docId = d.id,
+                                docType = d.getString("docType").orEmpty().ifBlank { "DOKUMEN" },
+                                title = d.getString("title").orEmpty().ifBlank { "Naskah Tanpa Judul" },
+                                subtitle = d.getString("subtitle").orEmpty(),
+                                authorName = d.getString("authorName").orEmpty(),
+                                campusName = d.getString("campusName").orEmpty(),
+                                studyProgram = d.getString("studyProgram").orEmpty(),
+                                year = d.getString("year").orEmpty(),
+                                citationStyle = d.getString("citationStyle").orEmpty().ifBlank { "APA7" },
+                                status = d.getString("status").orEmpty().ifBlank { "DRAFT" },
+                                wordCount = d.getLong("wordCount") ?: 0L,
+                                sectionCount = d.getLong("sectionCount") ?: 0L,
+                                completedSections = d.getLong("completedSections") ?: 0L,
+                                updatedAt = d.getTimestamp("updatedAt")
+                            )
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            }.awaitAll()
+                .flatten()
+                .sortedByDescending { it.updatedAt?.toDate()?.time ?: 0L }
+        }
+    }
+
+    suspend fun loadFullDocumentContent(entry: UserDocumentEntry): Result<UserDocumentFullContent> = runCatching {
+        val docRef = db.collection("users")
+            .document(entry.userId)
+            .collection("documents")
+            .document(entry.docId)
+        coroutineScope {
+            val sectionsDeferred = async {
+                docRef.collection("sections")
+                    .orderBy("orderIndex", Query.Direction.ASCENDING)
+                    .get()
+                    .await()
+                    .documents
+                    .map { s ->
+                        DocumentSectionDetail(
+                            id = s.id,
+                            orderIndex = s.getLong("orderIndex") ?: 0L,
+                            chapterGroup = s.getString("chapterGroup").orEmpty(),
+                            sectionTitle = s.getString("sectionTitle").orEmpty(),
+                            content = s.getString("content").orEmpty(),
+                            wordCount = s.getLong("wordCount") ?: 0L,
+                            completed = s.getBoolean("completed") ?: false
+                        )
+                    }
+            }
+            val refsDeferred = async {
+                runCatching {
+                    docRef.collection("references")
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .get()
+                        .await()
+                        .documents
+                        .map { r ->
+                            DocumentReferenceDetail(
+                                id = r.id,
+                                title = r.getString("title").orEmpty(),
+                                authors = r.getString("authors").orEmpty(),
+                                year = r.getString("year").orEmpty(),
+                                journalName = r.getString("journalName").orEmpty(),
+                                volume = r.getString("volume").orEmpty(),
+                                issue = r.getString("issue").orEmpty(),
+                                pages = r.getString("pages").orEmpty(),
+                                doi = r.getString("doi").orEmpty(),
+                                doiVerified = r.getBoolean("doiVerified") ?: false,
+                                sourceDb = r.getString("sourceDb").orEmpty()
+                            )
+                        }
+                }.getOrDefault(emptyList())
+            }
+            UserDocumentFullContent(
+                entry = entry,
+                sections = sectionsDeferred.await(),
+                references = refsDeferred.await()
+            )
+        }
+    }
+
+    suspend fun recordAdminLogin(
+        uid: String,
+        email: String,
+        displayName: String,
+        isFounder: Boolean,
+        deviceModel: String,
+        appVersion: String
+    ): Result<Unit> = runCatching {
+        val cleanEmail = email.trim().lowercase()
+        val safeUidSuffix = uid.replace(Regex("[^a-zA-Z0-9_-]"), "").take(8).ifBlank { "adm" }
+        val logId = "admlog_${System.currentTimeMillis()}_$safeUidSuffix"
+        db.collection("admin_login_logs").document(logId).set(
+            mapOf(
+                "adminUid" to uid.take(128),
+                "adminEmail" to cleanEmail.take(150),
+                "displayName" to displayName.trim().ifBlank { cleanEmail.substringBefore("@") }.take(120),
+                "role" to if (isFounder) "FOUNDER" else "ADMIN",
+                "deviceModel" to deviceModel.trim().take(120),
+                "appVersion" to appVersion.trim().take(60),
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    fun observeAdminLoginLogs(): Flow<List<AdminLoginLog>> = callbackFlow {
+        val reg = db.collection("admin_login_logs")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(100)
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    trySend(emptyList())
+                    return@addSnapshotListener
+                }
+                val list = snap?.documents?.map { doc ->
+                    AdminLoginLog(
+                        id = doc.id,
+                        adminUid = doc.getString("adminUid").orEmpty(),
+                        adminEmail = doc.getString("adminEmail").orEmpty(),
+                        displayName = doc.getString("displayName").orEmpty(),
+                        role = doc.getString("role").orEmpty().ifBlank { "ADMIN" },
+                        deviceModel = doc.getString("deviceModel").orEmpty(),
+                        appVersion = doc.getString("appVersion").orEmpty(),
+                        createdAt = doc.getTimestamp("createdAt")
+                    )
+                }.orEmpty()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun deleteAdminLoginLog(logId: String): Result<Unit> = runCatching {
+        val id = logId.trim()
+        require(id.isNotBlank()) { "ID log login admin tidak valid." }
+        db.collection("admin_login_logs").document(id).delete().await()
+    }
+
+    suspend fun clearAllAdminLoginLogs(): Result<Int> = runCatching {
+        var totalDeleted = 0
+        while (true) {
+            val snap = db.collection("admin_login_logs").limit(400).get().await()
+            if (snap.isEmpty) break
+            val batch = db.batch()
+            snap.documents.forEach { doc -> batch.delete(doc.reference) }
+            batch.commit().await()
+            totalDeleted += snap.size()
+            if (snap.size() < 400) break
+        }
+        totalDeleted
     }
 
     fun observeTemplateReports(): Flow<List<TemplateReportRecord>> = callbackFlow {

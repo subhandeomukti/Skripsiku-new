@@ -1149,3 +1149,110 @@ test("watch_rooms: completely denied for Founder, admins, and students after Wat
     })
   );
 });
+
+test("admin_login_logs: admin & founder can log own login, immutable, only founder can read/list/delete", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const secondAdminDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, {
+    email: SECOND_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, {
+    email: USER_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 2000);
+  await assertSucceeds(
+    ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).set({
+      email: SECOND_ADMIN_EMAIL,
+      addedByUid: OWNER_UID,
+      addedByEmail: OWNER_EMAIL,
+      adminTier: "LEGACY",
+      aiAccessMode: "AUTO",
+      requiredUsageHours: 45,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Unauth and student denied
+  await assertFails(unauthDb.collection("admin_login_logs").get());
+  await assertFails(studentDb.collection("admin_login_logs").get());
+  await assertFails(
+    studentDb.collection("admin_login_logs").doc("adm_student_1").set({
+      adminUid: USER_UID,
+      adminEmail: USER_EMAIL,
+      displayName: "Student",
+      role: "ADMIN",
+      deviceModel: "Phone",
+      appVersion: "1.1.0",
+      createdAt: ts,
+    })
+  );
+
+  // Admin cannot escalate role to FOUNDER or spoof email
+  await assertFails(
+    secondAdminDb.collection("admin_login_logs").doc("adm_bad_role").set({
+      adminUid: SECOND_ADMIN_UID,
+      adminEmail: SECOND_ADMIN_EMAIL,
+      displayName: "Admin",
+      role: "FOUNDER",
+      deviceModel: "Pixel 8",
+      appVersion: "1.1.0 (#10)",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    secondAdminDb.collection("admin_login_logs").doc("adm_bad_email").set({
+      adminUid: SECOND_ADMIN_UID,
+      adminEmail: OWNER_EMAIL,
+      displayName: "Admin",
+      role: "ADMIN",
+      deviceModel: "Pixel 8",
+      appVersion: "1.1.0 (#10)",
+      createdAt: ts,
+    })
+  );
+
+  // Admin can record own login, cannot list/read/update/delete
+  await assertSucceeds(
+    secondAdminDb.collection("admin_login_logs").doc("adm_admin_1").set({
+      adminUid: SECOND_ADMIN_UID,
+      adminEmail: SECOND_ADMIN_EMAIL,
+      displayName: "Teman Admin",
+      role: "ADMIN",
+      deviceModel: "Samsung A54",
+      appVersion: "1.1.0 (#10)",
+      createdAt: ts,
+    })
+  );
+  await assertFails(secondAdminDb.collection("admin_login_logs").get());
+  await assertFails(secondAdminDb.collection("admin_login_logs").doc("adm_admin_1").get());
+  await assertFails(secondAdminDb.collection("admin_login_logs").doc("adm_admin_1").update({ displayName: "Changed" }));
+  await assertFails(secondAdminDb.collection("admin_login_logs").doc("adm_admin_1").delete());
+
+  // Founder can record own login, list all ordered by createdAt desc, and delete
+  await assertSucceeds(
+    ownerDb.collection("admin_login_logs").doc("adm_founder_1").set({
+      adminUid: OWNER_UID,
+      adminEmail: OWNER_EMAIL,
+      displayName: "Founder",
+      role: "FOUNDER",
+      deviceModel: "Redmi Note",
+      appVersion: "1.1.0 (#10)",
+      createdAt: ts,
+    })
+  );
+  await assertSucceeds(
+    ownerDb.collection("admin_login_logs").orderBy("createdAt", "desc").limit(100).get()
+  );
+  await assertFails(
+    ownerDb.collection("admin_login_logs").doc("adm_admin_1").update({ displayName: "Tampered" })
+  );
+  await assertSucceeds(ownerDb.collection("admin_login_logs").doc("adm_admin_1").delete());
+});
+

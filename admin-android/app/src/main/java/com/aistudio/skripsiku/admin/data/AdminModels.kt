@@ -113,6 +113,108 @@ data class UserDocSummary(
     val completedSections: Long = 0L
 )
 
+data class AdminLoginLog(
+    val id: String = "",
+    val adminUid: String = "",
+    val adminEmail: String = "",
+    val displayName: String = "",
+    val role: String = "ADMIN",
+    val deviceModel: String = "",
+    val appVersion: String = "",
+    val createdAt: Timestamp? = null
+)
+
+data class UserDocumentEntry(
+    val userId: String = "",
+    val ownerName: String = "",
+    val ownerEmail: String = "",
+    val docId: String = "",
+    val docType: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val authorName: String = "",
+    val campusName: String = "",
+    val studyProgram: String = "",
+    val year: String = "",
+    val citationStyle: String = "APA7",
+    val status: String = "DRAFT",
+    val wordCount: Long = 0L,
+    val sectionCount: Long = 0L,
+    val completedSections: Long = 0L,
+    val updatedAt: Timestamp? = null
+)
+
+data class DocumentSectionDetail(
+    val id: String = "",
+    val orderIndex: Long = 0L,
+    val chapterGroup: String = "",
+    val sectionTitle: String = "",
+    val content: String = "",
+    val wordCount: Long = 0L,
+    val completed: Boolean = false
+)
+
+data class DocumentReferenceDetail(
+    val id: String = "",
+    val title: String = "",
+    val authors: String = "",
+    val year: String = "",
+    val journalName: String = "",
+    val volume: String = "",
+    val issue: String = "",
+    val pages: String = "",
+    val doi: String = "",
+    val doiVerified: Boolean = false,
+    val sourceDb: String = ""
+)
+
+data class UserDocumentFullContent(
+    val entry: UserDocumentEntry,
+    val sections: List<DocumentSectionDetail> = emptyList(),
+    val references: List<DocumentReferenceDetail> = emptyList()
+) {
+    fun toMarkdownBody(): String = buildString {
+        appendLine("# ${entry.title.ifBlank { "Dokumen Tanpa Judul" }}")
+        if (entry.subtitle.isNotBlank()) {
+            appendLine()
+            appendLine("*${entry.subtitle}*")
+        }
+        sections.forEach { sec ->
+            appendLine()
+            val heading = sec.sectionTitle.ifBlank { sec.chapterGroup.ifBlank { "Bagian ${sec.orderIndex + 1}" } }
+            appendLine("## $heading")
+            appendLine()
+            appendLine(sec.content.trim().ifBlank { "(Belum ada isi teks pada bagian ini.)" })
+        }
+    }.trim()
+
+    fun toBibliographyMarkdown(): String {
+        if (references.isEmpty()) return ""
+        val lines = references.mapIndexed { idx, ref ->
+            val parts = mutableListOf<String>()
+            if (ref.authors.isNotBlank()) parts += ref.authors.trim()
+            if (ref.year.isNotBlank()) parts += "(${ref.year.trim()})"
+            if (ref.title.isNotBlank()) parts += "${ref.title.trim()}."
+            if (ref.journalName.isNotBlank()) {
+                val volIssue = buildString {
+                    append(ref.journalName.trim())
+                    if (ref.volume.isNotBlank()) append(", ${ref.volume.trim()}")
+                    if (ref.issue.isNotBlank()) append("(${ref.issue.trim()})")
+                    if (ref.pages.isNotBlank()) append(", ${ref.pages.trim()}")
+                }
+                parts += "*$volIssue*."
+            }
+            if (ref.doi.isNotBlank()) {
+                val cleanDoi = ref.doi.trim().removePrefix("https://doi.org/").removePrefix("http://doi.org/")
+                parts += "https://doi.org/$cleanDoi"
+            }
+            "${idx + 1}. ${parts.joinToString(" ")}"
+        }
+        return "## Daftar Pustaka\n\n" + lines.joinToString("\n\n")
+    }
+}
+
+
 data class TemplateReportRecord(
     val id: String = "",
     val submissionType: String = "",

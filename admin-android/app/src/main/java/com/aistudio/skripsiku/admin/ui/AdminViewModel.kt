@@ -1,11 +1,14 @@
 package com.aistudio.skripsiku.admin.ui
 
 import android.content.Context
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.data.AdminAuthHelper
 import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.data.AdminConfig
+import com.aistudio.skripsiku.admin.data.AdminLoginLog
 import com.aistudio.skripsiku.admin.data.AdminRecord
 import com.aistudio.skripsiku.admin.data.AdminRepository
 import com.aistudio.skripsiku.admin.data.AdminSelfUpdateManager
@@ -21,6 +24,9 @@ import com.aistudio.skripsiku.admin.data.TemplateReportRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
 import com.aistudio.skripsiku.admin.data.UserDocSummary
+import com.aistudio.skripsiku.admin.data.UserDocumentEntry
+import com.aistudio.skripsiku.admin.data.UserDocumentFullContent
+import com.aistudio.skripsiku.admin.export.AdminArticleExporter
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Job
@@ -38,6 +44,13 @@ data class AdminDashboardUiState(
     val inspectedUser: UserActivityRecord? = null,
     val inspectedDocs: List<UserDocSummary> = emptyList(),
     val loadingInspectedDocs: Boolean = false,
+    val allUserDocuments: List<UserDocumentEntry> = emptyList(),
+    val loadingAllUserDocuments: Boolean = false,
+    val selectedDocEntry: UserDocumentEntry? = null,
+    val selectedDocDetail: UserDocumentFullContent? = null,
+    val loadingDocDetail: Boolean = false,
+    val exportingDoc: Boolean = false,
+    val adminLoginLogs: List<AdminLoginLog> = emptyList(),
     val reports: List<TemplateReportRecord> = emptyList(),
     val templates: List<LibraryTemplateRecord> = emptyList(),
     val maintenance: MaintenanceConfig = MaintenanceConfig(),
@@ -68,6 +81,8 @@ class AdminViewModel : ViewModel() {
 
     private var selfUpdateJob: Job? = null
     private var hasAutoCheckedUpdate = false
+    private var lastRecordedLoginUid: String? = null
+    private var hasLoadedAllDocsOnce = false
 
     private val streamJobs = mutableListOf<Job>()
 
@@ -106,18 +121,43 @@ class AdminViewModel : ViewModel() {
             val isFounder = email == AdminConfig.FOUNDER_EMAIL
             val allowed = isFounder || repo.isEmailCloudAdmin(email)
             if (allowed) {
+                val safeDisplayName = displayName.ifBlank { email.substringBefore("@") }
                 _authState.value = AdminAuthState.Authorized(
                     uid = uid,
                     email = email,
-                    displayName = displayName.ifBlank { email.substringBefore("@") },
+                    displayName = safeDisplayName,
                     isFounder = isFounder,
                     photoUrl = photoUrl
                 )
+                recordAdminLoginOnce(uid, email, safeDisplayName, isFounder)
                 startStreams(isFounder)
             } else {
                 stopStreams()
+                lastRecordedLoginUid = null
                 _authState.value = AdminAuthState.Unauthorized(email.ifBlank { "Akun tidak memiliki email" })
             }
+        }
+    }
+
+    private fun recordAdminLoginOnce(uid: String, email: String, displayName: String, isFounder: Boolean) {
+        if (uid.isBlank() || lastRecordedLoginUid == uid) return
+        lastRecordedLoginUid = uid
+        val deviceModel = listOf(Build.MANUFACTURER, Build.MODEL)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" ")
+            .ifBlank { "Android" }
+        val appVer = "v${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE})"
+        viewModelScope.launch {
+            repo.recordAdminLogin(
+                uid = uid,
+                email = email,
+                displayName = displayName,
+                isFounder = isFounder,
+                deviceModel = deviceModel,
+                appVersion = appVer
+            )
         }
     }
 
@@ -146,7 +186,18 @@ class AdminViewModel : ViewModel() {
         }
         if (isFounder) {
             streamJobs += viewModelScope.launch {
-                repo.observeUserLogs().collect { list -> _uiState.update { it.copy(userLogs = list) } }
+                repo.observeUserLogs().collect { list ->
+                    _uiState.update { it.copy(userLogs = list) }
+                    if (list.isNotEmpty() && !hasLoadedAllDocsOnce) {
+                        hasLoadedAllDocsOnce = true
+                        refreshAllUserDocuments(silent = true)
+                    }
+                }
+            }
+            streamJobs += viewModelScope.launch {
+                repo.observeAdminLoginLogs().collect { list ->
+                    _uiState.update { it.copy(adminLoginLogs = list) }
+                }
             }
             streamJobs += viewModelScope.launch {
                 repo.observeJumpscare().collect { cfg -> _uiState.update { it.copy(jumpscare = cfg) } }
@@ -164,6 +215,7 @@ class AdminViewModel : ViewModel() {
     private fun stopStreams() {
         streamJobs.forEach { it.cancel() }
         streamJobs.clear()
+        hasLoadedAllDocsOnce = false
         _uiState.value = AdminDashboardUiState()
     }
 
@@ -271,6 +323,157 @@ class AdminViewModel : ViewModel() {
 
     fun closeInspectedUser() {
         _uiState.update { it.copy(inspectedUser = null, inspectedDocs = emptyList()) }
+    }
+
+    fun refreshAllUserDocuments(silent: Boolean = false) {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) return
+        val users = _uiState.value.userLogs
+        if (users.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    loadingAllUserDocuments = false,
+                    allUserDocuments = emptyList(),
+                    statusMessage = if (silent) it.statusMessage else "Belum ada pengguna tercatat untuk dimuat naskahnya."
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(loadingAllUserDocuments = true) }
+            val res = repo.loadAllUsersDocuments(users)
+            _uiState.update {
+                it.copy(
+                    loadingAllUserDocuments = false,
+                    allUserDocuments = res.getOrDefault(it.allUserDocuments),
+                    statusMessage = if (silent) {
+                        it.statusMessage
+                    } else {
+                        res.fold(
+                            onSuccess = { docs -> "Daftar artikel & jurnal diperbarui (${docs.size} naskah)." },
+                            onFailure = { err -> "Gagal memuat naskah pengguna: ${err.localizedMessage ?: "Error"}" }
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun openUserDocument(entry: UserDocumentEntry) {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) return
+        _uiState.update {
+            it.copy(
+                selectedDocEntry = entry,
+                selectedDocDetail = null,
+                loadingDocDetail = true
+            )
+        }
+        viewModelScope.launch {
+            val res = repo.loadFullDocumentContent(entry)
+            _uiState.update {
+                it.copy(
+                    loadingDocDetail = false,
+                    selectedDocDetail = res.getOrNull(),
+                    statusMessage = res.exceptionOrNull()?.localizedMessage?.let { m -> "Gagal membuka isi naskah: $m" }
+                )
+            }
+        }
+    }
+
+    fun openUserDocSummary(user: UserActivityRecord, summary: UserDocSummary) {
+        openUserDocument(
+            UserDocumentEntry(
+                userId = user.userId,
+                ownerName = user.displayName.ifBlank { user.email },
+                ownerEmail = user.email,
+                docId = summary.id,
+                docType = summary.docType,
+                title = summary.title,
+                wordCount = summary.wordCount,
+                sectionCount = summary.sectionCount,
+                completedSections = summary.completedSections
+            )
+        )
+    }
+
+    fun closeUserDocument() {
+        _uiState.update {
+            it.copy(
+                selectedDocEntry = null,
+                selectedDocDetail = null,
+                loadingDocDetail = false,
+                exportingDoc = false
+            )
+        }
+    }
+
+    fun exportOpenedDocument(context: Context, asPdf: Boolean) {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) return
+        val detail = _uiState.value.selectedDocDetail ?: return
+        if (_uiState.value.exportingDoc) return
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            _uiState.update { it.copy(exportingDoc = true) }
+            val result = if (asPdf) {
+                AdminArticleExporter.exportPdf(
+                    context = appCtx,
+                    topic = detail.entry.title.ifBlank { "Artikel Pengguna" },
+                    markdownBody = detail.toMarkdownBody(),
+                    bibliography = detail.toBibliographyMarkdown(),
+                    styleLabel = detail.entry.docType.ifBlank { "DOKUMEN" },
+                    refCount = detail.references.size
+                )
+            } else {
+                AdminArticleExporter.exportDocx(
+                    context = appCtx,
+                    topic = detail.entry.title.ifBlank { "Artikel Pengguna" },
+                    markdownBody = detail.toMarkdownBody(),
+                    bibliography = detail.toBibliographyMarkdown(),
+                    styleLabel = detail.entry.docType.ifBlank { "DOKUMEN" },
+                    refCount = detail.references.size
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    exportingDoc = false,
+                    statusMessage = result.fold(
+                        onSuccess = { exported ->
+                            AdminArticleExporter.openExportedFile(appCtx, exported)
+                            "${exported.formatLabel} tersimpan: ${exported.fileName}"
+                        },
+                        onFailure = { err ->
+                            "Gagal ekspor dokumen: ${err.localizedMessage ?: "Error"}"
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    fun deleteAdminLoginLog(logId: String) =
+        performAction("Log login admin dihapus.") { actor ->
+            require(actor.isFounder) { "Hanya Founder yang dapat menghapus log login admin." }
+            repo.deleteAdminLoginLog(logId)
+        }
+
+    fun clearAdminLoginLogs() {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val res = repo.clearAllAdminLoginLogs()
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    statusMessage = res.fold(
+                        onSuccess = { count -> if (count > 0) "$count log login admin dibersihkan." else "Log login admin sudah kosong." },
+                        onFailure = { err -> "Gagal membersihkan log: ${err.localizedMessage ?: "Error"}" }
+                    )
+                )
+            }
+        }
     }
 
     fun updateReportStatus(reportId: String, status: String, note: String) =

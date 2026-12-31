@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.skripsiku.admin.data.AdminConfig
 import com.aistudio.skripsiku.admin.data.DevStagingConfig
+import com.aistudio.skripsiku.admin.data.UserDocumentEntry
 import com.aistudio.skripsiku.admin.ui.theme.CharcoalCard
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
 import com.aistudio.skripsiku.admin.ui.theme.GoldBorderStrong
@@ -85,6 +86,10 @@ fun DevStagingTab(
     onFetchDevBuild: () -> Unit,
     onSaveDevConfig: (DevStagingConfig) -> Unit,
     onPromoteToProduction: (DevStagingConfig) -> Unit,
+    onRefreshUserDocs: () -> Unit,
+    onOpenUserDoc: (UserDocumentEntry) -> Unit,
+    onDeleteAdminLoginLog: (String) -> Unit,
+    onClearAdminLoginLogs: () -> Unit,
     onStatusMessage: (String) -> Unit
 ) {
     if (!isFounder) {
@@ -306,6 +311,24 @@ fun DevStagingTab(
                     }
                 }
             }
+        }
+
+        item {
+            UserDocumentsLogCard(
+                docs = ui.allUserDocuments,
+                isLoading = ui.loadingAllUserDocuments,
+                onRefresh = onRefreshUserDocs,
+                onOpenDoc = onOpenUserDoc
+            )
+        }
+
+        item {
+            AdminLoginLogsCard(
+                logs = ui.adminLoginLogs,
+                isBusy = ui.isBusy,
+                onDeleteLog = onDeleteAdminLoginLog,
+                onClearAll = onClearAdminLoginLogs
+            )
         }
 
         item {

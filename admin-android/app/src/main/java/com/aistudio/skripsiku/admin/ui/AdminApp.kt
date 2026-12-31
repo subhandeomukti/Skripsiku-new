@@ -297,6 +297,7 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     searchQuery = searchQuery,
                                     onResetQuota = viewModel::resetUserQuota,
                                     onInspectDocs = viewModel::inspectUserDocuments,
+                                    onOpenInspectedDoc = viewModel::openUserDocSummary,
                                     onCloseInspect = viewModel::closeInspectedUser,
                                     onDeleteLog = viewModel::deleteUserLog
                                 )
@@ -326,6 +327,10 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     onFetchDevBuild = viewModel::fetchDevStagingBuild,
                                     onSaveDevConfig = viewModel::saveDevStagingConfig,
                                     onPromoteToProduction = viewModel::promoteStagingToProduction,
+                                    onRefreshUserDocs = { viewModel.refreshAllUserDocuments(silent = false) },
+                                    onOpenUserDoc = viewModel::openUserDocument,
+                                    onDeleteAdminLoginLog = viewModel::deleteAdminLoginLog,
+                                    onClearAdminLoginLogs = viewModel::clearAdminLoginLogs,
                                     onStatusMessage = viewModel::showStatus
                                 )
                                 AdminNavTab.DEO_AI -> AdminDeoArticleTab(
@@ -358,6 +363,22 @@ fun AdminApp(viewModel: AdminViewModel) {
                 onOpenBrowser = { viewModel.openSelfUpdateBrowser(context) },
                 onDismiss = { viewModel.dismissSelfUpdate(context) }
             )
+        }
+
+        val currentAuth = authState
+        if (currentAuth is AdminAuthState.Authorized && currentAuth.isFounder) {
+            uiState.selectedDocEntry?.let { entry ->
+                UserDocumentFullReaderDialog(
+                    entry = entry,
+                    detail = uiState.selectedDocDetail,
+                    isLoading = uiState.loadingDocDetail,
+                    isExporting = uiState.exportingDoc,
+                    onExportPdf = { viewModel.exportOpenedDocument(context, asPdf = true) },
+                    onExportDocx = { viewModel.exportOpenedDocument(context, asPdf = false) },
+                    onStatusMessage = viewModel::showStatus,
+                    onDismiss = viewModel::closeUserDocument
+                )
+            }
         }
     }
 }

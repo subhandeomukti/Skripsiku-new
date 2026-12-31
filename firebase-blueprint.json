@@ -430,6 +430,20 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "AdminLoginLog": {
+      "title": "AdminLoginLog",
+      "description": "Catatan login immutable perangkat APK KALAM Admin oleh Founder atau Cloud Admin",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["FOUNDER", "ADMIN"] },
+        "deviceModel": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "firestore": {
@@ -504,6 +518,10 @@
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppUpdateConfig" },
       "description": "Konfigurasi global sinkronisasi update APK ke semua perangkat"
+    },
+    "/admin_login_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLoginLog" },
+      "description": "Riwayat login perangkat ke APK KALAM Admin (Founder & Admin)"
     }
   }
 }

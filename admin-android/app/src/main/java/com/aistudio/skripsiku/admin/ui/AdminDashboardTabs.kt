@@ -1,6 +1,7 @@
 package com.aistudio.skripsiku.admin.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ import com.aistudio.skripsiku.admin.data.AdminSelfUpdateUiState
 import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
+import com.aistudio.skripsiku.admin.data.UserDocSummary
 import com.aistudio.skripsiku.admin.ui.theme.DangerCoral
 import com.aistudio.skripsiku.admin.ui.theme.HairlineOutline
 import com.aistudio.skripsiku.admin.ui.theme.IceCard
@@ -280,6 +282,7 @@ fun UsersTab(
     searchQuery: String,
     onResetQuota: (UserActivityRecord) -> Unit,
     onInspectDocs: (UserActivityRecord) -> Unit,
+    onOpenInspectedDoc: (UserActivityRecord, UserDocSummary) -> Unit,
     onCloseInspect: () -> Unit,
     onDeleteLog: (String) -> Unit
 ) {
@@ -464,9 +467,37 @@ fun UsersTab(
                 } else if (ui.inspectedDocs.isEmpty()) {
                     Text("Pengguna ini belum memiliki naskah tersimpan.")
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ui.inspectedDocs.take(12).forEach { doc ->
-                            Text("• [${doc.docType}] ${doc.title} (${doc.wordCount} kata)", style = MaterialTheme.typography.bodySmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ui.inspectedDocs.take(20).forEach { doc ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = PureCanvas,
+                                border = BorderStroke(1.dp, HairlineOutline),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onCloseInspect()
+                                        onOpenInspectedDoc(target, doc)
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "[${doc.docType}] ${doc.title}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = RoyalNavy
+                                    )
+                                    Text(
+                                        text = "${doc.wordCount} kata • Ketuk untuk baca lengkap",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InkSecondary
+                                    )
+                                }
+                            }
                         }
                     }
                 }
