@@ -1,0 +1,74 @@
+name: Build KALAM iOS (IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "ios/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Resolve Swift Packages
+        working-directory: ios
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project KalamIOS.xcodeproj \
+            -scheme KalamIOS
+
+      - name: Build unsigned iOS app (arm64 device)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project KalamIOS.xcodeproj \
+            -scheme KalamIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/KalamIOS.app"
+          test -d "$APP_PATH"
+          rm -rf ipa_staging Payload Kalam-iOS-Unsigned-v1.1.0.ipa
+          mkdir -p ipa_staging/Payload
+          cp -R "$APP_PATH" ipa_staging/Payload/
+          (cd ipa_staging && zip -qry ../Kalam-iOS-Unsigned-v1.1.0.ipa Payload)
+          ls -lh Kalam-iOS-Unsigned-v1.1.0.ipa
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KALAM-iOS-Unsigned-IPA
+          path: ios/Kalam-iOS-Unsigned-v1.1.0.ipa
+          retention-days: 30
