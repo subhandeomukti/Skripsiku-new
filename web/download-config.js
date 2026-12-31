@@ -8,5 +8,7 @@ window.SKRIPSIKU_CONFIG = {
   targetAndroid: "Android 16+ (API 37)",
   defaultFileName: "KALAM-v1.1.0.apk",
   apkUrl: "",
+  iosFileName: "KALAM-iOS-Unsigned-v1.1.0.ipa",
+  iosIpaUrl: "https://github.com/subhandeomukti/Skripsiku-new/releases/download/ios-latest/KALAM-iOS-Unsigned-v1.1.0.ipa",
   sha256: ""
 };

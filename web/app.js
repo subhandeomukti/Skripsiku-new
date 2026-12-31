@@ -10,10 +10,10 @@
       { num: "4", title: "Pasang & Masuk Google", desc: "Instal APK atau pakai langsung Ruang Kuliah Web tanpa instalasi." }
     ],
     iphone: [
-      { num: "1", title: "Buka di Safari iPhone", desc: "File .apk tidak berjalan di iOS; buka portal KALAM ini melalui browser Safari." },
-      { num: "2", title: "Ketuk Tombol Bagikan", desc: "Ketuk ikon Bagikan (kotak dengan panah ke atas) di bilah bawah Safari." },
-      { num: "3", title: "Tambah ke Layar Utama", desc: "Pilih Tambah ke Layar Utama (Add to Home Screen) lalu ketuk Tambah." },
-      { num: "4", title: "Buka Seperti Aplikasi", desc: "Ketuk ikon KALAM di Home Screen iPhone dan masuk dengan akun Google Anda." }
+      { num: "1", title: "Opsi Cepat: Safari PWA", desc: "Buka portal KALAM ini di Safari → ketuk Bagikan → Tambah ke Layar Utama (tanpa laptop)." },
+      { num: "2", title: "Opsi Aplikasi: Unduh .IPA", desc: "Ketuk Unduh KALAM IPA (iPhone / iOS) untuk mendapatkan file KALAM-iOS-Unsigned-v1.1.0.ipa." },
+      { num: "3", title: "Pasang via Sideloadly / AltStore", desc: "Hubungkan iPhone ke laptop (Windows/Mac), lalu tanda tangani & pasang file .ipa memakai Apple ID Anda." },
+      { num: "4", title: "Atau Lewat Xcode (Mac)", desc: "Pengembang Mac dapat membuka folder ios/ di Xcode untuk memasang langsung atau ke TestFlight." }
     ],
     desktop: [
       { num: "1", title: "Buka di Chrome / Edge", desc: "Buka halaman ini atau Ruang Kuliah Web melalui Google Chrome atau Microsoft Edge." },
@@ -104,7 +104,23 @@
     return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
   }
 
+  function resolveIosIpaUrl() {
+    if (cfg.iosIpaUrl && cfg.iosIpaUrl.trim()) return cfg.iosIpaUrl.trim();
+    const host = window.location.hostname;
+    const iosFile = cfg.iosFileName || "KALAM-iOS-Unsigned-v1.1.0.ipa";
+    if (host.endsWith(".github.io")) {
+      const owner = host.split(".")[0];
+      const segs = window.location.pathname.split("/").filter(Boolean);
+      const repo = segs[0] || "";
+      if (owner && repo) {
+        return `https://github.com/${owner}/${repo}/releases/download/ios-latest/${iosFile}`;
+      }
+    }
+    return `https://github.com/subhandeomukti/Skripsiku-new/releases/download/ios-latest/${iosFile}`;
+  }
+
   const downloadBtn = document.getElementById("downloadApkBtn");
+  const downloadIosIpaBtn = document.getElementById("downloadIosIpaBtn");
   const installPwaBtn = document.getElementById("installPwaBtn");
   const copyLinkBtn = document.getElementById("copyLinkBtn");
   const shareBtn = document.getElementById("sharePortalBtn");
@@ -141,7 +157,7 @@
     }
     if (platform === "iphone") {
       deviceDetectedBanner.textContent =
-        "Perangkat terdeteksi: iPhone / iPad (iOS). File .apk tidak berjalan di iOS — ketuk Buka Ruang Kuliah Web di bawah atau pasang lewat Safari → Bagikan → Tambah ke Layar Utama.";
+        "Perangkat terdeteksi: iPhone / iPad (iOS). Gunakan tombol Unduh KALAM IPA (via Sideloadly/AltStore) atau buka langsung Ruang Kuliah Web / Safari PWA.";
       installPwaBtn.classList.remove("hidden");
       installPwaBtn.textContent = "Cara Pasang di iPhone";
     } else if (platform === "desktop") {
@@ -275,8 +291,8 @@
   downloadBtn.addEventListener("click", (e) => {
     if (platform === "iphone") {
       e.preventDefault();
-      showToast("File .apk tidak bisa dipasang di iPhone/iPad. Gunakan tombol Buka Ruang Kuliah Web.");
-      document.getElementById("openWebAppBtn")?.focus();
+      showToast("File .apk khusus Android. Gunakan tombol Unduh KALAM IPA (iPhone / iOS) atau Buka Ruang Kuliah Web.");
+      document.getElementById("downloadIosIpaBtn")?.focus();
     }
   });
 
@@ -333,6 +349,12 @@
       .register("./sw.js")
       .then((reg) => reg.update().catch(() => {}))
       .catch(() => {});
+  }
+
+  if (downloadIosIpaBtn) {
+    const iosUrl = resolveIosIpaUrl();
+    downloadIosIpaBtn.href = iosUrl;
+    downloadIosIpaBtn.setAttribute("download", cfg.iosFileName || "KALAM-iOS-Unsigned-v1.1.0.ipa");
   }
 
   refreshApkState(activeApkUrl);
