@@ -24,10 +24,19 @@ object HtmlShareExporter {
 
     fun export(
         context: Context,
-        doc: AcademicDocument,
+        rawDoc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>
     ): File {
+        val doc = when {
+            AcademicTemplateCatalogHelper.isInstitutionalCatalogId(rawDoc.campusTemplate) ->
+                AcademicTemplateCatalogHelper.enforceDefaults(rawDoc.campusTemplate, rawDoc)
+            LaporanPenelitianHelper.isLaporanTemplateId(rawDoc.campusTemplate) ->
+                LaporanPenelitianHelper.enforceDefaults(rawDoc)
+            IazMakalahHelper.isIazMakalahTemplateId(rawDoc.campusTemplate) ->
+                IazMakalahHelper.enforceDefaults(rawDoc)
+            else -> rawDoc
+        }
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "KALAM" }
         val outFile = File(dir, "$safeName.html")
@@ -37,9 +46,7 @@ object HtmlShareExporter {
             IazMakalahHelper.isIazMakalah(doc) -> buildIazMakalahHtml(context, doc, sections, references)
             AbdiUnisapJournalHelper.isAbdiUnisap(doc) -> buildAbdiUnisapHtml(doc, sections, references)
             IchesJournalHelper.isIches(doc) -> buildIchesHtml(doc, sections, references)
-            doc.parsedDocType == DocumentType.JURNAL &&
-                !doc.customTemplateAttached &&
-                !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true) -> buildBaitulHikmahHtml(doc, sections, references)
+            BaitulHikmahJournalHelper.isBaitulHikmahTemplate(doc) -> buildBaitulHikmahHtml(doc, sections, references)
             else -> buildStandardHtml(context, doc, sections, references)
         }
         outFile.writeText(html, Charsets.UTF_8)

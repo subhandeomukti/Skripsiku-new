@@ -32,10 +32,19 @@ object PdfExporter {
 
     fun export(
         context: Context,
-        doc: AcademicDocument,
+        rawDoc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>
     ): File {
+        val doc = when {
+            AcademicTemplateCatalogHelper.isInstitutionalCatalogId(rawDoc.campusTemplate) ->
+                AcademicTemplateCatalogHelper.enforceDefaults(rawDoc.campusTemplate, rawDoc)
+            com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(rawDoc.campusTemplate) ->
+                com.example.data.model.LaporanPenelitianHelper.enforceDefaults(rawDoc)
+            IazMakalahHelper.isIazMakalahTemplateId(rawDoc.campusTemplate) ->
+                IazMakalahHelper.enforceDefaults(rawDoc)
+            else -> rawDoc
+        }
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "KALAM" }
         val outFile = File(dir, "$safeName.pdf")
@@ -46,24 +55,18 @@ object PdfExporter {
         }
 
         // Routing template wajib Makalah Institut KH. Abu Zairi
-        if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
+        if (IazMakalahHelper.isIazMakalah(doc)) {
             return IazMakalahPdfRenderer.export(context, outFile, doc, sections, references)
         }
 
-        // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
-        // Hanya jika BUKAN template kustom yang diunggah pengguna
-        if (doc.parsedDocType == DocumentType.JURNAL &&
-            !doc.customTemplateAttached &&
-            !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true)
-        ) {
-            return when {
-                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
-                    AbdiUnisapPdfRenderer.export(context, outFile, doc, sections, references)
-                com.example.data.model.IchesJournalHelper.isIches(doc) ->
-                    IchesPdfRenderer.export(context, outFile, doc, sections, references)
-                else ->
-                    BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
-            }
+        // Routing template jurnal resmi HANYA jika template dokumen benar-benar cocok
+        when {
+            com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
+                return AbdiUnisapPdfRenderer.export(context, outFile, doc, sections, references)
+            com.example.data.model.IchesJournalHelper.isIches(doc) ->
+                return IchesPdfRenderer.export(context, outFile, doc, sections, references)
+            BaitulHikmahJournalHelper.isBaitulHikmahTemplate(doc) ->
+                return BaitulHikmahPdfRenderer.export(context, outFile, doc, sections, references)
         }
 
         val pdf = PdfDocument()

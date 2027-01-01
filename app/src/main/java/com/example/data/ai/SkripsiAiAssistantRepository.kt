@@ -1035,6 +1035,72 @@ class SkripsiAiAssistantRepository(
         }
     }
 
+    private fun resolveTargetDocType(
+        targetTemplateId: String,
+        libraryTemplate: LibraryTemplateItem?,
+        templateBundle: ImportedDocBundle?,
+        aiRawType: String = ""
+    ): String {
+        if (libraryTemplate != null) {
+            return libraryTemplate.parsedDocType.name
+        }
+        if (com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(targetTemplateId) ||
+            com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(targetTemplateId)
+        ) {
+            return com.example.data.model.DocumentType.SKRIPSI.name
+        }
+        if (com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(targetTemplateId)) {
+            return com.example.data.model.DocumentType.MAKALAH.name
+        }
+        if (targetTemplateId.equals(com.example.data.model.BaitulHikmahJournalHelper.TEMPLATE_ID, ignoreCase = true) ||
+            com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(targetTemplateId) ||
+            com.example.data.model.IchesJournalHelper.isIchesTemplateId(targetTemplateId)
+        ) {
+            return com.example.data.model.DocumentType.JURNAL.name
+        }
+        val tplNameLower = templateBundle?.displayName.orEmpty().lowercase()
+        val tplTextLower = templateBundle?.extractedText.orEmpty().take(3000).lowercase()
+        val tplCombined = "$tplNameLower $tplTextLower"
+        if (tplCombined.isNotBlank()) {
+            when {
+                tplNameLower.contains("skripsi") ||
+                    tplNameLower.contains("proposal") ||
+                    tplNameLower.contains("laporan") ||
+                    tplNameLower.contains("rps") ||
+                    tplNameLower.contains("pkm") ||
+                    tplNameLower.contains("tesis") ->
+                    return com.example.data.model.DocumentType.SKRIPSI.name
+                tplNameLower.contains("makalah") ->
+                    return com.example.data.model.DocumentType.MAKALAH.name
+                tplTextLower.contains("proposal skripsi") ||
+                    tplTextLower.contains("proposal penelitian") ||
+                    tplTextLower.contains("proposal pengabdian") ||
+                    tplTextLower.contains("laporan penelitian") ||
+                    tplTextLower.contains("laporan kegiatan pkm") ||
+                    tplTextLower.contains("rencana pembelajaran semester") ||
+                    tplTextLower.contains("seminar proposal") ->
+                    return com.example.data.model.DocumentType.SKRIPSI.name
+                tplTextLower.contains("makalah ini disusun") ||
+                    tplTextLower.contains("kata pengantar") && tplTextLower.contains("bab i pendahuluan") && tplTextLower.contains("bab iii penutup") ->
+                    return com.example.data.model.DocumentType.MAKALAH.name
+                tplNameLower.contains("jurnal") ||
+                    tplNameLower.contains("journal") ||
+                    tplNameLower.contains("prosiding") ||
+                    tplNameLower.contains("proceeding") ||
+                    tplTextLower.contains("e-issn") ||
+                    tplTextLower.contains("p-issn") ->
+                    return com.example.data.model.DocumentType.JURNAL.name
+            }
+        }
+        val rawUpper = aiRawType.uppercase()
+        return when {
+            rawUpper.contains("SKRIPSI") -> com.example.data.model.DocumentType.SKRIPSI.name
+            rawUpper.contains("MAKALAH") -> com.example.data.model.DocumentType.MAKALAH.name
+            rawUpper.contains("JURNAL") -> com.example.data.model.DocumentType.JURNAL.name
+            else -> com.example.data.model.DocumentType.MAKALAH.name
+        }
+    }
+
     suspend fun mapArticleIntoTemplate(
         templateBundle: ImportedDocBundle?,
         libraryTemplate: LibraryTemplateItem?,
@@ -1277,6 +1343,12 @@ class SkripsiAiAssistantRepository(
             )
         }
 
+        val expectedTemplateDocType = resolveTargetDocType(
+            targetTemplateId = targetTemplateId,
+            libraryTemplate = libraryTemplate,
+            templateBundle = templateBundle
+        )
+
         fun buildGenericPrompt(compact: Boolean): String = buildString {
             appendLine("Salin dan rapikan artikel pengguna berikut ke dalam struktur template target.")
             appendLine()
@@ -1284,12 +1356,13 @@ class SkripsiAiAssistantRepository(
             appendLine()
             appendLine("[INSTRUKSI WAJIB PENYESUAIAN STRUKTUR TEMPLATE]")
             appendLine("1. BACA [TEMPLATE TARGET] DI ATAS DENGAN SANGAT TELITI.")
-            appendLine("2. Struktur bagian/sections yang kamu hasilkan HARUS PERSIS MENGIKUTI struktur, tajuk, urutan, dan format dari template target yang diunggah pengguna (misalnya jika template memiliki: 'Abstract & Keywords', 'Abstrak & Kata Kunci', 'Pendahuluan', 'Metode Penelitian', 'Hasil dan Pembahasan', 'Kesimpulan', atau subbab khusus lain yang tertera di file template, gunakan PERSIS nama-nama tajuk tersebut).")
-            appendLine("3. JANGAN mengabaikan struktur template target. JANGAN memaksakan struktur template lain jika file template pengguna telah dilampirkan.")
+            appendLine("2. Struktur bagian/sections yang kamu hasilkan HARUS PERSIS MENGIKUTI struktur, tajuk, urutan, dan format dari template target yang diunggah/dipilih pengguna (misalnya jika template memiliki: 'A. Judul', 'B. Analisis Situasi', 'BAB I PENDAHULUAN', 'Lembar Pengesahan', atau subbab khusus lain yang tertera di file template, gunakan PERSIS nama-nama tajuk tersebut).")
+            appendLine("3. JANGAN mengabaikan struktur template target. JANGAN mengubahnya menjadi artikel jurnal jika template target adalah skripsi, proposal, laporan, RPS, atau makalah.")
             appendLine("4. Petakan seluruh materi, paragraf, data, tabel, dan temuan dari [ARTIKEL SUMBER PENGGUNA] secara teratur dan lengkap ke dalam bagian-bagian template target tersebut.")
             appendLine("5. Gunakan bahasa akademik baku EYD V tanpa mengarang data baru dan pertahankan semua sitasi asli serta daftar pustaka.")
+            appendLine("6. Nilai \"docType\" pada JSON WAJIB mengikuti jenis template target (bukan jenis file sumber): \"$expectedTemplateDocType\".")
             if (compact) {
-                appendLine("6. [MODE RINGKAS]: Tulis setiap bagian secara padat dan efektif (1–2 paragraf inti per bagian, maks ~120 kata per paragraf) sambil tetap menjaga semua judul bagian template, fakta utama, angka, dan daftar pustaka asli.")
+                appendLine("7. [MODE RINGKAS]: Tulis setiap bagian secara padat dan efektif (1–2 paragraf inti per bagian, maks ~120 kata per paragraf) sambil tetap menjaga semua judul bagian template, fakta utama, angka, dan daftar pustaka asli.")
             }
             appendLine("[/INSTRUKSI WAJIB PENYESUAIAN STRUKTUR TEMPLATE]")
             appendLine()
@@ -1298,7 +1371,7 @@ class SkripsiAiAssistantRepository(
                 """
                 {
                   "docTitle": "Judul artikel sesuai sumber pengguna tanpa kata LAPORAN PENELITIAN",
-                  "docType": "MAKALAH atau JURNAL atau SKRIPSI",
+                  "docType": "$expectedTemplateDocType",
                   "authorName": "Nama Ketua Peneliti / Penulis pertama + gelar (jika tercantum)",
                   "authorIdNumber": "NIDN/NIM/NPM ketua peneliti (jika tercantum, jika tidak kosongkan)",
                   "coAuthors": "Daftar anggota peneliti format: Nama Anggota (Institusi jika ada) | NIDN/NIM atau - | Anggota",
@@ -1629,13 +1702,12 @@ class SkripsiAiAssistantRepository(
             }
 
             val rawType = obj.optString("docType").uppercase()
-            val safeDocType = when {
-                rawType.contains("JURNAL") -> "JURNAL"
-                rawType.contains("SKRIPSI") -> "SKRIPSI"
-                libraryTemplate?.parsedCategory?.name?.contains("JURNAL") == true -> "JURNAL"
-                libraryTemplate?.parsedCategory?.name?.contains("SKRIPSI") == true -> "SKRIPSI"
-                else -> "MAKALAH"
-            }
+            val safeDocType = resolveTargetDocType(
+                targetTemplateId = targetTemplateId,
+                libraryTemplate = libraryTemplate,
+                templateBundle = templateBundle,
+                aiRawType = rawType
+            )
 
             Result.success(
                 TemplateCopyResult(
@@ -1678,12 +1750,25 @@ class SkripsiAiAssistantRepository(
 
     fun buildTemplateContextText(template: LibraryTemplateItem): String = buildString {
         appendLine("Nama Template: ${template.name}")
+        appendLine("Jenis Dokumen Wajib (docType): ${template.parsedDocType.name}")
         appendLine("Kategori: ${template.parsedCategory.label}")
         appendLine("Institusi: ${template.institution}")
         appendLine("Format: ${template.formatSummaryText()}")
         appendLine("Deskripsi: ${template.description}")
         if (template.sectionsSummary.isNotBlank()) appendLine("Struktur Bagian: ${template.sectionsSummary}")
         if (template.rulesSummary.isNotBlank()) appendLine("Aturan Penulisan: ${template.rulesSummary}")
+        val catalogSections = com.example.data.model.AcademicTemplateCatalogHelper.sectionsList(template.campusTemplate)
+        if (catalogSections.isNotEmpty()) {
+            appendLine("Daftar Bab & Subbab Wajib (ikuti urutan & nama persis):")
+            catalogSections.forEach { sec ->
+                appendLine("- [${sec.chapterGroup}] ${sec.sectionTitle}")
+            }
+        } else if (com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(template.campusTemplate)) {
+            appendLine("Daftar Bab & Subbab Wajib (ikuti urutan & nama persis):")
+            com.example.data.model.LaporanPenelitianHelper.sectionsList().forEach { (grp, title, _) ->
+                appendLine("- [$grp] $title")
+            }
+        }
         if (template.previewLines.isNotBlank()) appendLine("Contoh Kerangka:\n${template.previewLines}")
     }
 }

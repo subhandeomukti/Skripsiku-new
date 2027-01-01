@@ -86,7 +86,29 @@ fun ExportShareScreen(
 
         item {
             FrostedLightCard {
+                val activeTemplateLabel = when {
+                    com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(activeDoc.campusTemplate) ->
+                        com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(activeDoc.campusTemplate)
+                    com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(activeDoc.campusTemplate) ->
+                        com.example.data.model.LaporanPenelitianHelper.DISPLAY_NAME
+                    com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(activeDoc.campusTemplate) ->
+                        com.example.data.model.IazMakalahHelper.DISPLAY_NAME
+                    com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(activeDoc) ->
+                        com.example.data.model.AbdiUnisapJournalHelper.DISPLAY_NAME
+                    com.example.data.model.IchesJournalHelper.isIches(activeDoc) ->
+                        com.example.data.model.IchesJournalHelper.DISPLAY_NAME
+                    com.example.data.model.BaitulHikmahJournalHelper.isBaitulHikmahTemplate(activeDoc) ->
+                        "Jurnal Baitul Hikmah — Institut KH Abu Zairi"
+                    activeDoc.customTemplateAttached && activeDoc.customTemplateName.isNotBlank() ->
+                        "Template Kustom: ${activeDoc.customTemplateName}"
+                    else -> "${activeDoc.parsedDocType.label} · ${activeDoc.campusTemplate.ifBlank { "Standar A4" }}"
+                }
                 Text(activeDoc.title, style = MaterialTheme.typography.titleMedium, color = InkDarkTeal)
+                Text(
+                    activeTemplateLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DockActivePill
+                )
                 Text(
                     "Kertas A4 · Margin ${activeDoc.marginTopCm}-${activeDoc.marginLeftCm}-${activeDoc.marginRightCm}-${activeDoc.marginBottomCm} cm · ${activeDoc.fontName} ${activeDoc.fontSizePt}pt · Spasi ${activeDoc.lineSpacing}",
                     style = MaterialTheme.typography.bodySmall,

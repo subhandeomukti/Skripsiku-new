@@ -441,7 +441,13 @@ fun TemplateCopyPanel(
                                 )
                                 Text(
                                     text = buildString {
-                                        append("${mapped.sections.size} bagian")
+                                        val docTypeLabel = when (mapped.docType.uppercase()) {
+                                            "JURNAL" -> "Jurnal"
+                                            "SKRIPSI" -> "Skripsi / Laporan"
+                                            else -> "Makalah"
+                                        }
+                                        append(docTypeLabel)
+                                        append(" · ${mapped.sections.size} bagian")
                                         if (mapped.references.isNotEmpty()) append(" · ${mapped.references.size} pustaka")
                                         append(" · ${mapped.formatSummary()}")
                                     },

@@ -47,6 +47,21 @@ object BaitulHikmahJournalHelper {
     fun isMandatoryJournalTemplate(doc: AcademicDocument): Boolean =
         doc.parsedDocType == DocumentType.JURNAL
 
+    fun isBaitulHikmahTemplate(doc: AcademicDocument): Boolean {
+        if (doc.parsedDocType != DocumentType.JURNAL) return false
+        if (doc.customTemplateAttached) return false
+        val tpl = doc.campusTemplate.trim()
+        if (tpl.equals("CUSTOM_UPLOAD", ignoreCase = true)) return false
+        if (LaporanPenelitianHelper.isLaporanTemplateId(tpl)) return false
+        if (IazMakalahHelper.isIazMakalahTemplateId(tpl)) return false
+        if (AcademicTemplateCatalogHelper.isInstitutionalCatalogId(tpl)) return false
+        if (AbdiUnisapJournalHelper.isAbdiUnisapTemplateId(tpl)) return false
+        if (IchesJournalHelper.isIchesTemplateId(tpl)) return false
+        return tpl.equals(TEMPLATE_ID, ignoreCase = true) ||
+            tpl.isBlank() ||
+            tpl.equals("SN-Dikti", ignoreCase = true)
+    }
+
     /**
      * Terapkan pengaturan wajib template Jurnal Baitul Hikmah (Institut KH Abu Zairi):
      * - Format 1 kolom bersih, kertas A4, margin 2.5 cm merata
@@ -55,10 +70,13 @@ object BaitulHikmahJournalHelper {
      * - Target kata 5.000 - 7.000 kata (bawaan 5.000)
      */
     fun enforceDefaults(doc: AcademicDocument, fallbackEmail: String = ""): AcademicDocument {
-        if (LaporanPenelitianHelper.isLaporanPenelitian(doc)) {
+        if (AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate)) {
+            return AcademicTemplateCatalogHelper.enforceDefaults(doc.campusTemplate, doc, fallbackEmail)
+        }
+        if (LaporanPenelitianHelper.isLaporanTemplateId(doc.campusTemplate)) {
             return LaporanPenelitianHelper.enforceDefaults(doc, fallbackEmail)
         }
-        if (IazMakalahHelper.isIazMakalah(doc)) {
+        if (IazMakalahHelper.isIazMakalahTemplateId(doc.campusTemplate)) {
             return IazMakalahHelper.enforceDefaults(doc, fallbackEmail)
         }
         if (doc.parsedDocType != DocumentType.JURNAL) return doc
@@ -73,10 +91,7 @@ object BaitulHikmahJournalHelper {
             return IchesJournalHelper.enforceDefaults(doc, fallbackEmail)
         }
         // Jangan timpa jika bukan template Baitul Hikmah atau SN-Dikti
-        if (!doc.campusTemplate.equals(TEMPLATE_ID, ignoreCase = true) &&
-            doc.campusTemplate.isNotBlank() &&
-            !doc.campusTemplate.equals("SN-Dikti", ignoreCase = true)
-        ) {
+        if (!isBaitulHikmahTemplate(doc)) {
             return doc
         }
         val email = doc.authorEmail.trim().ifBlank { fallbackEmail.trim() }

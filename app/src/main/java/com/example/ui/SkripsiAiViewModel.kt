@@ -458,14 +458,6 @@ class SkripsiAiViewModel(
                 onError("Ukuran PDF template terlalu besar (maksimal 10 MB).")
                 return@launch
             }
-            if (bundle.extension.equals("docx", ignoreCase = true) && bundle.rawBytes != null) {
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val dir = File(context.filesDir, "templates").apply { mkdirs() }
-                        File(dir, "tpl_latest_imported.docx").writeBytes(bundle.rawBytes)
-                    }
-                }
-            }
             _templateCopyState.value = _templateCopyState.value.copy(
                 templateBundle = bundle,
                 selectedLibraryTemplate = null,

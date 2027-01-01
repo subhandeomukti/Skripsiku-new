@@ -282,28 +282,48 @@ class SkripsiViewModel(
         }
     }
 
+    private fun normalizeDocForTemplate(doc: AcademicDocument, email: String): AcademicDocument = when {
+        com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate) ->
+            com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(doc.campusTemplate, doc, email)
+        com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(doc.campusTemplate) ->
+            com.example.data.model.LaporanPenelitianHelper.enforceDefaults(doc, email)
+        com.example.data.model.IazMakalahHelper.isIazMakalahTemplateId(doc.campusTemplate) ->
+            com.example.data.model.IazMakalahHelper.enforceDefaults(doc, email)
+        com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
+            com.example.data.model.AbdiUnisapJournalHelper.enforceDefaults(doc, email)
+        com.example.data.model.IchesJournalHelper.isIches(doc) ->
+            com.example.data.model.IchesJournalHelper.enforceDefaults(doc, email)
+        com.example.data.model.BaitulHikmahJournalHelper.isBaitulHikmahTemplate(doc) ->
+            com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+        else -> doc
+    }
+
+    private fun isDocxZipBytes(bytes: ByteArray): Boolean =
+        bytes.size >= 4 &&
+            bytes[0] == 0x50.toByte() &&
+            bytes[1] == 0x4B.toByte() &&
+            bytes[2] == 0x03.toByte() &&
+            bytes[3] == 0x04.toByte()
+
     fun createNewDocument(doc: AcademicDocument, onCreated: () -> Unit) {
         viewModelScope.launch {
             runCatching {
                 val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
-                val rawNormalized = if (com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(doc.campusTemplate)) {
-                    com.example.data.model.AcademicTemplateCatalogHelper.enforceDefaults(doc.campusTemplate, doc, email)
-                } else {
-                    doc
-                }
-                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(rawNormalized, email)
+                val normalized = normalizeDocForTemplate(doc, email)
                 val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 _selectedDocId.value = docId
                 _bannerMessage.value = when {
                     com.example.data.model.AcademicTemplateCatalogHelper.isInstitutionalCatalogId(normalized.campusTemplate) ->
                         "${com.example.data.model.AcademicTemplateCatalogHelper.displayNameFor(normalized.campusTemplate)} berhasil dibuat."
+                    com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(normalized) ->
+                        "${com.example.data.model.LaporanPenelitianHelper.DISPLAY_NAME} berhasil dibuat."
                     com.example.data.model.IazMakalahHelper.isIazMakalah(normalized) ->
                         "Makalah Wajib Institut KH. Abu Zairi berhasil dibuat."
                     com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(normalized) ->
                         "Artikel ABDI UNISAP berhasil dibuat."
                     com.example.data.model.IchesJournalHelper.isIches(normalized) ->
                         "Artikel ICHES berhasil dibuat."
-                    normalized.parsedDocType == DocumentType.JURNAL ->
+                    com.example.data.model.BaitulHikmahJournalHelper.isBaitulHikmahTemplate(normalized) ->
                         "Jurnal Baitul Hikmah (Institut KH Abu Zairi) berhasil dibuat."
                     else ->
                         "Naskah ${normalized.parsedDocType.shortLabel} berhasil dibuat."
@@ -317,7 +337,7 @@ class SkripsiViewModel(
         viewModelScope.launch {
             runCatching {
                 val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
-                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+                val normalized = normalizeDocForTemplate(doc, email)
                 val docId = repository.createDocumentWithSections(currentUserId, normalized)
                 if (initialContent.isNotBlank()) {
                     val secs = repository.getSectionsOnce(currentUserId, docId)
@@ -382,25 +402,14 @@ class SkripsiViewModel(
                     customTemplateName = templateName.take(150),
                     includeKataPengantar = result.sections.any { it.sectionTitle.contains("Kata Pengantar", true) }
                 )
-                val normalizedDoc = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(
-                    rawDoc,
-                    profile?.email.orEmpty()
-                )
+                val normalizedDoc = normalizeDocForTemplate(rawDoc, profile?.email.orEmpty())
                 val triples = result.sections.map { Triple(it.chapterGroup, it.sectionTitle, it.content) }
                 val docId = repository.createDocumentWithCustomSections(currentUserId, normalizedDoc, triples)
 
-                if (context != null) {
+                if (context != null && !isOfficialBuiltin && templateBytes != null && isDocxZipBytes(templateBytes)) {
                     runCatching {
                         val dir = File(context.filesDir, "templates").apply { mkdirs() }
-                        val dest = File(dir, "tpl_${docId}.docx")
-                        if (templateBytes != null && templateBytes.isNotEmpty()) {
-                            dest.writeBytes(templateBytes)
-                        } else {
-                            val latest = File(dir, "tpl_latest_imported.docx")
-                            if (latest.exists() && latest.length() > 0L) {
-                                latest.copyTo(dest, overwrite = true)
-                            }
-                        }
+                        File(dir, "tpl_${docId}.docx").writeBytes(templateBytes)
                     }
                 }
 
@@ -442,7 +451,7 @@ class SkripsiViewModel(
         viewModelScope.launch {
             runCatching {
                 val email = (profileState.value as? UiState.Success)?.data?.email.orEmpty()
-                val normalized = com.example.data.model.BaitulHikmahJournalHelper.enforceDefaults(doc, email)
+                val normalized = normalizeDocForTemplate(doc, email)
                 repository.updateDocumentMetadata(currentUserId, normalized)
                 _bannerMessage.value = "Pengaturan dokumen disimpan."
             }.onFailure { _bannerMessage.value = readableFirestoreMessage(it, "Gagal menyimpan pengaturan.") }

@@ -32,10 +32,19 @@ object DocxExporter {
 
     fun export(
         context: Context,
-        doc: AcademicDocument,
+        rawDoc: AcademicDocument,
         sections: List<DocumentSection>,
         references: List<ReferenceItem>
     ): File {
+        val doc = when {
+            AcademicTemplateCatalogHelper.isInstitutionalCatalogId(rawDoc.campusTemplate) ->
+                AcademicTemplateCatalogHelper.enforceDefaults(rawDoc.campusTemplate, rawDoc)
+            com.example.data.model.LaporanPenelitianHelper.isLaporanTemplateId(rawDoc.campusTemplate) ->
+                com.example.data.model.LaporanPenelitianHelper.enforceDefaults(rawDoc)
+            IazMakalahHelper.isIazMakalahTemplateId(rawDoc.campusTemplate) ->
+                IazMakalahHelper.enforceDefaults(rawDoc)
+            else -> rawDoc
+        }
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeName = doc.title.replace(Regex("[^a-zA-Z0-9_\\-]+"), "_").take(36).ifBlank { "KALAM" }
         val outFile = File(dir, "$safeName.docx")
@@ -51,58 +60,73 @@ object DocxExporter {
             }.getOrNull()
         } ?: 0.85
 
-        if (com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc)) {
-            LaporanPenelitianDocxBuilder.build(context, outFile, doc, sections, references)
-        } else if (com.example.data.model.IazMakalahHelper.isIazMakalah(doc)) {
-            IazMakalahDocxBuilder.build(context, outFile, doc, sections, references)
-        } else if (doc.parsedDocType == DocumentType.JURNAL &&
-            !doc.campusTemplate.equals("CUSTOM_UPLOAD", ignoreCase = true) &&
-            !doc.customTemplateAttached
-        ) {
-            // Routing template jurnal resmi (ABDI UNISAP, ICHES, atau Jurnal Baitul Hikmah)
-            when {
-                com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
-                    AbdiUnisapDocxBuilder.build(context, outFile, doc, sections, references)
-                com.example.data.model.IchesJournalHelper.isIches(doc) ->
-                    IchesDocxBuilder.build(context, outFile, doc, sections, references)
-                else ->
-                    BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
-            }
-        } else {
-            val tplFile = findTemplateFileForDoc(context, doc)
-            if (tplFile != null && tplFile.exists()) {
-                injectIntoTemplate(tplFile, outFile, doc, sections, references)
-            } else {
-                val figImages = mutableListOf<DocxEmbeddedImage>()
-                val bodyXml = buildBodyParagraphsXml(
-                    doc = doc,
-                    sections = sections,
-                    references = references,
-                    hasLogo = logoBytes != null,
-                    logoAspectRatio = logoAspectRatio,
-                    figImages = figImages
-                )
-                createFreshDocx(outFile, doc, bodyXml, logoBytes, figImages)
+        when {
+            com.example.data.model.LaporanPenelitianHelper.isLaporanPenelitian(doc) ->
+                LaporanPenelitianDocxBuilder.build(context, outFile, doc, sections, references)
+            IazMakalahHelper.isIazMakalah(doc) ->
+                IazMakalahDocxBuilder.build(context, outFile, doc, sections, references)
+            com.example.data.model.AbdiUnisapJournalHelper.isAbdiUnisap(doc) ->
+                AbdiUnisapDocxBuilder.build(context, outFile, doc, sections, references)
+            com.example.data.model.IchesJournalHelper.isIches(doc) ->
+                IchesDocxBuilder.build(context, outFile, doc, sections, references)
+            BaitulHikmahJournalHelper.isBaitulHikmahTemplate(doc) ->
+                BaitulHikmahDocxBuilder.build(context, outFile, doc, sections, references)
+            else -> {
+                val tplFile = findTemplateFileForDoc(context, doc)
+                val injected = if (tplFile != null) {
+                    runCatching {
+                        injectIntoTemplate(tplFile, outFile, doc, sections, references)
+                        outFile.exists() && outFile.length() > 0L
+                    }.getOrDefault(false)
+                } else false
+                if (!injected) {
+                    val figImages = mutableListOf<DocxEmbeddedImage>()
+                    val bodyXml = buildBodyParagraphsXml(
+                        doc = doc,
+                        sections = sections,
+                        references = references,
+                        hasLogo = logoBytes != null,
+                        logoAspectRatio = logoAspectRatio,
+                        figImages = figImages
+                    )
+                    createFreshDocx(outFile, doc, bodyXml, logoBytes, figImages)
+                }
             }
         }
         return outFile
     }
 
+    private fun isValidDocxZip(file: File): Boolean {
+        if (!file.exists() || file.length() < 64L) return false
+        return runCatching {
+            ZipInputStream(file.inputStream()).use { zis ->
+                var hasDocXml = false
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (entry.name == "word/document.xml") {
+                        hasDocXml = true
+                        break
+                    }
+                    entry = zis.nextEntry
+                }
+                hasDocXml
+            }
+        }.getOrDefault(false)
+    }
+
     private fun findTemplateFileForDoc(context: Context, doc: AcademicDocument): File? {
+        if (!doc.customTemplateAttached) return null
         val dir = File(context.filesDir, "templates")
         if (!dir.exists()) return null
         val safeDocKey = doc.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
         val exact = File(dir, "tpl_$safeDocKey.docx")
-        if (exact.exists() && exact.length() > 0L) return exact
-        val latestImported = File(dir, "tpl_latest_imported.docx")
-        if (latestImported.exists() && latestImported.length() > 0L) return latestImported
-        if (doc.customTemplateName.isNotBlank()) {
-            val byName = File(dir, "tpl_${doc.customTemplateName}")
-            if (byName.exists() && byName.length() > 0L) return byName
+        if (isValidDocxZip(exact)) return exact
+        if (doc.customTemplateName.endsWith(".docx", ignoreCase = true)) {
+            val safeName = doc.customTemplateName.substringAfterLast('/').substringAfterLast('\\')
+            val byName = File(dir, "tpl_$safeName")
+            if (isValidDocxZip(byName)) return byName
         }
-        return dir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("docx", ignoreCase = true) && it.length() > 0L }
-            ?.maxByOrNull { it.lastModified() }
+        return null
     }
 
     private fun injectIntoTemplate(
