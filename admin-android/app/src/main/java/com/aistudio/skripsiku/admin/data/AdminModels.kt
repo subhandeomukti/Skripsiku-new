@@ -285,18 +285,57 @@ data class DevStagingConfig(
     val exists: Boolean = false
 )
 
+enum class AdminJumpscareMediaType(val raw: String, val label: String) {
+    NONE("NONE", "Belum ada media"),
+    IMAGE("IMAGE", "Foto"),
+    VIDEO("VIDEO", "Video");
+
+    companion object {
+        fun fromRaw(raw: String?): AdminJumpscareMediaType =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: NONE
+    }
+}
+
+enum class AdminJumpscareStorageMode(val raw: String, val label: String) {
+    NONE("NONE", "-"),
+    URL("URL", "Firebase Storage"),
+    INLINE("INLINE", "Cloud Firestore"),
+    CHUNKS("CHUNKS", "Cloud Firestore");
+
+    companion object {
+        fun fromRaw(raw: String?): AdminJumpscareStorageMode =
+            entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: NONE
+    }
+}
+
 data class JumpscareConfig(
     val active: Boolean = false,
-    val triggerNonce: Long = 0L,
-    val mediaType: String = "IMAGE",
-    val storageMode: String = "STORAGE",
+    val triggerNonce: Int = 0,
+    val mediaType: AdminJumpscareMediaType = AdminJumpscareMediaType.NONE,
+    val storageMode: AdminJumpscareStorageMode = AdminJumpscareStorageMode.NONE,
     val mediaUrl: String = "",
+    val storagePath: String = "",
+    val mediaBase64: String = "",
+    val mimeType: String = "",
+    val fileName: String = "",
+    val fileSizeBytes: Long = 0L,
+    val chunkCount: Int = 0,
+    val mediaVersion: Int = 0,
     val caption: String = "",
-    val durationSeconds: Long = 5L,
+    val durationSeconds: Int = 5,
     val playSound: Boolean = true,
     val enableShake: Boolean = true,
+    val triggeredAtMillis: Long = 0L,
+    val updatedByEmail: String = "",
     val exists: Boolean = false
-)
+) {
+    val hasMedia: Boolean
+        get() = mediaType != AdminJumpscareMediaType.NONE && (
+            (storageMode == AdminJumpscareStorageMode.URL && mediaUrl.isNotBlank()) ||
+                (storageMode == AdminJumpscareStorageMode.INLINE && mediaBase64.isNotBlank()) ||
+                (storageMode == AdminJumpscareStorageMode.CHUNKS && chunkCount > 0)
+            )
+}
 
 sealed interface AdminAuthState {
     data object Loading : AdminAuthState

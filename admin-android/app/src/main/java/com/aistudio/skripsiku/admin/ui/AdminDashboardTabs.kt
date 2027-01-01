@@ -51,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.net.Uri
 import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.data.AdminSelfUpdateUiState
+import com.aistudio.skripsiku.admin.data.JumpscareConfig
 import com.aistudio.skripsiku.admin.data.LecturerRoleRecord
 import com.aistudio.skripsiku.admin.data.UpdateConfig
 import com.aistudio.skripsiku.admin.data.UserActivityRecord
@@ -578,7 +580,11 @@ fun SystemTab(
     onClearFounderMessage: () -> Unit,
     onSaveUpdate: (UpdateConfig) -> Unit,
     onUpdateAll: () -> Unit,
-    onSetJumpscare: (Boolean) -> Unit
+    onUploadJumpscareMedia: (Uri, Boolean, String, Int, Boolean, Boolean) -> Unit,
+    onTriggerJumpscareNow: (String, Int, Boolean, Boolean) -> Unit,
+    onStopJumpscare: () -> Unit,
+    onDeleteJumpscareMedia: () -> Unit,
+    onPreviewJumpscareLocal: (JumpscareConfig) -> Unit
 ) {
     var founderMsgOn by remember { mutableStateOf(ui.founderMessage.active) }
     var founderMsgText by remember { mutableStateOf(ui.founderMessage.message) }
@@ -697,7 +703,7 @@ fun SystemTab(
             item {
                 SectionCard(title = "Khusus Founder") {
                     Text(
-                        text = "Kontrol kata-kata Founder, pemeliharaan global, Update APK Utama, dan Jumpscare hanya dapat diubah oleh akun Founder.",
+                        text = "Kontrol kata-kata Founder, pemeliharaan global, Update APK Utama, dan upload video Jumpscare Admin hanya dapat diakses oleh akun Founder.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary
                     )
@@ -865,25 +871,18 @@ fun SystemTab(
             }
         }
         item {
-            SectionCard(title = "Kontrol Jumpscare") {
-                Text("Status: ${if (ui.jumpscare.active) "AKTIF" else "NONAKTIF"} • Media: ${ui.jumpscare.mediaType}", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { onSetJumpscare(true) },
-                        enabled = ui.jumpscare.exists && !ui.isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = DangerCoral, contentColor = OnCopperDark),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("Picu", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(
-                        onClick = { onSetJumpscare(false) },
-                        enabled = ui.jumpscare.exists && !ui.isBusy,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("Hentikan") }
-                }
-            }
+            AdminJumpscareCard(
+                config = ui.jumpscare,
+                isUploading = ui.isUploadingJumpscare,
+                uploadProgress = ui.jumpscareUploadProgress,
+                uploadStatusText = ui.jumpscareUploadStatus,
+                isTriggering = ui.isTriggeringJumpscare,
+                onUploadMedia = onUploadJumpscareMedia,
+                onTriggerNow = onTriggerJumpscareNow,
+                onStopActive = onStopJumpscare,
+                onDeleteMedia = onDeleteJumpscareMedia,
+                onPreviewLocal = onPreviewJumpscareLocal
+            )
         }
     }
 }

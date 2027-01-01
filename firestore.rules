@@ -690,6 +690,7 @@ service cloud.firestore {
 
     match /app_config/{configId} {
       allow get: if (isSignedIn() && (configId == 'update' || configId == 'maintenance' || configId == 'jumpscare' || configId == 'founder_message')) ||
+        (isCloudAdmin() && configId == 'admin_jumpscare') ||
         (isFounder() && configId == 'dev_staging');
       allow list: if isFounder();
 
@@ -731,7 +732,7 @@ service cloud.firestore {
         isValidTimestamp(incoming().createdAt) &&
         isValidTimestamp(incoming().updatedAt);
 
-      allow create: if isFounder() && configId == 'jumpscare' &&
+      allow create: if isFounder() && (configId == 'jumpscare' || configId == 'admin_jumpscare') &&
         incoming().keys().hasAll([
           'active', 'triggerNonce', 'mediaType', 'storageMode', 'mediaUrl', 'storagePath',
           'mediaBase64', 'mimeType', 'fileName', 'fileSizeBytes', 'chunkCount', 'mediaVersion',
@@ -777,7 +778,7 @@ service cloud.firestore {
           'isMaintenance', 'maintenanceMessage', 'updatedByUid', 'updatedByEmail', 'updatedAt'
         ]);
 
-      allow update: if isFounder() && configId == 'jumpscare' &&
+      allow update: if isFounder() && (configId == 'jumpscare' || configId == 'admin_jumpscare') &&
         isValidJumpscareConfig(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         isValidTimestamp(incoming().updatedAt) &&
@@ -798,11 +799,12 @@ service cloud.firestore {
           'active', 'message', 'updatedByUid', 'updatedByEmail', 'updatedAt'
         ]);
 
-      allow delete: if isFounder() && (configId == 'jumpscare' || configId == 'dev_staging' || configId == 'founder_message');
+      allow delete: if isFounder() && (configId == 'jumpscare' || configId == 'admin_jumpscare' || configId == 'dev_staging' || configId == 'founder_message');
 
       match /chunks/{chunkId} {
-        allow get, list: if isSignedIn() && configId == 'jumpscare';
-        allow create, update: if isFounder() && configId == 'jumpscare' &&
+        allow get, list: if (isSignedIn() && configId == 'jumpscare') ||
+          (isCloudAdmin() && configId == 'admin_jumpscare');
+        allow create, update: if isFounder() && (configId == 'jumpscare' || configId == 'admin_jumpscare') &&
           isValidId(chunkId) &&
           incoming().keys().hasAll(['index', 'mediaVersion', 'data', 'updatedAt']) &&
           incoming().keys().hasOnly(['index', 'mediaVersion', 'data', 'updatedAt']) &&
@@ -810,7 +812,7 @@ service cloud.firestore {
           incoming().mediaVersion is int && incoming().mediaVersion >= 1 &&
           incoming().data is string && incoming().data.size() >= 1 && incoming().data.size() <= 550000 &&
           isValidTimestamp(incoming().updatedAt);
-        allow delete: if isFounder() && configId == 'jumpscare';
+        allow delete: if isFounder() && (configId == 'jumpscare' || configId == 'admin_jumpscare');
       }
     }
 

@@ -141,6 +141,29 @@ fun AdminApp(viewModel: AdminViewModel) {
 
     var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val jumpscarePrefs = remember(context) {
+        context.getSharedPreferences("kalam_admin_jumpscare_prefs", Context.MODE_PRIVATE)
+    }
+    var lastSeenJumpscareNonce by remember {
+        mutableIntStateOf(jumpscarePrefs.getInt("last_seen_nonce", 0))
+    }
+
+    LaunchedEffect(
+        authState,
+        uiState.jumpscare.active,
+        uiState.jumpscare.triggerNonce,
+        uiState.jumpscare.mediaVersion
+    ) {
+        val authorized = authState as? AdminAuthState.Authorized ?: return@LaunchedEffect
+        val cfg = uiState.jumpscare
+        if (!cfg.active || !cfg.hasMedia) return@LaunchedEffect
+        if (cfg.triggerNonce <= lastSeenJumpscareNonce) return@LaunchedEffect
+        lastSeenJumpscareNonce = cfg.triggerNonce
+        jumpscarePrefs.edit().putInt("last_seen_nonce", cfg.triggerNonce).apply()
+        if (!authorized.isFounder) {
+            viewModel.showJumpscareOverlay(cfg)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.autoCheckSelfUpdateOnce(context)
@@ -318,7 +341,21 @@ fun AdminApp(viewModel: AdminViewModel) {
                                     onClearFounderMessage = viewModel::clearFounderMessage,
                                     onSaveUpdate = viewModel::saveUpdateConfig,
                                     onUpdateAll = viewModel::broadcastUpdateAll,
-                                    onSetJumpscare = viewModel::setJumpscareActive
+                                    onUploadJumpscareMedia = { uri, isVideo, caption, durationSec, playSound, enableShake ->
+                                        viewModel.uploadJumpscareMedia(
+                                            context = context,
+                                            uri = uri,
+                                            isVideo = isVideo,
+                                            caption = caption,
+                                            durationSeconds = durationSec,
+                                            playSound = playSound,
+                                            enableShake = enableShake
+                                        )
+                                    },
+                                    onTriggerJumpscareNow = viewModel::triggerJumpscareNow,
+                                    onStopJumpscare = viewModel::stopJumpscare,
+                                    onDeleteJumpscareMedia = viewModel::deleteJumpscareMedia,
+                                    onPreviewJumpscareLocal = viewModel::showJumpscareOverlay
                                 )
                                 AdminNavTab.DEV_STAGING -> DevStagingTab(
                                     ui = uiState,
@@ -379,6 +416,14 @@ fun AdminApp(viewModel: AdminViewModel) {
                     onDismiss = viewModel::closeUserDocument
                 )
             }
+        }
+        val activeJumpscare = uiState.activeJumpscareOverlay
+        if (activeJumpscare != null) {
+            AdminJumpscareOverlay(
+                config = activeJumpscare,
+                jumpscareRepo = viewModel.jumpscareRepository,
+                onDismiss = viewModel::dismissJumpscareOverlay
+            )
         }
     }
 }

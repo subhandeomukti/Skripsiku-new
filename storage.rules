@@ -64,5 +64,23 @@ service firebase.storage {
         request.auth.token.email_verified == true &&
         request.auth.token.email.lower() == 'subhandeomukti@gmail.com';
     }
+    // Media jumpscare khusus aplikasi Admin (dibaca Founder & Admin terdaftar, ditulis & dihapus hanya Founder)
+    match /admin_jumpscare_media/{allFiles=**} {
+      allow read: if request.auth != null &&
+        request.auth.token.email_verified == true && (
+          request.auth.token.email.lower() == 'subhandeomukti@gmail.com' ||
+          firestore.exists(/databases/ai-studio-android-skripsik-bece95be-c0e1-4bb0-8451-082563aff5e2/documents/app_admins/$(request.auth.token.email.lower()))
+        );
+      allow create, update: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'subhandeomukti@gmail.com' &&
+        request.resource.size < 20 * 1024 * 1024 && (
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType.matches('video/.*')
+        );
+      allow delete: if request.auth != null &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() == 'subhandeomukti@gmail.com';
+    }
   }
 }

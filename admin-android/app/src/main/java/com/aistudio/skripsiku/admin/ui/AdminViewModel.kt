@@ -6,8 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aistudio.skripsiku.admin.BuildConfig
 import com.aistudio.skripsiku.admin.data.AdminAuthHelper
+import android.net.Uri
 import com.aistudio.skripsiku.admin.data.AdminAuthState
 import com.aistudio.skripsiku.admin.data.AdminConfig
+import com.aistudio.skripsiku.admin.data.AdminJumpscareRepository
 import com.aistudio.skripsiku.admin.data.AdminLoginLog
 import com.aistudio.skripsiku.admin.data.AdminRecord
 import com.aistudio.skripsiku.admin.data.AdminRepository
@@ -58,6 +60,11 @@ data class AdminDashboardUiState(
     val updateConfig: UpdateConfig = UpdateConfig(),
     val devStaging: DevStagingConfig = DevStagingConfig(),
     val jumpscare: JumpscareConfig = JumpscareConfig(),
+    val isUploadingJumpscare: Boolean = false,
+    val jumpscareUploadProgress: Float = 0f,
+    val jumpscareUploadStatus: String = "",
+    val isTriggeringJumpscare: Boolean = false,
+    val activeJumpscareOverlay: JumpscareConfig? = null,
     val statusMessage: String? = null,
     val authErrorDetail: String? = null,
     val isBusy: Boolean = false
@@ -68,6 +75,7 @@ class AdminViewModel : ViewModel() {
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(AdminConfig.FIRESTORE_DB_ID)
     private val repo = AdminRepository(db)
+    val jumpscareRepository = AdminJumpscareRepository(db)
     private val selfUpdateManager = AdminSelfUpdateManager()
 
     private val _authState = MutableStateFlow<AdminAuthState>(AdminAuthState.Loading)
@@ -184,6 +192,12 @@ class AdminViewModel : ViewModel() {
         streamJobs += viewModelScope.launch {
             repo.observeUpdateConfig().collect { cfg -> _uiState.update { it.copy(updateConfig = cfg) } }
         }
+        // Semua akun admin (Founder & Admin biasa) mendengarkan jumpscare khusus aplikasi admin.
+        streamJobs += viewModelScope.launch {
+            jumpscareRepository.observeJumpscareConfig().collect { cfg ->
+                _uiState.update { it.copy(jumpscare = cfg) }
+            }
+        }
         if (isFounder) {
             streamJobs += viewModelScope.launch {
                 repo.observeUserLogs().collect { list ->
@@ -198,9 +212,6 @@ class AdminViewModel : ViewModel() {
                 repo.observeAdminLoginLogs().collect { list ->
                     _uiState.update { it.copy(adminLoginLogs = list) }
                 }
-            }
-            streamJobs += viewModelScope.launch {
-                repo.observeJumpscare().collect { cfg -> _uiState.update { it.copy(jumpscare = cfg) } }
             }
             streamJobs += viewModelScope.launch {
                 repo.observeDevStagingConfig().collect { cfg -> _uiState.update { it.copy(devStaging = cfg) } }
@@ -617,11 +628,114 @@ class AdminViewModel : ViewModel() {
             repo.promoteStagingToProduction(cfg, actor.uid, actor.email)
         }
 
-    fun setJumpscareActive(active: Boolean) =
-        performAction(if (active) "Jumpscare dipicu." else "Jumpscare dihentikan.") { actor ->
-            require(actor.isFounder) { "Hanya Founder yang dapat mengontrol jumpscare." }
-            repo.setJumpscareActive(active, actor.uid, actor.email)
+    fun uploadJumpscareMedia(
+        context: Context,
+        uri: Uri,
+        isVideo: Boolean,
+        caption: String,
+        durationSeconds: Int,
+        playSound: Boolean,
+        enableShake: Boolean
+    ) {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) {
+            _uiState.update { it.copy(statusMessage = "Hanya Founder yang dapat mengunggah video jumpscare admin.") }
+            return
         }
+        val appCtx = context.applicationContext
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isUploadingJumpscare = true,
+                    jumpscareUploadProgress = 0.02f,
+                    jumpscareUploadStatus = "Menyiapkan media…"
+                )
+            }
+            val res = jumpscareRepository.uploadAndSaveMedia(
+                context = appCtx,
+                uri = uri,
+                isVideo = isVideo,
+                caption = caption,
+                durationSeconds = durationSeconds,
+                playSound = playSound,
+                enableShake = enableShake,
+                founderUid = actor.uid,
+                founderEmail = actor.email,
+                onProgress = { progress, text ->
+                    _uiState.update {
+                        it.copy(
+                            jumpscareUploadProgress = progress,
+                            jumpscareUploadStatus = text
+                        )
+                    }
+                }
+            )
+            _uiState.update {
+                it.copy(
+                    isUploadingJumpscare = false,
+                    jumpscareUploadStatus = "",
+                    jumpscareUploadProgress = 0f,
+                    statusMessage = res.fold(
+                        onSuccess = {
+                            if (isVideo) "Video jumpscare admin berhasil diupload!" else "Foto jumpscare admin berhasil diupload!"
+                        },
+                        onFailure = { err -> err.localizedMessage ?: "Gagal mengunggah media jumpscare admin." }
+                    )
+                )
+            }
+        }
+    }
+
+    fun triggerJumpscareNow(
+        caption: String,
+        durationSeconds: Int,
+        playSound: Boolean,
+        enableShake: Boolean
+    ) {
+        val actor = _authState.value as? AdminAuthState.Authorized ?: return
+        if (!actor.isFounder) {
+            _uiState.update { it.copy(statusMessage = "Hanya Founder yang dapat memicu jumpscare admin.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTriggeringJumpscare = true) }
+            val res = jumpscareRepository.triggerJumpscare(
+                caption = caption,
+                durationSeconds = durationSeconds,
+                playSound = playSound,
+                enableShake = enableShake,
+                founderUid = actor.uid,
+                founderEmail = actor.email
+            )
+            _uiState.update {
+                it.copy(
+                    isTriggeringJumpscare = false,
+                    statusMessage = res.fold(
+                        onSuccess = { nonce -> "Jumpscare Admin #$nonce dikirim ke akun admin lain!" },
+                        onFailure = { err -> err.localizedMessage ?: "Gagal memicu jumpscare admin." }
+                    )
+                )
+            }
+        }
+    }
+
+    fun stopJumpscare() = performAction("Jumpscare admin dihentikan.") { actor ->
+        require(actor.isFounder) { "Hanya Founder yang dapat menghentikan jumpscare admin." }
+        jumpscareRepository.deactivateJumpscare(actor.uid, actor.email)
+    }
+
+    fun deleteJumpscareMedia() = performAction("Media jumpscare admin dihapus.") { actor ->
+        require(actor.isFounder) { "Hanya Founder yang dapat menghapus media jumpscare admin." }
+        jumpscareRepository.deleteJumpscareMedia(actor.uid, actor.email)
+    }
+
+    fun showJumpscareOverlay(cfg: JumpscareConfig) {
+        _uiState.update { it.copy(activeJumpscareOverlay = cfg) }
+    }
+
+    fun dismissJumpscareOverlay() {
+        _uiState.update { it.copy(activeJumpscareOverlay = null) }
+    }
 
     private fun performAction(
         successMsg: String,

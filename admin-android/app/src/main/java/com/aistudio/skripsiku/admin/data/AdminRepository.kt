@@ -802,30 +802,6 @@ class AdminRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    fun observeJumpscare(): Flow<JumpscareConfig> = callbackFlow {
-        val reg = db.collection("app_config").document("jumpscare").addSnapshotListener { snap, err ->
-            if (err != null || snap == null || !snap.exists()) {
-                trySend(JumpscareConfig())
-                return@addSnapshotListener
-            }
-            trySend(
-                JumpscareConfig(
-                    active = snap.getBoolean("active") ?: false,
-                    triggerNonce = snap.getLong("triggerNonce") ?: 0L,
-                    mediaType = snap.getString("mediaType") ?: "IMAGE",
-                    storageMode = snap.getString("storageMode") ?: "STORAGE",
-                    mediaUrl = snap.getString("mediaUrl").orEmpty(),
-                    caption = snap.getString("caption").orEmpty(),
-                    durationSeconds = snap.getLong("durationSeconds") ?: 5L,
-                    playSound = snap.getBoolean("playSound") ?: true,
-                    enableShake = snap.getBoolean("enableShake") ?: true,
-                    exists = true
-                )
-            )
-        }
-        awaitClose { reg.remove() }
-    }
-
     fun observeDevStagingConfig(): Flow<DevStagingConfig> = callbackFlow {
         val reg = db.collection("app_config").document("dev_staging").addSnapshotListener { snap, err ->
             if (err != null) {
@@ -1056,21 +1032,5 @@ class AdminRepository(private val db: FirebaseFirestore) {
             publishedAt = staging.publishedAt
         )
         saveUpdateConfig(updateCfg, actorUid, actorEmail).getOrThrow()
-    }
-
-    suspend fun setJumpscareActive(active: Boolean, actorUid: String, actorEmail: String): Result<Unit> = runCatching {
-        val ref = db.collection("app_config").document("jumpscare")
-        val snap = ref.get().await()
-        require(snap.exists()) { "Konfigurasi jumpscare belum diinisialisasi di APK utama." }
-        val nextNonce = (snap.getLong("triggerNonce") ?: 0L) + if (active) 1L else 0L
-        val patch = mutableMapOf<String, Any>(
-            "active" to active,
-            "triggerNonce" to nextNonce,
-            "updatedByUid" to actorUid,
-            "updatedByEmail" to actorEmail.lowercase(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        if (active) patch["triggeredAt"] = FieldValue.serverTimestamp()
-        ref.update(patch).await()
     }
 }

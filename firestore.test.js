@@ -1256,3 +1256,127 @@ test("admin_login_logs: admin & founder can log own login, immutable, only found
   await assertSucceeds(ownerDb.collection("admin_login_logs").doc("adm_admin_1").delete());
 });
 
+test("app_config/admin_jumpscare: Founder-only write/upload/delete; regular admin can read; students and unauth denied", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const secondAdminDb = testEnv.authenticatedContext(SECOND_ADMIN_UID, {
+    email: SECOND_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const studentDb = testEnv.authenticatedContext(USER_UID, {
+    email: USER_EMAIL,
+    email_verified: true,
+  }).firestore();
+
+  const ts = new Date(Date.now() - 2000);
+  await assertSucceeds(
+    ownerDb.collection("app_admins").doc(SECOND_ADMIN_EMAIL).set({
+      email: SECOND_ADMIN_EMAIL,
+      addedByUid: OWNER_UID,
+      addedByEmail: OWNER_EMAIL,
+      adminTier: "LEGACY",
+      aiAccessMode: "AUTO",
+      requiredUsageHours: 45,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const payload = {
+    active: false,
+    triggerNonce: 0,
+    mediaType: "VIDEO",
+    storageMode: "CHUNKS",
+    mediaUrl: "",
+    storagePath: "",
+    mediaBase64: "",
+    mimeType: "video/mp4",
+    fileName: "admin_jumpscare.mp4",
+    fileSizeBytes: 512000,
+    chunkCount: 1,
+    mediaVersion: 1,
+    caption: "Halo Admin!",
+    durationSeconds: 5,
+    playSound: true,
+    enableShake: true,
+    updatedByUid: OWNER_UID,
+    updatedByEmail: OWNER_EMAIL,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+
+  // Non-founder admin, student, and unauth cannot create or upload chunks
+  await assertFails(
+    secondAdminDb.collection("app_config").doc("admin_jumpscare").set({
+      ...payload,
+      updatedByUid: SECOND_ADMIN_UID,
+      updatedByEmail: SECOND_ADMIN_EMAIL,
+    })
+  );
+  await assertFails(
+    studentDb.collection("app_config").doc("admin_jumpscare").set({
+      ...payload,
+      updatedByUid: USER_UID,
+      updatedByEmail: USER_EMAIL,
+    })
+  );
+  await assertFails(unauthDb.collection("app_config").doc("admin_jumpscare").set(payload));
+  await assertFails(
+    secondAdminDb.collection("app_config").doc("admin_jumpscare").collection("chunks").doc("chunk_0").set({
+      index: 0,
+      mediaVersion: 1,
+      data: "AAAA",
+      updatedAt: ts,
+    })
+  );
+
+  // Founder can upload chunk and create admin_jumpscare config
+  await assertSucceeds(
+    ownerDb.collection("app_config").doc("admin_jumpscare").collection("chunks").doc("chunk_0").set({
+      index: 0,
+      mediaVersion: 1,
+      data: "AAAA",
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(ownerDb.collection("app_config").doc("admin_jumpscare").set(payload));
+
+  // Regular admin and Founder CAN read admin_jumpscare and chunks; student and unauth CANNOT
+  await assertSucceeds(ownerDb.collection("app_config").doc("admin_jumpscare").get());
+  await assertSucceeds(secondAdminDb.collection("app_config").doc("admin_jumpscare").get());
+  await assertSucceeds(secondAdminDb.collection("app_config").doc("admin_jumpscare").collection("chunks").doc("chunk_0").get());
+  await assertSucceeds(secondAdminDb.collection("app_config").doc("admin_jumpscare").collection("chunks").get());
+  await assertFails(studentDb.collection("app_config").doc("admin_jumpscare").get());
+  await assertFails(studentDb.collection("app_config").doc("admin_jumpscare").collection("chunks").doc("chunk_0").get());
+  await assertFails(unauthDb.collection("app_config").doc("admin_jumpscare").get());
+
+  // Non-founder admin cannot trigger, update, or delete
+  await assertFails(
+    secondAdminDb.collection("app_config").doc("admin_jumpscare").update({
+      active: true,
+      triggerNonce: 1,
+      updatedByUid: SECOND_ADMIN_UID,
+      updatedByEmail: SECOND_ADMIN_EMAIL,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(secondAdminDb.collection("app_config").doc("admin_jumpscare").delete());
+  await assertFails(secondAdminDb.collection("app_config").doc("admin_jumpscare").collection("chunks").doc("chunk_0").delete());
+
+  // Founder can trigger and delete
+  await assertSucceeds(
+    ownerDb.collection("app_config").doc("admin_jumpscare").update({
+      active: true,
+      triggerNonce: 1,
+      triggeredAt: new Date(Date.now() - 1000),
+      updatedByUid: OWNER_UID,
+      updatedByEmail: OWNER_EMAIL,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(ownerDb.collection("app_config").doc("admin_jumpscare").collection("chunks").doc("chunk_0").delete());
+  await assertSucceeds(ownerDb.collection("app_config").doc("admin_jumpscare").delete());
+});
